@@ -249,21 +249,13 @@ export class GoalView {
       if (k.shot.top) s.material.color.setRGB(3.4, 2.1, 0.5); else s.material.color.setRGB(1.1, 1.3, 1.5);
       s.material.opacity = 0.42 * f * hot * Math.min(1, Math.max(0, (p.distanceTo(cam.position) - 2.5) / 4));
     });
-    // the camera waits behind his shoulder, then flies in after the shot
+    // the camera waits behind his shoulder and stays there while the ball flies; it only moves for the celebration
     let P = this.camHome.p, L = this.camHome.l, F = this.camHome.fov, quick = 3.2;
     if (play.phase === "party") {
       const ang = 0.4 - Math.min(0.8, play.t * 0.16), r = tall ? 3.9 : 3.8;
       this.cam.p.set(Math.sin(ang) * r, 1.15, Math.cos(ang) * r); this.cam.l.set(0, tall ? 1.25 : 1.05, 0);
       P = this.cam.p.clone(); L = this.cam.l.clone(); F = r3.baseFov; this.fov = F;
-    } else if (k && k.shot.type === "wall") { // stay behind him and watch it come back off the wall
-      P = this.camHome.p.clone().addScaledVector(this.back, -1.2); F = this.camHome.fov - 6;
-    } else if (k && k.t > k.strike * 0.85) {
-      const sh = k.shot, gz = this.goalZ, x = Math.max(-3, Math.min(3, sh.x));
-      const near = sh.ok ? (tall ? 8.4 - 2.2 * sh.power : 6.6 - 1.4 * sh.power) : tall ? 8.6 : 7;
-      P = V(x * 0.3, sh.ok ? 1.5 + 0.2 * sh.power : 1.6, gz + near);
-      L = V(x * (tall ? 0.62 : 0.5), (tall ? 1.75 : 1.35) + (sh.kind === "over" ? 0.7 : 0), gz);
-      F = tall ? 60 : 44; quick = 5.5;
-    }
+    } // otherwise it holds the same view through the shot, so he watches it fly from behind the taker
     const ks = 1 - Math.exp(-dt * quick);
     this.cam.p.lerp(P, ks); this.cam.l.lerp(L, Math.min(1, ks * 1.5)); this.fov += (F - this.fov) * ks;
     cam.position.copy(this.cam.p);
