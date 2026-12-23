@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Stage demo</title>
+<!-- Bare test page for js/scene.js. Not part of the game.
+     ?test=1  do not start the draw loop (tests step the clock with __stage.debugStep)
+     ?bare=1  hide the buttons     ?seed=7  fix the scramble     ?type=cube4 -->
+<script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js" } }</script>
+<style>
+  html, body { margin: 0; height: 100%; background: #04060a; overflow: hidden; font: 14px/1.2 system-ui, sans-serif; color: #dfe6f2; }
+  #c { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  #bar { position: fixed; left: 0; right: 0; bottom: 0; padding: 8px; display: flex; flex-wrap: wrap; gap: 6px; justify-content: center;
+         background: rgba(4, 6, 10, .55); backdrop-filter: blur(6px); }
+  #bar button { min-height: 40px; padding: 0 12px; border-radius: 10px; border: 1px solid #2a3550; background: #121a2b; color: inherit; font: inherit; }
+  #bar button:active { background: #ffb020; color: #111; }
+  #info { position: fixed; left: 8px; top: 8px; opacity: .7; font-size: 12px; white-space: pre; pointer-events: none; }
+  #thumbs { position: fixed; right: 8px; top: 8px; display: flex; flex-wrap: wrap; gap: 6px; max-width: 60vw; justify-content: flex-end; }
+  #thumbs img { width: 84px; height: 84px; background: repeating-conic-gradient(#1a2233 0 25%, #121826 0 50%) 0 0 / 14px 14px; border-radius: 10px; }
+  .bare #bar, .bare #info { display: none; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="info"></div>
+<div id="thumbs"></div>
+<div id="bar">
+  <button data-type="cube2">2x2</button>
+  <button data-type="cube3">3x3</button>
+  <button data-type="cube4">4x4</button>
+  <button data-type="mirror">Mirror</button>
+  <button id="turn">Turn</button>
+  <button id="turn5">5 turns</button>
+  <button id="solve">Solve all</button>
+  <button id="chain">Chain +</button>
+  <button id="chain0">Chain 0</button>
+  <button id="judder">Judder</button>
+  <button id="celebrate">Celebrate</button>
+  <button id="celebrateBest">New best!</button>
+  <button id="skip">Skip</button>
+  <button id="timerBtn">Timer</button>
+  <button id="spin">Spin</button>
+  <button id="reduced">Reduced motion</button>
+  <button id="inspect">Inspect</button>
+  <button id="thumbsBtn">Thumbnails</button>
+  <button id="layout">Layout</button>
+</div>
+<script type="module">
+import { createStage } from './js/scene.js';
+import { scramble, invert, makeRng, sizeOfType } from './js/cube.js';
+
+const q = new URLSearchParams(location.search);
+if (q.has('bare')) document.body.classList.add('bare');
+const TURNS = { cube2: 12, cube3: 20, cube4: 28, mirror: 20 };
+const errors = [];
+window.__errors = errors;
+window.addEventListener('error', (e) => errors.push(String(e.message)));
+window.addEventListener('unhandledrejection', (e) => errors.push(String(e.reason)));
+
+const stage = await createStage(document.getElementById('c'), { autoStart: !q.has('test'), reducedMotion: q.has('test') ? false : undefined });
+stage.setTimer('0.00', 'idle');
+window.__stage = stage;
+
+let seed = Number(q.get('seed')) || 7;
+let type = q.get('type') || 'cube3';
+let pending = [];
+let chain = 0;
+
+function load(t, solved = false) {
+  type = t;
+  const moves = solved ? [] : scramble(sizeOfType(t), TURNS[t], makeRng(seed));
+  pending = invert(moves);
+  stage.setPuzzle({ type: t, moves });
+  return moves;
+}
+// helpers for tests and for poking about in the console
+window.__demo = {
+  load,
+  scramble: (t, s = seed) => scramble(sizeOfType(t), TURNS[t], makeRng(s)),
+  invert,
+  next: () => pending.shift(),
+  pending: () => pending.slice(),
+  thumbs,
+};
+load(type);
+
+function thumbs(n = 20, size = 168) {
+  const box = document.getElementById('thumbs');
+  box.textContent = '';
+  const types = ['cube2', 'cube3', 'cube4', 'mirror'];
+  const t0 = performance.now();
+  for (let i = 0; i < n; i++) {
+    const t = types[i % 4];
+    const moves = i % 5 === 4 ? [] : scramble(sizeOfType(t), TURNS[t], makeRng(100 + i));
+    const img = new Image();
+    img.src = stage.thumbnail({ type: t, moves, size });
+    box.appendChild(img);
+  }
+  return performance.now() - t0;
+}
+
+const $ = (id) => document.getElementById(id);
+document.querySelectorAll('[data-type]').forEach((b) => b.addEventListener('click', () => { seed++; load(b.dataset.type); }));
+$('turn').addEventListener('click', () => { const m = pending.shift(); if (m) stage.turn(m, { chain }); });
+$('turn5').addEventListener('click', () => { for (let i = 0; i < 5; i++) { const m = pending.shift(); if (m) stage.turn(m, { chain }); } });
+$('solve').addEventListener('click', async () => {
+  let last;
+  while (pending.length) last = stage.turn(pending.shift(), { chain });
+  await last;
+  if (stage.isSolved()) stage.celebrate();
+});
+$('chain').addEventListener('click', () => { chain = Math.min(10, chain + 2); stage.setChain(chain); });
+$('chain0').addEventListener('click', () => { chain = 0; stage.setChain(0); });
+$('judder').addEventListener('click', () => stage.judder(pending[0]));
+$('celebrate').addEventListener('click', () => stage.celebrate());
+$('celebrateBest').addEventListener('click', () => stage.celebrate({ best: true }));
+$('skip').addEventListener('click', () => stage.skipCelebration());
+let t0 = 0, timing = false, spinning = false, reducedOn = false;
+$('timerBtn').addEventListener('click', () => {
+  timing = !timing;
+  if (timing) { t0 = performance.now(); const loop = () => { if (!timing) return; stage.setTimer(((performance.now() - t0) / 1000).toFixed(2), 'running'); requestAnimationFrame(loop); }; loop(); }
+  else stage.setTimer(((performance.now() - t0) / 1000).toFixed(2), Math.random() < 0.5 ? 'best' : 'solved');
+});
+$('spin').addEventListener('click', () => { spinning = !spinning; stage.setSpin(spinning ? 8 : 0); });
+$('reduced').addEventListener('click', () => { reducedOn = !reducedOn; stage.setReducedMotion(reducedOn); });
+$('inspect').addEventListener('click', () => stage.inspect(3000));
+$('thumbsBtn').addEventListener('click', () => { const ms = thumbs(); console.log('20 thumbnails in', ms.toFixed(0), 'ms'); });
+let li = 0;
+const layouts = ['auto', { x: 0.5, y: 0.5, scale: 1 }, { x: 0.3, y: 0.35, scale: 0.5 }];
+$('layout').addEventListener('click', () => stage.setLayout(layouts[++li % layouts.length]));
+
+setInterval(() => {
+  const d = stage.debugInfo();
+  $('info').textContent = `${d.type}  chain ${chain}  left ${pending.length}\ndraws ${d.drawCalls}  tris ${d.triangles}  pr ${d.pixelRatio}  loop ${d.mode}  frames ${d.frames}`;
+}, 500);
+window.__ready = true;
+</script>
+</body>
+</html>
