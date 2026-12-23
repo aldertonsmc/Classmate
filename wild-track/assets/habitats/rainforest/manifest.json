@@ -1,0 +1,633 @@
+{
+ "habitat": "rainforest",
+ "title": "Tropical rainforest",
+ "generated": "2026-12-23",
+ "conventions": {
+  "yaw": "degrees; direction = (sin(yaw)*cos(el), sin(el), cos(yaw)*cos(el)) in three.js world space, with sky.jpg used unrotated as scene.background (EquirectangularReflectionMapping). yaw 0 = +Z, yaw 90 = +X.",
+  "units": "metres, Y up",
+  "props": "each GLB holds several variant nodes, every one centred on the origin in X/Z with its base near y=0; instance the meshes individually. Geometry is quantised (KHR_mesh_quantization, handled natively by GLTFLoader; no decoder needed)."
+ },
+ "sky": {
+  "file": "sky.jpg",
+  "env": "env.jpg",
+  "sourceId": "rainforest_trail",
+  "sunYawDeg": 49.4,
+  "sunElevationDeg": 33.5,
+  "sunDir": [
+   0.6329,
+   0.5514,
+   0.5434
+  ],
+  "sunColor": "#f6f4ff",
+  "sunColorMeasured": "#f6f4ff",
+  "sunIntensity": 3,
+  "envIntensity": 1.6,
+  "fogColor": "#828863",
+  "fogColorAllRound": "#6e7250",
+  "fogDensityExp2": 0.016,
+  "bestViewYawDeg": 101,
+  "toneMapExposureUsed": 0.749
+ },
+ "ground": {
+  "color": "ground_color.jpg",
+  "normal": "ground_normal.jpg",
+  "roughness": "ground_roughness.jpg",
+  "sourceId": "forest_leaves_02",
+  "tint": "#b9c79a",
+  "tileSizeM": 3,
+  "discRadiusM": 20
+ },
+ "totalBytes": 3906228,
+ "totalMB": 3.73,
+ "files": [
+  {
+   "file": "sky.jpg",
+   "role": "equirectangular background (sRGB, already tone-mapped; do not tone-map again)",
+   "width": 3072,
+   "height": 1536,
+   "bytes": 807809,
+   "sourceId": "rainforest_trail",
+   "sourceUrl": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/4k/rainforest_trail_4k.hdr",
+   "sourcePage": "https://polyhaven.com/a/rainforest_trail",
+   "licence": "CC0 1.0 (Poly Haven)"
+  },
+  {
+   "file": "env.jpg",
+   "role": "small blurred equirect for image-based lighting (sRGB, LDR)",
+   "width": 512,
+   "height": 256,
+   "bytes": 15763,
+   "sourceId": "rainforest_trail",
+   "sourceUrl": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/4k/rainforest_trail_4k.hdr",
+   "sourcePage": "https://polyhaven.com/a/rainforest_trail",
+   "licence": "CC0 1.0 (Poly Haven)"
+  },
+  {
+   "file": "ground_color.jpg",
+   "role": "ground base colour (sRGB), tiling",
+   "width": 1024,
+   "height": 1024,
+   "bytes": 242048,
+   "sourceId": "forest_leaves_02",
+   "sourceUrl": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/forest_leaves_02/",
+   "sourcePage": "https://polyhaven.com/a/forest_leaves_02",
+   "licence": "CC0 1.0 (Poly Haven)"
+  },
+  {
+   "file": "ground_normal.jpg",
+   "role": "ground normal map (OpenGL convention, linear), tiling",
+   "width": 1024,
+   "height": 1024,
+   "bytes": 264925,
+   "sourceId": "forest_leaves_02",
+   "sourceUrl": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/forest_leaves_02/",
+   "sourcePage": "https://polyhaven.com/a/forest_leaves_02",
+   "licence": "CC0 1.0 (Poly Haven)"
+  },
+  {
+   "file": "ground_roughness.jpg",
+   "role": "ground roughness (linear, greyscale), tiling",
+   "width": 1024,
+   "height": 1024,
+   "bytes": 85847,
+   "sourceId": "forest_leaves_02",
+   "sourceUrl": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/forest_leaves_02/",
+   "sourcePage": "https://polyhaven.com/a/forest_leaves_02",
+   "licence": "CC0 1.0 (Poly Haven)"
+  }
+ ],
+ "props": [
+  {
+   "file": "props/fern.glb",
+   "name": "fern.glb",
+   "sourceId": "fern_02",
+   "sourceUrl": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/fern_02/fern_02_1k.gltf",
+   "sourcePage": "https://polyhaven.com/a/fern_02",
+   "licence": "CC0 1.0 (Poly Haven)",
+   "bytes": 334996,
+   "triangles": 6232,
+   "trianglesSource": 6232,
+   "materials": [
+    {
+     "name": "fern_02",
+     "alphaMode": "MASK",
+     "alphaCutoff": 0.5,
+     "doubleSided": true,
+     "baseColor": "image/png"
+    }
+   ],
+   "needsAlphaTest": true,
+   "textureSize": 1024,
+   "variants": [
+    {
+     "node": "fern_02_b",
+     "triangles": 2384,
+     "sizeM": [
+      0.99,
+      0.428,
+      0.894
+     ],
+     "minY": -0.031
+    },
+    {
+     "node": "fern_02_c",
+     "triangles": 2248,
+     "sizeM": [
+      0.874,
+      0.349,
+      0.765
+     ],
+     "minY": -0.029
+    },
+    {
+     "node": "fern_02_a",
+     "triangles": 784,
+     "sizeM": [
+      0.552,
+      0.287,
+      0.613
+     ],
+     "minY": -0.029
+    },
+    {
+     "node": "fern_02_d",
+     "triangles": 816,
+     "sizeM": [
+      0.573,
+      0.213,
+      0.593
+     ],
+     "minY": -0.014
+    }
+   ],
+   "extensionsRequired": [
+    "KHR_mesh_quantization"
+   ],
+   "testScatter": {
+    "count": 46,
+    "scaleRange": [
+     1.4,
+     2.6
+    ],
+    "distanceRangeM": [
+     2.5,
+     19
+    ]
+   }
+  },
+  {
+   "file": "props/anthurium.glb",
+   "name": "anthurium.glb",
+   "sourceId": "anthurium_botany_01",
+   "sourceUrl": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/anthurium_botany_01/anthurium_botany_01_1k.gltf",
+   "sourcePage": "https://polyhaven.com/a/anthurium_botany_01",
+   "licence": "CC0 1.0 (Poly Haven)",
+   "bytes": 430804,
+   "triangles": 13991,
+   "trianglesSource": 67152,
+   "materials": [
+    {
+     "name": "anthurium_botany_01",
+     "alphaMode": "MASK",
+     "alphaCutoff": 0.5,
+     "doubleSided": true,
+     "baseColor": "image/png"
+    }
+   ],
+   "needsAlphaTest": true,
+   "textureSize": 512,
+   "variants": [
+    {
+     "node": "anthurium_botany_01_a",
+     "triangles": 3294,
+     "sizeM": [
+      0.896,
+      0.5,
+      1.141
+     ],
+     "minY": -0.01
+    },
+    {
+     "node": "anthurium_botany_01_b",
+     "triangles": 3239,
+     "sizeM": [
+      0.756,
+      0.47,
+      0.572
+     ],
+     "minY": -0.006
+    },
+    {
+     "node": "anthurium_botany_04_d",
+     "triangles": 2159,
+     "sizeM": [
+      0.481,
+      0.301,
+      0.351
+     ],
+     "minY": -0.004
+    },
+    {
+     "node": "anthurium_botany_01_c",
+     "triangles": 1890,
+     "sizeM": [
+      0.601,
+      0.358,
+      0.657
+     ],
+     "minY": -0.007
+    },
+    {
+     "node": "anthurium_botany_05_e",
+     "triangles": 1596,
+     "sizeM": [
+      0.319,
+      0.158,
+      0.29
+     ],
+     "minY": -0.003
+    },
+    {
+     "node": "anthurium_botany_06_f",
+     "triangles": 1813,
+     "sizeM": [
+      0.313,
+      0.139,
+      0.279
+     ],
+     "minY": -0.004
+    }
+   ],
+   "extensionsRequired": [
+    "KHR_mesh_quantization"
+   ],
+   "testScatter": {
+    "count": 26,
+    "scaleRange": [
+     1.6,
+     2.6
+    ],
+    "distanceRangeM": [
+     3,
+     18
+    ]
+   }
+  },
+  {
+   "file": "props/calathea.glb",
+   "name": "calathea.glb",
+   "sourceId": "calathea_orbifolia_01",
+   "sourceUrl": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/calathea_orbifolia_01/calathea_orbifolia_01_1k.gltf",
+   "sourcePage": "https://polyhaven.com/a/calathea_orbifolia_01",
+   "licence": "CC0 1.0 (Poly Haven)",
+   "bytes": 390420,
+   "triangles": 11993,
+   "trianglesSource": 16688,
+   "materials": [
+    {
+     "name": "calathea_orbifolia_01",
+     "alphaMode": "MASK",
+     "alphaCutoff": 0.5,
+     "doubleSided": true,
+     "baseColor": "image/png"
+    }
+   ],
+   "needsAlphaTest": true,
+   "textureSize": 512,
+   "variants": [
+    {
+     "node": "calathea_orbifolia_01_a",
+     "triangles": 4244,
+     "sizeM": [
+      0.601,
+      0.424,
+      0.526
+     ],
+     "minY": -0.008
+    },
+    {
+     "node": "calathea_orbifolia_01_b",
+     "triangles": 2477,
+     "sizeM": [
+      0.347,
+      0.303,
+      0.44
+     ],
+     "minY": -0.006
+    },
+    {
+     "node": "calathea_orbifolia_01_c",
+     "triangles": 2545,
+     "sizeM": [
+      0.375,
+      0.284,
+      0.384
+     ],
+     "minY": -0.005
+    },
+    {
+     "node": "calathea_orbifolia_01_d",
+     "triangles": 1295,
+     "sizeM": [
+      0.226,
+      0.13,
+      0.163
+     ],
+     "minY": -0.004
+    },
+    {
+     "node": "calathea_orbifolia_01_e",
+     "triangles": 1432,
+     "sizeM": [
+      0.213,
+      0.152,
+      0.252
+     ],
+     "minY": -0.004
+    }
+   ],
+   "extensionsRequired": [
+    "KHR_mesh_quantization"
+   ],
+   "testScatter": {
+    "count": 24,
+    "scaleRange": [
+     1.6,
+     2.6
+    ],
+    "distanceRangeM": [
+     3,
+     18
+    ]
+   }
+  },
+  {
+   "file": "props/pachira_sapling.glb",
+   "name": "pachira_sapling.glb",
+   "sourceId": "pachira_aquatica_01",
+   "sourceUrl": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/pachira_aquatica_01/pachira_aquatica_01_1k.gltf",
+   "sourcePage": "https://polyhaven.com/a/pachira_aquatica_01",
+   "licence": "CC0 1.0 (Poly Haven)",
+   "bytes": 524836,
+   "triangles": 12043,
+   "trianglesSource": 76914,
+   "materials": [
+    {
+     "name": "pachira_aquatica_01_bark",
+     "alphaMode": "OPAQUE",
+     "doubleSided": true,
+     "baseColor": "image/jpeg"
+    },
+    {
+     "name": "pachira_aquatica_01_leaves",
+     "alphaMode": "MASK",
+     "alphaCutoff": 0.5,
+     "doubleSided": true,
+     "baseColor": "image/png"
+    }
+   ],
+   "needsAlphaTest": true,
+   "textureSize": 512,
+   "variants": [
+    {
+     "node": "pachira_aquatica_01_bark_a",
+     "triangles": 2186,
+     "sizeM": [
+      0.233,
+      0.851,
+      0.241
+     ],
+     "minY": -0.018
+    },
+    {
+     "node": "pachira_aquatica_01_bark_b",
+     "triangles": 94,
+     "sizeM": [
+      0.155,
+      0.583,
+      0.229
+     ],
+     "minY": -0.008
+    },
+    {
+     "node": "pachira_aquatica_01_bark_c",
+     "triangles": 568,
+     "sizeM": [
+      0.593,
+      1.001,
+      0.494
+     ],
+     "minY": -0.006
+    },
+    {
+     "node": "pachira_aquatica_01_bark_d",
+     "triangles": 610,
+     "sizeM": [
+      0.6,
+      1.627,
+      0.432
+     ],
+     "minY": -0.016
+    },
+    {
+     "node": "pachira_aquatica_01_leaves_a",
+     "triangles": 1476,
+     "sizeM": [
+      0.744,
+      0.74,
+      0.647
+     ],
+     "minY": 0.544
+    },
+    {
+     "node": "pachira_aquatica_01_leaves_b",
+     "triangles": 702,
+     "sizeM": [
+      0.503,
+      0.518,
+      0.607
+     ],
+     "minY": 0.209
+    },
+    {
+     "node": "pachira_aquatica_01_leaves_c",
+     "triangles": 2661,
+     "sizeM": [
+      0.974,
+      0.894,
+      0.924
+     ],
+     "minY": 0.249
+    },
+    {
+     "node": "pachira_aquatica_01_leaves_d",
+     "triangles": 3746,
+     "sizeM": [
+      1.055,
+      1.649,
+      0.997
+     ],
+     "minY": 0.238
+    }
+   ],
+   "extensionsRequired": [
+    "KHR_mesh_quantization"
+   ],
+   "testScatter": {
+    "count": 14,
+    "scaleRange": [
+     1,
+     1.7
+    ],
+    "distanceRangeM": [
+     6,
+     19
+    ]
+   }
+  },
+  {
+   "file": "props/root_cluster.glb",
+   "name": "root_cluster.glb",
+   "sourceId": "root_cluster_01",
+   "sourceUrl": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/root_cluster_01/root_cluster_01_1k.gltf",
+   "sourcePage": "https://polyhaven.com/a/root_cluster_01",
+   "licence": "CC0 1.0 (Poly Haven)",
+   "bytes": 411716,
+   "triangles": 8982,
+   "trianglesSource": 225261,
+   "materials": [
+    {
+     "name": "root_cluster_01",
+     "alphaMode": "OPAQUE",
+     "doubleSided": true,
+     "baseColor": "image/jpeg"
+    }
+   ],
+   "needsAlphaTest": false,
+   "textureSize": 1024,
+   "variants": [
+    {
+     "node": "root_cluster_01",
+     "triangles": 8982,
+     "sizeM": [
+      4.117,
+      1.508,
+      2.681
+     ],
+     "minY": -0.044
+    }
+   ],
+   "extensionsRequired": [
+    "KHR_mesh_quantization"
+   ],
+   "testScatter": {
+    "count": 2,
+    "scaleRange": [
+     0.8,
+     1.1
+    ],
+    "distanceRangeM": [
+     10,
+     16
+    ]
+   }
+  },
+  {
+   "file": "props/mossy_rocks.glb",
+   "name": "mossy_rocks.glb",
+   "sourceId": "rock_moss_set_01",
+   "sourceUrl": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/rock_moss_set_01/rock_moss_set_01_1k.gltf",
+   "sourcePage": "https://polyhaven.com/a/rock_moss_set_01",
+   "licence": "CC0 1.0 (Poly Haven)",
+   "bytes": 397064,
+   "triangles": 11994,
+   "trianglesSource": 63127,
+   "materials": [
+    {
+     "name": "rock_moss_set_01",
+     "alphaMode": "OPAQUE",
+     "doubleSided": true,
+     "baseColor": "image/jpeg"
+    }
+   ],
+   "needsAlphaTest": false,
+   "textureSize": 1024,
+   "variants": [
+    {
+     "node": "rock_moss_set_01_rock01",
+     "triangles": 2090,
+     "sizeM": [
+      2.238,
+      1.472,
+      3.364
+     ],
+     "minY": -0.656
+    },
+    {
+     "node": "rock_moss_set_01_rock02",
+     "triangles": 2090,
+     "sizeM": [
+      2.648,
+      1.262,
+      3.238
+     ],
+     "minY": -0.466
+    },
+    {
+     "node": "rock_moss_set_01_rock03",
+     "triangles": 950,
+     "sizeM": [
+      2.108,
+      1.095,
+      2.078
+     ],
+     "minY": -0.406
+    },
+    {
+     "node": "rock_moss_set_01_rock04",
+     "triangles": 2012,
+     "sizeM": [
+      2.128,
+      1.763,
+      1.962
+     ],
+     "minY": -0.656
+    },
+    {
+     "node": "rock_moss_set_01_rock05",
+     "triangles": 3144,
+     "sizeM": [
+      1.814,
+      1.205,
+      2.998
+     ],
+     "minY": -0.573
+    },
+    {
+     "node": "rock_moss_set_01_rock06",
+     "triangles": 1708,
+     "sizeM": [
+      2.126,
+      1.259,
+      2.753
+     ],
+     "minY": -0.528
+    }
+   ],
+   "extensionsRequired": [
+    "KHR_mesh_quantization"
+   ],
+   "testScatter": {
+    "count": 5,
+    "scaleRange": [
+     0.4,
+     0.8
+    ],
+    "distanceRangeM": [
+     6,
+     18
+    ]
+   }
+  }
+ ]
+}

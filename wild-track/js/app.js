@@ -1,0 +1,326 @@
+// Wild Track: screens and the flow of an expedition.
+import * as S from "./scene.js";
+import { HABITATS, ANIMALS, byId, inHabitat, VERBS, CHAINS } from "./data.js";
+import { questionsFor, lineup, adaptQ, captionQ, shuffle } from "./keys.js";
+import { data, save, reset, found, foundCount, starsFor, totalStars, putPhoto, getPhoto } from "./store.js";
+import { unlock, sfx, ambience, setSound, preload } from "./audio.js";
+import { CREDITS } from "./credits.js";
+
+const $ = (s, el = document) => el.querySelector(s);
+const page = $("#page"), track = $("#track"), panel = $("#panel"), cv = $("#cv"), vf = $("#vf");
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const stars = (n, of = 3) => `<span class="st">${"★".repeat(n)}<i>${"★".repeat(of - n)}</i></span>`;
+const ASSET = new URL("../assets/", import.meta.url).href;
+const thumb = (id) => `${ASSET}thumbs/${id}.webp`;
+const totalFound = () => foundCount(ANIMALS);
+const open = (h) => totalFound() >= h.need;
+const GROUPS = { mammal: "Mammal", bird: "Bird", reptile: "Reptile", amphibian: "Amphibian", fish: "Fish", insect: "Insect", crustacean: "Crustacean", mollusc: "Mollusc", jellyfish: "Jellyfish", echinoderm: "Starfish family" };
+const ICON = {
+  map: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z"/><path d="M9 4v14M15 6v14"/></svg>',
+  book: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 5a2 2 0 012-2h13v16H6a2 2 0 00-2 2z"/><path d="M4 21V5M9 8h6"/></svg>',
+  cup: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M7 4h10v5a5 5 0 01-10 0zM7 6H4a3 3 0 003 4M17 6h3a3 3 0 01-3 4M12 14v4M8 20h8"/></svg>',
+  cog: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0116 0" stroke-linecap="round"/></svg>',
+  leaf: '<svg viewBox="0 0 24 24" fill="#3f7d4a"><path d="M20 3C10 3 4 8 4 15c0 1.500.3 2.800.8 4L3 21l1.500 1 2-2.200C8 20.500 9.500 21 11 21c7 0 9-8 9-18zM8 17c2-4 5-7 9-9-3 3-5 6-6 10z"/></svg>',
+  paw: '<svg viewBox="0 0 24 24" fill="#8a7a5f"><ellipse cx="6" cy="10" rx="2" ry="2.600"/><ellipse cx="10" cy="6" rx="2" ry="2.600"/><ellipse cx="15" cy="6" rx="2" ry="2.600"/><ellipse cx="19" cy="10" rx="2" ry="2.600"/><path d="M12.500 11c-3 0-6 3.500-6 6.500 0 2 1.500 3 3 3 1.200 0 2-.500 3-.500s1.800.500 3 .500c1.500 0 3-1 3-3 0-3-3-6.500-6-6.500z"/></svg>',
+  arrow: '<svg viewBox="0 0 32 18" fill="none" stroke="#b9502a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M2 9h26M21 3l7 6-7 6"/></svg>',
+};
+
+let mode = "track", sceneReady = false, round = null, tab = "woodland";
+
+function showPage(html, nav) {
+  S.stop(); ambience("");
+  track.hidden = true; page.hidden = false;
+  page.innerHTML = `<div class="inner">${html}</div>`;
+  let n = $(".nav"); if (n) n.remove();
+  if (nav) { n = document.createElement("nav"); n.className = "nav";
+    n.innerHTML = [["home", "Explore", ICON.map], ["journal", "Journal", ICON.book], ["records", "Records", ICON.cup], ["me", data.name || "Me", ICON.cog]].map(([k, l, i]) => `<button data-go="${k}" class="${k === nav ? "on" : ""}">${i}<span>${esc(l)}</span></button>`).join("");
+    $("#app").appendChild(n); }
+  page.scrollTop = 0;
+}
+document.addEventListener("click", (e) => {
+  unlock();
+  const b = e.target.closest("[data-go]"); if (!b) return;
+  sfx("page", 0.5);
+  ({ home, journal: () => journal(tab), records, me: () => settings(false), credits })[b.dataset.go]();
+});
+
+// ---------- home
+function home() {
+  if (!data.year) return settings(true);
+  const tf = totalFound(), next = HABITATS.find((h) => !open(h));
+  const cards = HABITATS.map((h, i) => {
+    const list = inHabitat(h.id), n = foundCount(list), ok = open(h), ch = data.chains[h.id];
+    const sub = mode === "track" ? `${n} of ${list.length} found` : ch ? `Best ${ch.best.toFixed(1)} s` : "Not played yet";
+    return `<button class="hab ${i === 0 ? "big" : ""} ${ok ? "" : "lock"}" data-hab="${h.id}" ${ok ? "" : "disabled"} style="background-image:url(${ASSET}habitats/${h.id}/tile.jpg)">
+      ${ok ? `<span class="n">${mode === "track" ? `${n}/${list.length}` : ch ? stars(ch.stars) : "New"}</span>` : ""}
+      <span class="txt"><small>${esc(h.place)}</small><h3>${esc(h.name)}</h3><small>${ok ? sub : `Find ${h.need - tf} more ${h.need - tf === 1 ? "animal" : "animals"} to open`}</small>
+      ${mode === "track" ? `<span class="pb"><b style="width:${(100 * n) / list.length}%"></b></span>` : ""}</span></button>`;
+  }).join("");
+  showPage(`
+    <div class="top"><span class="logo">Wild <i>Track</i></span><button class="who" data-go="me"><b>${esc((data.name || "?")[0].toUpperCase())}</b>Year ${data.year}</button></div>
+    <div class="tally"><div><h2>${tf} of ${ANIMALS.length} animals found</h2><p>${next ? `${next.name} opens at ${next.need} found` : "Every habitat is open"}</p></div>
+      <div class="stars">★ ${totalStars()}</div><div class="meter"><b style="width:${(100 * tf) / ANIMALS.length}%"></b></div></div>
+    <div class="modes"><button data-mode="track" class="${mode === "track" ? "on" : ""}">Track and photograph</button><button data-mode="chains" class="${mode === "chains" ? "on" : ""}">Food chains</button></div>
+    <div class="habs">${cards}</div>`, "home");
+  page.querySelectorAll("[data-mode]").forEach((b) => (b.onclick = () => { mode = b.dataset.mode; home(); }));
+  page.querySelectorAll("[data-hab]").forEach((b) => (b.onclick = () => { sfx("page", 0.5); mode === "track" ? expedition(b.dataset.hab) : chains(b.dataset.hab); }));
+}
+
+// ---------- first run and settings
+function settings(first) {
+  let year = data.year || 3;
+  showPage(`
+    ${first ? `<div class="top"><span class="logo">Wild <i>Track</i></span></div>` : ""}
+    <div class="sheet"><h2>${first ? "Who is tracking today?" : "Your field kit"}</h2><p class="sub">${first ? "Find the animal from its clues, then take its photograph." : "Change your name, school year or sound."}</p>
+      <label class="lab" for="nm">First name</label><input class="field" id="nm" maxlength="12" autocomplete="off" value="${esc(data.name)}" placeholder="Your first name">
+      <label class="lab">School year</label><div class="years">${[3, 4, 5, 6].map((y) => `<button data-y="${y}" class="${y === year ? "on" : ""}">${y}<small>Year</small></button>`).join("")}</div>
+      <p class="sub">The clues get harder as the years go up.</p>
+      ${first ? "" : `<label class="lab">Sound</label><div class="row"><button class="btn ghost" id="snd">${data.sound ? "Sound is on" : "Sound is off"}</button></div>`}
+      <div class="row" style="margin-top:1rem"><button class="btn gold" id="ok">${first ? "Start exploring" : "Save"}</button></div>
+    </div>
+    ${first ? "" : `<div class="sheet"><h2>More</h2><div class="row" style="margin-top:.6rem"><button class="btn ghost" data-go="credits">Credits</button><a class="btn ghost" href="../" style="text-decoration:none">All Classmate games</a></div>
+      <div class="row" style="margin-top:.6rem"><button class="btn ghost" id="wipe">Start again from nothing</button></div></div>`}`, first ? null : "me");
+  page.querySelectorAll("[data-y]").forEach((b) => (b.onclick = () => { year = +b.dataset.y; page.querySelectorAll("[data-y]").forEach((x) => x.classList.toggle("on", x === b)); }));
+  $("#ok").onclick = () => { data.name = $("#nm").value.trim().slice(0, 12); data.year = year; save(); home(); };
+  const snd = $("#snd"); if (snd) snd.onclick = () => { setSound(!data.sound); save(); snd.textContent = data.sound ? "Sound is on" : "Sound is off"; };
+  const wipe = $("#wipe"); if (wipe) wipe.onclick = () => { if (wipe.dataset.sure) { reset(); home(); } else { wipe.dataset.sure = 1; wipe.textContent = "Tap again to delete every photo and score"; } };
+}
+function credits() {
+  showPage(`<div class="sheet"><h2>Credits</h2><p class="sub">Wild Track is built from freely licensed work. Thank you to everyone who shared it.</p><div class="credits" style="margin-top:.8rem">${CREDITS}</div>
+    <div class="row" style="margin-top:1rem"><button class="btn ghost" data-go="me">Back</button></div></div>`, "me");
+}
+
+// ---------- journal
+async function journal(habId) {
+  tab = habId || tab;
+  const list = inHabitat(tab), h = HABITATS.find((x) => x.id === tab);
+  showPage(`<div class="sheet"><h2>Field journal</h2><p class="sub">${foundCount(list)} of ${list.length} found in ${esc(h.name.toLowerCase())}. Tap a photo to read your notes.</p>
+    <div class="tabs" style="margin-top:.7rem">${HABITATS.map((x) => `<button data-tab="${x.id}" class="${x.id === tab ? "on" : ""}">${esc(x.name)}</button>`).join("")}</div>
+    <div class="album">${list.map((a) => { const r = data.animals[a.id]; return r && r.best ? `<button class="pol" data-a="${a.id}"><span class="ph"><img alt="" data-photo="${a.id}" src="${thumb(a.id)}"></span><span class="nm">${esc(a.name)}</span><span class="sc"><span>Best ${r.best}</span>${stars(r.stars)}</span></button>`
+      : `<div class="pol"><span class="ph sil"><img alt="" src="${thumb(a.id)}"></span><span class="nm">Not found yet</span><span class="sc"><span>${open(h) ? "Out there somewhere" : "Habitat locked"}</span></span></div>`; }).join("")}</div></div>`, "journal");
+  page.querySelectorAll("[data-tab]").forEach((b) => (b.onclick = () => journal(b.dataset.tab)));
+  page.querySelectorAll("[data-a]").forEach((b) => (b.onclick = () => animalCard(b.dataset.a)));
+  for (const im of page.querySelectorAll("[data-photo]")) { const u = await getPhoto(im.dataset.photo); if (u) im.src = u; }
+}
+async function animalCard(id) {
+  const a = byId[id], r = data.animals[id], u = await getPhoto(id);
+  const young = { live: "Born live", egg: "Hatches from an egg", meta: "Hatches from an egg, then changes shape", larva: "Hatches from an egg as a tiny larva" }[a.young];
+  showPage(`<div class="sheet"><div class="shot" style="width:min(100%,22rem)"><img alt="Your photograph of the ${esc(a.name)}" src="${u || thumb(id)}"><div class="stamp">${r.best}<small>BEST</small></div><p class="cap">${esc(r.cap || a.name)}</p></div>
+    <h2 style="margin-top:1rem">${esc(a.name)}</h2><p class="sub">${stars(r.stars)} · photographed ${r.seen} ${r.seen === 1 ? "time" : "times"}</p>
+    <div class="facts"><div class="fact"><b>Group</b><span>${GROUPS[a.group]}, ${["mammal", "bird", "reptile", "amphibian", "fish"].includes(a.group) ? "a vertebrate" : "an invertebrate"}</span></div>
+      <div class="fact"><b>Eats</b><span>${esc(a.eats[0].toUpperCase() + a.eats.slice(1))}. It is ${a.diet === "omnivore" ? "an" : "a"} ${a.diet}.</span></div>
+      <div class="fact"><b>Young</b><span>${young}</span></div>
+      <div class="fact"><b>Sign</b><span>${esc(a.track)}</span></div>
+      <div class="fact"><b>Adapted</b><span>${esc(a.adapt.q)} ${esc(a.adapt.opts[a.adapt.a])}.</span></div>
+      <div class="fact"><b>Did you know</b><span>${esc(a.fact)}</span></div></div>
+    <div class="row" style="margin-top:1rem"><button class="btn ghost" data-go="journal">Back</button><button class="btn gold" id="again">Photograph it again</button></div></div>`, "journal");
+  $("#again").onclick = () => expedition(a.hab, a.id);
+}
+
+// ---------- records
+function records() {
+  const rows = HABITATS.map((h) => { const list = inHabitat(h.id), got = list.filter((a) => found(a.id)), avg = got.length ? Math.round(got.reduce((n, a) => n + data.animals[a.id].best, 0) / got.length) : 0, ch = data.chains[h.id];
+    return `<div class="rec"><div><b>${esc(h.name)}</b><br><span>${got.length} of ${list.length} found${got.length ? ` · average photo ${avg}` : ""}${ch ? ` · food chains ${ch.best.toFixed(1)} s` : ""}</span></div><em>${got.length === list.length ? "Complete" : open(h) ? "" : "Locked"}</em></div>`; }).join("");
+  const top = ANIMALS.filter((a) => found(a.id)).sort((x, y) => data.animals[y.id].best - data.animals[x.id].best).slice(0, 5);
+  showPage(`<div class="sheet"><h2>${data.name ? esc(data.name) + "'s records" : "Records"}</h2><p class="sub">${totalFound()} animals found · ${totalStars()} stars · ${data.played} photographs taken</p>${rows}</div>
+    <div class="sheet"><h2>Best photographs</h2>${top.length ? top.map((a, i) => `<div class="rec"><div><b>${i + 1}. ${esc(a.name)}</b><br><span>${stars(data.animals[a.id].stars)}</span></div><em>${data.animals[a.id].best}</em></div>`).join("") : `<p class="sub" style="margin-top:.5rem">Take your first photograph to start the list.</p>`}</div>`, "records");
+}
+
+// ---------- an expedition: clues, the animal, the photograph, the caption
+const vfBlur = (px) => { cv.style.filter = px > 0.15 ? `blur(${px.toFixed(2)}px)` : ""; };
+function banner(text, ms = 1800) { const b = $("#banner"); b.textContent = text; b.hidden = false; b.style.animation = "none"; void b.offsetWidth; b.style.animation = ""; clearTimeout(banner.t); banner.t = setTimeout(() => (b.hidden = true), ms); }
+
+async function expedition(habId, wantId) {
+  const h = HABITATS.find((x) => x.id === habId);
+  page.hidden = true; const n = $(".nav"); if (n) n.remove();
+  track.hidden = false; $("#loading").hidden = false; $("#load-bar").style.width = "0"; $("#banner").hidden = true; $("#ring").hidden = true;
+  $("#load-text").textContent = `Setting out for the ${h.name.toLowerCase()}`;
+  $("#hud-place").textContent = h.name; panel.innerHTML = "";
+  if (!sceneReady) { S.init(cv); sceneReady = true; }
+  preload(["shutter", "right", "wrong", "rustle", "whoosh", "stamp", "tape", "focus", h.amb]);
+  try { await S.loadHabitat(habId, (p) => ($("#load-bar").style.width = Math.round(p * 100) + "%")); }
+  catch (e) { $("#load-text").textContent = "The habitat could not be loaded. Check your connection and try again."; setTimeout(home, 2500); return; }
+  await nextAnimal(habId, wantId);
+  $("#loading").hidden = true; ambience(h.amb);
+}
+
+async function nextAnimal(habId, wantId) {
+  const list = inHabitat(habId), unseen = list.filter((a) => !found(a.id) && (!round || round.a.id !== a.id));
+  const pool = unseen.length ? unseen : list.filter((a) => !round || round.a.id !== a.id).sort((x, y) => (data.animals[x.id]?.best || 0) - (data.animals[y.id]?.best || 0)).slice(0, 3);
+  const a = wantId ? byId[wantId] : pool[Math.floor(Math.random() * pool.length)];
+  const qs = questionsFor(a, data.year);
+  round = { a, hab: habId, qs, i: 0, right: 0, total: qs.length + 1 + (data.year >= 5 ? 1 : 0), tags: [], phase: "clue", f: 0, t0: performance.now() };
+  $("#ring").hidden = true; $(".brk").classList.remove("ok");
+  await S.placeAnimal(a); S.setZoom(0); S.setSway(0);
+  S.start(tick); hud(); clue();
+}
+
+function hud() {
+  const r = round, steps = r.qs.length + 1;
+  track.classList.toggle("reading", r.phase !== "photo"); track.classList.toggle("shooting", r.phase === "photo");
+  $("#hud-step").textContent = r.phase === "clue" ? `Clue ${Math.min(r.i + 1, steps)} of ${steps}` : r.phase === "photo" ? "Take the shot" : "";
+  const z = r.phase === "clue" ? (r.i / steps) * 0.85 : 1;
+  $("#hud-zoom").style.width = z * 100 + "%"; $("#hud-mm").textContent = Math.round(70 + z * 530) + " mm";
+  const done = r.i + (r.phase === "clue" ? 0 : 1); $("#hud-sharp").textContent = done ? `Clues ${r.right}/${done}` : "";
+}
+function trail() { return `<div class="trail"><em>Key so far</em>${round.tags.map((t) => `<span class="${t.ok ? "" : "miss"}">${esc(t.t)}</span>`).join("") || `<em style="text-transform:none;letter-spacing:0">Something is hiding here</em>`}</div>`; }
+
+function ask({ label, clueText, q, opts, a, why, onDone }) {
+  panel.innerHTML = `${trail()}<p class="clue"><small>${label}</small>${esc(clueText)}</p><p class="q">${esc(q)}</p>
+    <div class="opts ${opts.length === 2 ? "two" : ""}">${opts.map((o, i) => `<button class="opt" data-i="${i}">${esc(o)}</button>`).join("")}</div>`;
+  panel.scrollTop = 0; panel.classList.remove("done");
+  panel.querySelectorAll(".opt").forEach((b) => (b.onclick = () => {
+    const ok = +b.dataset.i === a; panel.classList.add("done");
+    panel.querySelectorAll(".opt").forEach((x) => { x.disabled = true; const i = +x.dataset.i; if (i === a) x.classList.add("right"); else if (x === b) x.classList.add("wrong"); else x.classList.add("dim"); });
+    sfx(ok ? "right" : "wrong", ok ? 0.7 : 0.8); if (!ok) { sfx("rustle", 0.6); S.startle(); }
+    const w = document.createElement("p"); w.className = "why" + (ok ? "" : " no"); w.innerHTML = `<b>${ok ? "Yes." : "Not quite."}</b> ${esc(why)}`;
+    const nx = document.createElement("button"); nx.className = "btn gold next"; nx.textContent = "Carry on";
+    $(".opts").before(w); $(".opts").after(nx); $(".opts").style.marginTop = "0"; panel.scrollTop = panel.scrollHeight;
+    nx.onclick = () => onDone(ok);
+  }));
+}
+
+function clue() {
+  const r = round; r.phase = "clue"; hud();
+  if (r.i < r.qs.length) {
+    const q = r.qs[r.i];
+    ask({ label: "You notice", clueText: q.clue, q: q.q, opts: q.opts, a: q.a, why: q.why, onDone: (ok) => { if (ok) r.right++; r.tags.push({ t: q.tag, ok }); r.i++; S.setZoom((r.i / (r.qs.length + 1)) * 0.85); sfx("whoosh", 0.35); clue(); } });
+  } else {
+    const l = lineup(r.a);
+    ask({ label: "One last sign", clueText: r.a.track, q: "What have you found?", opts: l.opts, a: l.a, why: `It is ${/^[aeiou]/i.test(r.a.name) ? "an" : "a"} ${r.a.name.toLowerCase()}.`, onDone: (ok) => { if (ok) r.right++; r.i++; showAnimal(); } });
+  }
+}
+
+function showAnimal() {
+  const r = round; r.phase = "seen"; hud();
+  S.setZoom(1); S.reveal(); sfx("rustle", 0.7); sfx("focus", 0.5);
+  setTimeout(() => banner(r.a.name, 2200), 500);
+  if (data.year >= 5) {
+    const q = adaptQ(r.a);
+    setTimeout(() => ask({ label: "Look closely", clueText: "Every animal is adapted to the place it lives.", q: q.q, opts: q.opts, a: q.a, why: q.opts[q.a] + ".", onDone: (ok) => { if (ok) r.right++; photo(); } }), 900);
+  } else setTimeout(photo, 1400);
+}
+
+function photo() {
+  const r = round; r.phase = "photo"; r.tPhoto = performance.now(); hud(); panel.classList.remove("done");
+  S.setSway(1 + (data.year - 3) * 0.3); $("#ring").hidden = false;
+  panel.innerHTML = `${trail()}<div class="shoot"><p class="q">Take the photograph</p><p class="hint">Drag the picture to keep the animal in the frame. Press the button when the ring is small and green.</p>
+    <div class="meterf"><b id="fm"></b></div><button class="shutter" id="shutter" aria-label="Take the photograph"></button></div>`;
+  $("#shutter").onclick = shoot;
+}
+
+function tick(dt, t) {
+  const r = round; if (!r) return;
+  const z = S.state.view.zoom;
+  if (r.phase === "clue") vfBlur(1.2 + 5 * (1 - z));
+  else if (r.phase === "seen") vfBlur(Math.max(0, 1.2 - (performance.now() - r.t0) / 9e9));
+  else if (r.phase === "photo") {
+    const period = 2.3 - 0.2 * (data.year - 3);
+    r.f = 0.5 + 0.5 * Math.sin(((performance.now() - r.tPhoto) / 1000) * (2 * Math.PI / period) - 1.2);
+    const a = S.aim(); r.off = Math.hypot(a.x, a.y * 0.8);
+    const ring = $("#ring"), size = 3.2 + 9 * (1 - r.f);
+    ring.firstElementChild.style.width = ring.firstElementChild.style.height = size + "rem";
+    ring.classList.toggle("ok", r.f > 0.86); $(".brk").classList.toggle("ok", r.off < 0.4);
+    vfBlur((1 - r.f) * 3.5);
+    const fm = $("#fm"); if (fm) fm.style.width = Math.round(quality(r) * 100) + "%";
+  } else vfBlur(0);
+}
+const quality = (r) => { const f = Math.min(1, Math.max(0, (r.f - 0.2) / 0.62)), fr = Math.min(1, Math.max(0, 1.25 - r.off / 0.6)); return 0.6 * f + 0.4 * fr; };
+
+function shoot() {
+  const r = round; if (r.phase !== "photo") return;
+  r.q = quality(r); r.phase = "shot"; S.setSway(0); vfBlur(0);
+  sfx("shutter", 0.9); const fl = $("#flash"); fl.classList.remove("go"); void fl.offsetWidth; fl.classList.add("go");
+  r.url = S.snapshot((1 - r.q) * 5); $("#ring").hidden = true; hud();
+  caption();
+}
+
+function caption() {
+  const r = round, c = captionQ(r.a), parts = r.a.line.split("___");
+  panel.innerHTML = `<div class="shot"><img alt="Your photograph" src="${r.url}"><p class="cap">${esc(parts[0])}<u id="blank">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</u>${esc(parts[1])}</p></div>
+    <p class="q" style="font-size:1.2rem">Choose the best word for your caption</p><div class="opts" style="grid-template-columns:repeat(3,1fr)">${c.opts.map((o, i) => `<button class="opt" style="text-align:center" data-i="${i}">${esc(o)}</button>`).join("")}</div>`;
+  sfx("tape", 0.5); panel.scrollTop = 0;
+  panel.querySelectorAll(".opt").forEach((b) => (b.onclick = () => {
+    const ok = +b.dataset.i === c.a; r.capOk = ok;
+    panel.querySelectorAll(".opt").forEach((x) => { x.disabled = true; const i = +x.dataset.i; if (i === c.a) x.classList.add("right"); else if (x === b) x.classList.add("wrong"); else x.classList.add("dim"); });
+    $("#blank").textContent = r.a.verb; sfx(ok ? "right" : "wrong", 0.7);
+    const w = document.createElement("p"); w.className = "why" + (ok ? "" : " no"); w.innerHTML = `<b>${esc(r.a.verb[0].toUpperCase() + r.a.verb.slice(1))}:</b> ${esc(VERBS[r.a.verb])}.${ok ? "" : ` <b>${esc(c.opts[+b.dataset.i])}</b> means it ${esc(VERBS[c.opts[+b.dataset.i]] || "moved another way")}.`}`;
+    const nx = document.createElement("button"); nx.className = "btn gold next"; nx.textContent = "Stick it in the journal";
+    panel.append(w, nx); panel.scrollTop = panel.scrollHeight; nx.onclick = result;
+  }));
+}
+
+function result() {
+  const r = round, a = r.a, before = totalFound();
+  const clues = Math.round((60 * r.right) / r.total), focus = Math.round(25 * r.q), cap = r.capOk ? 15 : 0, score = clues + focus + cap, st = starsFor(score);
+  const rec = data.animals[a.id] || (data.animals[a.id] = { best: 0, stars: 0, seen: 0, cap: "" }), old = rec.best, isNew = !old, better = score > old;
+  rec.seen++; data.played++;
+  if (better) { rec.best = Math.max(score, 1); rec.stars = st; rec.cap = a.line.replace("___", a.verb); putPhoto(a.id, r.url); }
+  save();
+  const opened = HABITATS.find((h) => h.need > before && h.need <= totalFound());
+  r.phase = "done"; hud(); sfx("stamp", 0.9);
+  panel.innerHTML = `<div class="res"><div class="shot"><img alt="Your photograph of the ${esc(a.name)}" src="${r.url}"><div class="stamp">${score}<small>OF 100</small></div><p class="cap">${esc(a.name)}</p></div>
+      <div><div class="bigst">${"★".repeat(st)}<i>${"★".repeat(3 - st)}</i></div><p class="best">${isNew ? "New in your journal" : better ? `New best. Your old best was ${old}` : `Your best is still ${old}`}</p></div>
+      <div class="bd"><div><span>Clues right</span><b>${r.right} of ${r.total} · ${clues}</b></div><div><span>Sharp and in frame</span><b>${focus} of 25</b></div><div><span>Caption word</span><b>${cap} of 15</b></div></div></div>
+    <p class="dyk"><b>${opened ? `${esc(opened.name)} is now open.` : "Did you know?"}</b> ${esc(a.fact)}</p>
+    <div class="row next"><button class="btn ghost" id="toj">Journal</button><button class="btn gold" id="more">Next animal</button></div>`;
+  panel.scrollTop = 0;
+  $("#toj").onclick = () => { round = null; journal(a.hab); };
+  $("#more").onclick = () => { panel.innerHTML = ""; nextAnimal(a.hab); };
+}
+
+// drag to aim the lens
+{ let last = null;
+  vf.addEventListener("pointerdown", (e) => { if (e.target.closest("button")) return; last = { x: e.clientX, y: e.clientY }; vf.setPointerCapture(e.pointerId); });
+  vf.addEventListener("pointermove", (e) => { if (!last || !round || round.phase !== "photo") return; const r = vf.getBoundingClientRect(); S.nudge((e.clientX - last.x) / r.width, (e.clientY - last.y) / r.height); last = { x: e.clientX, y: e.clientY }; });
+  const up = () => (last = null); vf.addEventListener("pointerup", up); vf.addEventListener("pointercancel", up); }
+$("#quit").onclick = () => { round = null; home(); };
+
+// ---------- food chains
+function chains(habId) {
+  const h = HABITATS.find((x) => x.id === habId), all = shuffle(CHAINS[habId]), set = all.slice(0, Math.min(5, all.length));
+  const nameToId = Object.fromEntries(ANIMALS.map((a) => [a.name, a.id]));
+  const pic = (name, first) => `<span class="pic">${nameToId[name] ? `<img alt="" src="${thumb(nameToId[name])}">` : first ? ICON.leaf : ICON.paw}</span>${esc(name)}`;
+  let ci = 0, miss = 0, t0 = performance.now(), timer = null;
+  const clock = () => ((performance.now() - t0) / 1000).toFixed(1);
+  const frame = (body) => { showPage(`<div class="sheet chainpage"><div class="cbar"><span>${esc(h.name)} · chain ${Math.min(ci + 1, set.length)} of ${set.length}</span><span id="ck">${clock()} s</span></div>${body}</div>`, null);
+    clearInterval(timer); timer = setInterval(() => { const k = $("#ck"); if (k) k.textContent = clock() + " s"; else clearInterval(timer); }, 100); };
+  const build = () => {
+    const chain = set[ci], pool = shuffle(chain.map((n, i) => ({ n, i }))); let at = 0;
+    const draw = () => {
+      frame(`<h2>Build the food chain</h2><p class="sub">Start with the producer, the living thing that makes its own food. Then tap what eats it.</p>
+        <div class="slots">${chain.map((n, i) => `${i ? `<span class="arrow">${ICON.arrow}${i <= at - 1 ? "eaten by" : ""}</span>` : ""}<span class="slot ${i < at ? "full" : ""}">${i < at ? pic(n, i === 0) : i + 1}</span>`).join("")}</div>
+        <div class="pool">${pool.map((p) => `<button class="tile ${p.i < at ? "used" : ""}" data-i="${p.i}">${pic(p.n, p.i === 0)}</button>`).join("")}</div>
+        <div class="row"><button class="btn ghost" data-go="home">Leave</button></div>`);
+      page.querySelectorAll(".tile").forEach((b) => (b.onclick = () => { if (+b.dataset.i === at) { at++; sfx("right", 0.6, 1 + at * 0.08); at === chain.length ? quiz(chain) : draw(); } else { miss++; sfx("wrong", 0.8); b.classList.remove("wrong"); void b.offsetWidth; b.classList.add("wrong"); } }));
+    };
+    draw();
+  };
+  const quiz = (chain) => {
+    const kinds = [{ q: "Tap the producer.", ok: (i) => i === 0, why: "A producer makes its own food from sunlight. Every food chain starts with one." }];
+    if (chain.length >= 3) kinds.push({ q: "Tap a predator.", ok: (i) => i >= 2, why: "A predator hunts and eats other animals." }, { q: "Tap an animal that is prey.", ok: (i) => i >= 1 && i < chain.length - 1, why: "Prey are animals that get eaten by a predator." });
+    const k = kinds[Math.floor(Math.random() * kinds.length)];
+    frame(`<h2>${k.q}</h2><p class="sub">The arrows show where the energy goes: into whatever does the eating.</p>
+      <div class="slots">${chain.map((n, i) => `${i ? `<span class="arrow">${ICON.arrow}eaten by</span>` : ""}<button class="tile" data-i="${i}">${pic(n, i === 0)}</button>`).join("")}</div><div id="after"></div>`);
+    page.querySelectorAll(".tile").forEach((b) => (b.onclick = () => {
+      if (k.ok(+b.dataset.i)) { sfx("right", 0.7); b.classList.add("pick"); page.querySelectorAll(".tile").forEach((x) => (x.disabled = true));
+        $("#after").innerHTML = `<p class="why"><b>Yes.</b> ${k.why}</p><div class="row" style="margin-top:.7rem"><button class="btn gold" id="nx">${ci + 1 < set.length ? "Next chain" : "Finish"}</button></div>`;
+        const stop = performance.now(); $("#nx").onclick = () => { t0 += performance.now() - stop; ci++; ci < set.length ? build() : done(); };
+      } else { miss++; sfx("wrong", 0.8); b.classList.remove("wrong"); void b.offsetWidth; b.classList.add("wrong"); }
+    }));
+  };
+  const done = () => {
+    clearInterval(timer); const time = +clock() + miss * 3, st = miss === 0 ? 3 : miss <= 2 ? 2 : 1, old = data.chains[habId], better = !old || time < old.best;
+    if (better) data.chains[habId] = { best: time, stars: Math.max(st, old ? old.stars : 0) }; else old.stars = Math.max(old.stars, st);
+    save(); sfx("stamp", 0.9);
+    showPage(`<div class="sheet" style="text-align:center"><h2>${esc(h.name)} food chains</h2><div class="bigst" style="margin:.6rem 0">${"★".repeat(st)}<i>${"★".repeat(3 - st)}</i></div>
+      <p style="font-family:var(--display);font-weight:800;font-size:2.6rem;line-height:1">${time.toFixed(1)} s</p><p class="sub">${miss ? `${miss} wrong ${miss === 1 ? "tap" : "taps"}, 3 seconds added for each` : "Not one wrong tap"}</p>
+      <p class="best" style="margin-top:.5rem">${!old ? "First time on the board" : better ? `New best. Your old best was ${old.best.toFixed(1)} s` : `Your best is ${old.best.toFixed(1)} s`}</p>
+      <div class="row" style="margin-top:1rem"><button class="btn ghost" data-go="home">Home</button><button class="btn gold" id="again">Play again</button></div></div>`, null);
+    $("#again").onclick = () => chains(habId);
+  };
+  build();
+}
+
+window.WT = { S, data, get round() { return round; }, home, expedition, chains };
+home();
