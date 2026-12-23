@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Pin Drop</title>
+<meta name="claude:search" content="Pin Drop is a geography game for primary school children played on a 3D globe. Spin the Earth, drop a pin on the place you are asked to find, and score by how many kilometres out you were. Flights of five pins cover the UK, continents and oceans, Europe, rivers and mountains, volcanoes, the Americas and lines of latitude and longitude.">
+<meta name="description" content="A geography game for Years 3 to 6. Spin the globe, drop your pin, see how many kilometres out you were.">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#0b2a5e">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="fonts.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="gl"></canvas>
+<div id="labels"></div>
+
+<div id="loading" class="screen show"><div class="logo"><span>Pin</span><span>Drop</span></div><p id="loadmsg">Warming up the globe</p></div>
+
+<!-- Home -->
+<div id="home" class="screen">
+  <header class="top">
+    <button class="who" id="btnWho" aria-label="Player settings"><span class="av" id="av">S</span><span><small>Explorer</small><b id="whoName">Sam</b></span></button>
+    <div class="chips"><span class="chip" title="Days in a row"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M12 2c1 4 5 5.500 5 10.500A5 5 0 0 1 7 12.500c0-1.700.7-3 1.700-4 .3 1.700 1.300 2.500 2 2.500C10 8 10.500 5 12 2z"/></svg><b id="streak">0</b></span>
+      <span class="chip" title="Stars"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M12 2.500l2.900 6.100 6.600.9-4.800 4.600 1.200 6.600L12 17.500l-5.900 3.200 1.200-6.600L2.500 9.500l6.600-.9z"/></svg><b id="stars">0</b></span></div>
+  </header>
+  <div class="logo"><span>Pin</span><span>Drop</span></div>
+  <div class="bottom">
+    <div class="card next">
+      <div class="kick" id="dailyKick">Today's flight · 5 pins</div>
+      <div class="ttl" id="dailyName">Volcanoes and earthquakes</div>
+      <div class="stats"><span><small>Today's best</small><b id="dailyBest">Not flown yet</b></span><span><small>Places stamped</small><b id="stampCount">0 of 144</b></span></div>
+      <button class="btn" id="btnDaily">Take off <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
+    </div>
+    <div class="packs" id="quick"></div>
+    <nav class="tabs">
+      <button class="on" data-tab="globe"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.200 3 14.800 0 18M12 3c-3 3.200-3 14.800 0 18"/></svg>Globe</button>
+      <button data-tab="flights"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zM5 17a3 3 0 0 1 3-3h11"/></svg>Flights</button>
+      <button data-tab="bests"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M7 4h10v5a5 5 0 0 1-10 0zM7 6H4c0 3 1.500 4.500 3.500 4.500M17 6h3c0 3-1.500 4.500-3.500 4.500M12 14v4M8.500 20h7"/></svg>Bests</button>
+    </nav>
+  </div>
+</div>
+
+<!-- Sheets -->
+<div id="sheet" class="sheet"><div class="sheetin"><header><h2 id="sheetTitle">Flights</h2><button class="x" id="sheetClose" aria-label="Close">✕</button></header><div id="sheetBody"></div></div></div>
+
+<!-- Play -->
+<div id="play" class="screen">
+  <header class="hud">
+    <button class="round" id="btnQuit" aria-label="Leave flight">✕</button>
+    <div class="pips" id="pips"></div>
+    <div class="chip tot"><small>Flight so far</small><b id="soFar">0 km</b></div>
+  </header>
+  <div class="ask" id="ask"><small id="askKick">Find</small><b id="askText"></b></div>
+  <div class="zoom"><button id="zin" aria-label="Zoom in">+</button><button id="zout" aria-label="Zoom out">−</button></div>
+  <div class="aim" id="aim"><p id="aimHint">Spin the globe. Pinch to zoom. Tap to place your pin.</p><button class="btn" id="btnDrop" disabled>Drop pin</button></div>
+  <div class="card res" id="res">
+    <div class="row"><div><div class="kick" id="resKick">You were</div><div class="big"><span id="resKm">0</span><em>km</em></div><div class="sub" id="resSub"></div></div>
+      <div class="medal" id="medal"><b id="medalTitle">Close!</b><small id="medalSub"></small></div></div>
+    <div class="fact"><b id="factName"></b> <span id="factText"></span></div>
+    <button class="btn" id="btnNext">Next pin</button>
+  </div>
+</div>
+
+<!-- Flight complete -->
+<div id="done" class="screen">
+  <div class="card sum">
+    <div class="kick" id="sumKick">Flight complete</div>
+    <div class="ttl" id="sumName"></div>
+    <div class="starsrow" id="sumStars"></div>
+    <div class="big"><span id="sumKm">0</span><em>km out in total</em></div>
+    <div class="sub" id="sumSub"></div>
+    <ol class="legs" id="legs"></ol>
+    <div class="two"><button class="btn ghost" id="btnHome">Home</button><button class="btn" id="btnAgain">Fly again</button></div>
+  </div>
+</div>
+
+<!-- First run and settings -->
+<div id="setup" class="modal"><div class="card">
+  <div class="ttl" id="setupTitle">Welcome, explorer</div>
+  <label for="nameIn">Your first name</label><input id="nameIn" maxlength="12" autocomplete="off" placeholder="Type your name">
+  <label>Your school year</label><div class="years" id="years"></div>
+  <label class="tog"><input type="checkbox" id="soundIn" checked> Sound</label>
+  <button class="btn" id="setupGo">Let's go</button>
+</div></div>
+<div id="confirm" class="modal"><div class="card"><div class="ttl">Leave this flight?</div><p>Your pins so far will not be saved.</p><div class="two"><button class="btn ghost" id="cNo">Keep flying</button><button class="btn" id="cYes">Leave</button></div></div></div>
+
+<script type="module" src="js/game.js"></script>
+</body>
+</html>
