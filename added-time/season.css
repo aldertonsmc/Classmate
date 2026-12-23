@@ -380,3 +380,9 @@ body { font-family: "Barlow", "Avenir Next", system-ui, -apple-system, "Segoe UI
 .sharebox img { display: block; width: 100%; aspect-ratio: 4 / 5; border-radius: 6px; background: #050816; }
 .sharebox .btn { margin-top: 8px; padding: 9px 10px; font-size: 22px; }
 @media (max-height: 480px) { .sharebox { width: min(100%, 560px) !important; display: grid; grid-template-columns: auto 1fr; gap: 0 12px; align-content: center; } .sharebox img { grid-row: 1 / span 3; width: auto; height: calc(100vh - 70px); } }
+
+/* girl or boy on the player setup screen */
+.kinds { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 8px 0 2px; }
+.kinds button { font: inherit; color: #fff; font-family: "Barlow Condensed", "Avenir Next Condensed", "Arial Narrow", sans-serif; font-weight: 800; font-size: 20px; letter-spacing: .06em; text-transform: uppercase; padding: 9px 0; border-radius: 8px; border: 2px solid rgba(255,255,255,.25); background: transparent; }
+.kinds button.sel { background: var(--volt); border-color: var(--volt); color: #0a0f1e; }
+.kinds button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }

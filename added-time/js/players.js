@@ -7,13 +7,15 @@ const mix = (a, b, k) => a + (b - a) * k;
 const ease = (k) => { k = Math.max(0, Math.min(1, k)); return k * k * (3 - 2 * k); };
 
 // Unpacks the stored moves: one rotation per joint per frame.
-export function readClips(mv) {
+export function readClips(mv, reach = 1) { // reach: how far this figure's hips travel compared with the one the moves were fitted to
   const dec = (b64, T) => { const raw = atob(b64), u8 = new Uint8Array(raw.length); for (let i = 0; i < raw.length; i++) u8[i] = raw.charCodeAt(i); return new T(u8.buffer); };
   const nb = mv.bones.length, clips = {};
   for (const c of mv.clips) {
     const q = dec(c.q, Int16Array), N = c.frames, times = new Float32Array(N);
     for (let f = 0; f < N; f++) times[f] = (f / (N - 1)) * c.duration;
-    const tracks = [new THREE.VectorKeyframeTrack("Bip01.position", times, dec(c.p, Float32Array))];
+    const hips = dec(c.p, Float32Array);
+    if (reach !== 1) for (let i = 0; i < hips.length; i++) hips[i] *= reach;
+    const tracks = [new THREE.VectorKeyframeTrack("Bip01.position", times, hips)];
     mv.bones.forEach((bn, j) => {
       const vals = new Float32Array(N * 4);
       for (let f = 0; f < N; f++) for (let k = 0; k < 4; k++) vals[f * 4 + k] = q[(f * nb + j) * 4 + k] / 32767;

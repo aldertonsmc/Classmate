@@ -1,4 +1,4 @@
-Player model: Microsoft Rocketbox Avatar Library (Sports_Male_02),
+Player models: Microsoft Rocketbox Avatar Library (Sports_Male_02 and Female_Child_01),
 Copyright (c) 2020 Microsoft, MIT License. https://github.com/microsoft/Microsoft-Rocketbox
 Goalkeeper, wall players and the standing move (m_idle_neutral_02) also come from the Rocketbox library, repainted for this game.
 Kit and hair textures repainted for this game.

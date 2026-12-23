@@ -307,8 +307,17 @@
     game.drawBody(c, 160, 334, 108, ts / 115, 0, null, { name: draft.name, number: draft.number || "", hair: draft.hair, kit });
     c.restore();
   }
+  // Girl or boy. The two are different models, so choosing the other one loads the game again with the setup
+  // screen kept as it was.
+  const markKind = () => document.querySelectorAll("#kindRow button").forEach((b) => { const on = b.dataset.kind === draft.kind; b.classList.toggle("sel", on); b.setAttribute("aria-pressed", on); });
+  document.querySelectorAll("#kindRow button").forEach((b) => b.addEventListener("click", () => {
+    if (draft.kind === b.dataset.kind) return;
+    draft.kind = b.dataset.kind; markKind();
+    store.data.draft = draft; store.save(); location.reload();
+  }));
   function askName() {
-    draft = Object.assign({}, store.data.player);
+    draft = Object.assign({}, store.data.player, store.data.draft || {});
+    markKind();
     $("nameInput").value = draft.name || "";
     $("numInput").value = draft.number;
     teamSel.value = WR.TEAMS.some((t) => t.id === draft.team) ? draft.team : "";
@@ -326,6 +335,8 @@
   });
   teamSel.addEventListener("change", () => { draft.team = teamSel.value; });
   const closeName = () => {
+    const tried = store.data.draft; delete store.data.draft; store.save();
+    if (tried && WR.game.r3 && WR.game.r3.kind !== WR.kindNow()) { location.reload(); return; } // back to the saved footballer
     previewOn = false;
     game.hold = false;
     if (game.r3) { game.r3.endPreview(); game.r3.refreshLook(); }
@@ -337,7 +348,7 @@
     const p = store.data.player;
     p.name = draft.name || "Player 1";
     p.number = draft.number === "" || !draft.number ? 10 : draft.number;
-    p.team = draft.team; p.hair = draft.hair; p.ready = true;
+    p.team = draft.team; p.hair = draft.hair; p.kind = draft.kind === "girl" ? "girl" : "boy"; p.ready = true;
     store.data.name = p.name;
     store.save();
     closeName();
@@ -352,6 +363,7 @@
   }
 
   S.init({ setup: askName });
+  if (store.data.draft) askName(); // a girl or boy was just chosen on the setup screen: carry on there
   WR.Art.refresh();
   S.title();
 })();

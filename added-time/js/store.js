@@ -23,6 +23,7 @@
       data.packs[p.id] = Object.assign(blankPack(), data.packs[p.id] || {});
     }
     if (!data.player) data.player = { name: data.name || "", number: 10, team: "tottenham", hair: "#5a3820", ready: false };
+    if (data.player.kind !== "girl") data.player.kind = "boy"; // which footballer is drawn
     // hair now comes in black, brown or blonde: a colour picked from the old, longer list becomes the nearest one
     const old = { "#3b2416": 1, "#6b4423": 1, "#9a6b3f": 1, "#c8642a": 1, "#9c2f1c": 1, "#9a9a9a": 2 }[data.player.hair];
     if (old !== undefined && WR.HAIR) data.player.hair = WR.HAIR[old][1];

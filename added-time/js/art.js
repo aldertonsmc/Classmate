@@ -5,7 +5,7 @@
   const FILES = { hero: "flood_hero", wide: "flood_wide", empty: "flood_empty", win: "flood_win", side: "wing_side", touch: "wing_touch", save: "shoot_save", behind: "shoot_behind", low: "defend_low", above: "pass_above" };
   const CARDS = ["card_gold", "card_silver", "card_bronze"], ALL = Object.values(FILES).concat(CARDS);
   const DRAWN = "Captain|10|tottenham|#5a3820"; // the player in the pictures that come with the game
-  const key = () => { const p = WR.store.data.player; return [p.name, p.number, p.team, p.hair].join("|"); };
+  const key = () => { const p = WR.store.data.player; return [p.name, p.number, p.team, p.hair].join("|") + (p.kind === "girl" ? "|girl" : ""); };
   const ready = () => key() === DRAWN || !WR.store.data.player.ready;
   let own = {}, ownKey = "";
   const at = (n) => new URL("art/" + n + ".webp", document.baseURI).href;

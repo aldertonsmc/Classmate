@@ -41,6 +41,8 @@
     const n = parseInt(hex.slice(1), 16);
     return ((n >> 16) & 255) * 0.299 + ((n >> 8) & 255) * 0.587 + (n & 255) * 0.114 > 150;
   };
+  // Which footballer is on the pitch: the saved one, or the one being tried on the setup screen.
+  WR.kindNow = () => { const d = WR.store.data; return ((d.draft && d.draft.kind) || d.player.kind) === "girl" ? "girl" : "boy"; };
   // The look of the current player: name, shirt number, kit and hair.
   WR.look = () => {
     const p = WR.store.data.player;

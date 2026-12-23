@@ -793,7 +793,10 @@ class Render3D {
     const loader = new THREE.TextureLoader();
     const normal = (u) => { const t = loader.load(u); return t; };
     // The model is a standard glTF file stored as JSON. Its mesh data is unpacked here and handed to the loader.
-    const model = fetch("models/player.json").then((r) => r.json()).then((json) => {
+    // Two footballers come with the game, a boy and a girl. They share one skeleton, so every move fits both.
+    const girl = (this.kind = WR.kindNow()) === "girl", pre = girl ? "models/girl_" : "models/";
+    const model = fetch(girl ? "models/girl.json" : "models/player.json").then((r) => r.json()).then((json) => {
+      this.reach = json.hip || 1; delete json.hip; // her hips are lower, so recorded hip travel is scaled to her
       const b64 = json.buffers[0].uri.split(",")[1];
       const raw = atob(b64), bin = new Uint8Array((raw.length + 3) & ~3);
       for (let i = 0; i < raw.length; i++) bin[i] = raw.charCodeAt(i);
@@ -807,12 +810,12 @@ class Render3D {
       dv.setUint32(20 + head.length, bin.length, true); dv.setUint32(24 + head.length, 0x004e4942, true); u8.set(bin, 28 + head.length);
       return new Promise((ok, fail) => new GLTFLoader().parse(glb, "", ok, fail));
     });
-    Promise.all([model, img("models/body.jpg"), img("models/scalp.jpg"), img("models/hair.png")]).then(([gltf, body, scalp, hair]) => {
+    Promise.all([model, img(pre + "body.jpg"), img(pre + "scalp.jpg"), img(pre + "hair.png")]).then(([gltf, body, scalp, hair]) => {
       this.art = { body, scalp, hair };
       // the kit and the hair are painted onto these two canvases, which wrap around the body and the head
       this.bodyTex = this.canvasTex(1024); this.headTex = this.canvasTex(1024);
-      const bodyMat = new THREE.MeshStandardMaterial({ map: this.bodyTex, normalMap: normal("models/body_n.jpg"), roughness: 0.66, metalness: 0 });
-      const headMat = new THREE.MeshStandardMaterial({ map: this.headTex, normalMap: normal("models/head_n.jpg"), roughness: 0.72, metalness: 0 });
+      const bodyMat = new THREE.MeshStandardMaterial({ map: this.bodyTex, normalMap: normal(pre + "body_n.jpg"), roughness: 0.66, metalness: 0 });
+      const headMat = new THREE.MeshStandardMaterial({ map: this.headTex, normalMap: normal(pre + "head_n.jpg"), roughness: 0.72, metalness: 0 });
       this.bodyMat = bodyMat; this.headMat = headMat; bodyMat.name = "body"; headMat.name = "head";
       const figure = gltf.scene;
       // how the model stands before any move is played, so other players can be copied from it
@@ -854,7 +857,7 @@ class Render3D {
       this.refreshLook();
       // The motion-captured moves (Mixamo) are stored as packed numbers, one rotation per joint per frame.
       Promise.all(["models/moves.json", "models/waits.json"].map((u) => fetch(u).then((r) => r.json()))).then((files) => {
-        const clips = (this.clips = Object.assign({}, ...files.map(readClips)));
+        const clips = (this.clips = Object.assign({}, ...files.map((f) => readClips(f, this.reach))));
         const names = { run: "Dribble", sprint: "Sprint", jump: "Running_Jump", tackle: "Soccer_Tackle", trip: "Soccer_Trip", kick: "Soccer_Penalty_Kick", pass: "Soccer_Pass", win: "Victory", dance: "Wave_Hip_Hop_Dance", idle: "Idle" };
         if (Object.values(names).some((n) => !clips[n])) return;
         const acts = {};
@@ -887,7 +890,7 @@ class Render3D {
         document.body.classList.add("live3d"); // menus may now show him on the pitch behind them
         // the celebrations are a bigger file, fetched once the game itself is ready
         fetch("models/party.json").then((r) => r.json()).then((f) => {
-          const more = readClips(f); Object.assign(this.clips, more);
+          const more = readClips(f, this.reach); Object.assign(this.clips, more);
           for (const k in MOVES) if (MOVES[k].clip && more[MOVES[k].clip]) acts[k] = this.mixer.clipAction(more[MOVES[k].clip]);
         }).catch((e) => console.error("Celebrations failed to load", e));
         const goal = new GoalView(this);
@@ -920,6 +923,7 @@ class Render3D {
   // shorts in the top corners, socks down the sides. Measurements are on a 1200 grid.
   // Another picture can be given for another player; gloves adds a goalkeeper's long sleeves and gloves.
   paintKit(look, kit, tex = this.bodyTex, gloves) {
+    if (this.kind === "girl") return this.paintKitGirl(look, kit, tex, gloves);
     const cv = tex.image, x = cv.getContext("2d"), S = cv.width / 1200;
     const R = (x0, y0, x1, y1, c) => { x.fillStyle = c; x.fillRect(x0 * S, y0 * S, (x1 - x0) * S, (y1 - y0) * S); };
     const trimOn = (base) => (kit.trim.toLowerCase() === base.toLowerCase() ? (WR.isLight(base) ? "#b9c0d2" : "#ffffff") : kit.trim);
@@ -982,6 +986,64 @@ class Render3D {
     // small number on the front of the shorts
     x.fillStyle = WR.isLight(kit.shorts) ? "#111111" : "#ffffff"; x.font = `800 ${44 * S}px system-ui, sans-serif`; x.textAlign = "center"; x.textBaseline = "middle";
     x.fillText(String(look.number), 205 * S, 196 * S);
+    tex.needsUpdate = true;
+  }
+
+  // The girl's body picture is laid out differently: shirt down the middle (back at the top, upside down), one arm
+  // each side of it with the wrist at the outer edge, boots in the top corners and a leg in each bottom corner,
+  // waist at the top. Measurements are on a 1024 grid.
+  paintKitGirl(look, kit, tex, gloves) {
+    const cv = tex.image, x = cv.getContext("2d"), S = cv.width / 1024;
+    const R = (x0, y0, x1, y1, c) => { x.fillStyle = c; x.fillRect(x0 * S, y0 * S, (x1 - x0) * S, (y1 - y0) * S); };
+    const both = (x0, y0, x1, y1, c) => { R(x0, y0, x1, y1, c); R(1024 - x1, y0, 1024 - x0, y1, c); };
+    const trimOn = (base) => (kit.trim.toLowerCase() === base.toLowerCase() ? (WR.isLight(base) ? "#b9c0d2" : "#ffffff") : kit.trim);
+    x.globalAlpha = 1; x.globalCompositeOperation = "source-over";
+    x.drawImage(this.art.body, 0, 0, cv.width, cv.height); // skin and boots
+    if (gloves) { // a goalkeeper: long sleeves and gloves, keeping the shading of the picture underneath
+      x.globalCompositeOperation = "multiply"; both(0, 262, 335, 512, kit.shirt);
+      x.globalCompositeOperation = "source-over"; x.globalAlpha = 0.78; both(0, 262, 335, 512, kit.shirt); both(0, 0, 215, 275, "#f4f6fa");
+      x.globalAlpha = 1; both(0, 262, 14, 512, "#14161d");
+    }
+    // shirt, front and back in one strip, with its sleeves' hems either side
+    R(345, 40, 680, 900, kit.shirt);
+    if (kit.pattern === "stripes") for (let sx = 345 + 24; sx < 680; sx += 48) R(sx, 40, Math.min(680, sx + 24), 900, kit.shirt2);
+    // short sleeves: the top of each arm, which runs a little way into the shirt strip
+    const sleeve = kit.pattern === "sleeves" ? kit.shirt2 : kit.shirt, cuff = trimOn(sleeve);
+    both(238, 262, 345, 525, sleeve); R(345, 288, 397, 508, sleeve); R(627, 288, 680, 508, sleeve);
+    both(230, 262, 240, 525, cuff);
+    R(345, 40, 680, 62, trimOn(kit.shirt)); R(345, 765, 680, 900, kit.shirt); R(345, 757, 680, 767, trimOn(kit.shirt));
+    // collar
+    x.fillStyle = trimOn(kit.shirt); x.beginPath(); x.ellipse(512 * S, 420 * S, 62 * S, 48 * S, 0, 0, 7); x.fill();
+    x.fillStyle = "#0a0a0a"; x.beginPath(); x.ellipse(512 * S, 420 * S, 42 * S, 30 * S, 0, 0, 7); x.fill();
+    // shorts to above the knee, socks from below it
+    both(0, 530, 340, 745, kit.shorts);
+    const hem = trimOn(kit.shorts); both(0, 735, 340, 745, hem); both(0, 530, 12, 735, hem);
+    both(0, 858, 340, 1024, kit.socks);
+    const band = trimOn(kit.socks); both(0, 868, 340, 886, band); both(0, 898, 340, 905, band);
+    // woven fabric and soft shading, as on the other kit
+    x.fillStyle = "rgba(0,0,0,0.07)";
+    for (let fy = 40; fy < 900; fy += 4.5) for (let fx = 345 + ((fy / 4.5) % 2) * 2.2; fx < 680; fx += 4.5) x.fillRect(fx * S, fy * S, 1.2 * S, 1.2 * S);
+    for (let fy = 530; fy < 735; fy += 4.5) for (let fx = ((fy / 4.5) % 2) * 2.2; fx < 340; fx += 4.5) { x.fillRect(fx * S, fy * S, 1.2 * S, 1.2 * S); x.fillRect((684 + fx) * S, fy * S, 1.2 * S, 1.2 * S); }
+    const g = x.createLinearGradient(345 * S, 0, 680 * S, 0);
+    g.addColorStop(0, "rgba(0,0,0,0.16)"); g.addColorStop(0.2, "rgba(0,0,0,0)"); g.addColorStop(0.8, "rgba(0,0,0,0)"); g.addColorStop(1, "rgba(0,0,0,0.16)");
+    x.fillStyle = g; x.fillRect(345 * S, 40 * S, 335 * S, 860 * S);
+    // name and number on the back, which is upside down in this picture
+    x.save();
+    x.translate(512 * S, 200 * S); x.rotate(Math.PI);
+    x.textAlign = "center"; x.textBaseline = "middle"; x.lineJoin = "round";
+    x.fillStyle = kit.num; x.strokeStyle = WR.isLight(kit.num) ? "#111111" : "#ffffff";
+    const outline = kit.pattern === "stripes";
+    const nm = (look.name || "").toUpperCase().slice(0, 10);
+    const fs = 40 * S;
+    x.font = `800 ${fs}px system-ui, sans-serif`;
+    const tw = x.measureText(nm).width, maxW = 215 * S;
+    if (tw > maxW) x.font = `800 ${(fs * maxW) / tw}px system-ui, sans-serif`;
+    if (outline) { x.lineWidth = 8 * S; x.strokeText(nm, 0, -112 * S); }
+    x.fillText(nm, 0, -112 * S);
+    x.font = `900 ${160 * S}px system-ui, sans-serif`;
+    if (outline) { x.lineWidth = 12 * S; x.strokeText(String(look.number), 0, 16 * S); }
+    x.fillText(String(look.number), 0, 16 * S);
+    x.restore();
     tex.needsUpdate = true;
   }
 
