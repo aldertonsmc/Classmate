@@ -11,6 +11,10 @@ Learning games that run in the browser. Each game lives in its own folder and is
 
 There is no build step: the files here are the files that are served. To run a game locally, start `python3 -m http.server` in this folder and open `http://localhost:8000/added-time/`.
 
+## The Classmate app
+
+The front page (`index.html`, with its files in `home/`, `manifest.webmanifest` and `sw.js`) is an installable app that holds every game. Its worker uses caches starting `classmate-` and also asks each game's own worker to install, so all games are saved for offline play. When the front page's files change, raise `CACHE` in `sw.js`. When a game is added, add its tile to `index.html`, its `sw.js` to the list in `home/home.js` and its picture to `FILES` in `sw.js`.
+
 ## Adding or changing a game
 
 - All games share one web address, so start each game's storage keys and cache names with something of its own. Added Time uses the save key `wingrun.v1`; changing it would lose players' records.

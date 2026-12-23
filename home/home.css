@@ -1,0 +1,32 @@
+/* Classmate home screen. */
+@font-face { font-family: "Baloo 2"; font-weight: 700; font-display: swap; src: url("fonts/baloo-2-latin-700-normal.woff2") format("woff2"); }
+@font-face { font-family: "Baloo 2"; font-weight: 800; font-display: swap; src: url("fonts/baloo-2-latin-800-normal.woff2") format("woff2"); }
+@font-face { font-family: "Nunito"; font-weight: 400; font-display: swap; src: url("fonts/nunito-latin-400-normal.woff2") format("woff2"); }
+@font-face { font-family: "Nunito"; font-weight: 700; font-display: swap; src: url("fonts/nunito-latin-700-normal.woff2") format("woff2"); }
+:root { --ink: #1b2340; --muted: #55607e; --blue: #2f7df6; --amber: #ffb020; --bg: #fffaf0; --card: #ffffff; --line: #ecdfc6; }
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh; background: var(--bg); color: var(--ink); font-family: "Nunito", "Segoe UI", Roboto, Arial, sans-serif; -webkit-tap-highlight-color: transparent; }
+main { max-width: 1100px; margin: 0 auto; padding: calc(22px + env(safe-area-inset-top)) calc(20px + env(safe-area-inset-right)) calc(28px + env(safe-area-inset-bottom)) calc(20px + env(safe-area-inset-left)); }
+header { display: flex; align-items: center; gap: 12px; }
+.logo { display: block; border-radius: 12px; box-shadow: 0 2px 10px rgba(27, 35, 64, 0.12); }
+h1 { flex: 1; margin: 0; font: 800 34px/1 "Baloo 2", "Trebuchet MS", sans-serif; }
+#install { min-height: 44px; padding: 0 18px; border: 0; border-radius: 22px; background: var(--blue); color: #fff; font: 700 16px/1 "Nunito", sans-serif; cursor: pointer; }
+#install:active { transform: translateY(1px); }
+.hello { margin: 14px 0 18px; color: var(--muted); font-size: 18px; line-height: 1.4; }
+.games { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.game { display: flex; flex-direction: column; border-radius: 18px; overflow: hidden; background: var(--card); border: 1px solid var(--line); color: inherit; text-decoration: none; box-shadow: 0 2px 0 var(--line); transition: transform 0.12s ease, box-shadow 0.12s ease; }
+.game:hover { transform: translateY(-2px); box-shadow: 0 6px 18px rgba(27, 35, 64, 0.12); }
+.game:active { transform: translateY(1px); box-shadow: none; }
+.game:focus-visible, #install:focus-visible { outline: 3px solid var(--blue); outline-offset: 3px; }
+.game img { display: block; width: 100%; height: auto; aspect-ratio: 1200 / 630; object-fit: cover; }
+.game span { display: flex; flex-direction: column; gap: 2px; padding: 10px 14px 14px; }
+.game b { font: 700 21px/1.1 "Baloo 2", "Trebuchet MS", sans-serif; }
+.game i { font-style: normal; font-size: 14px; color: var(--muted); }
+.foot { margin: 22px 0 0; color: var(--muted); font-size: 14px; }
+@media (min-width: 760px) {
+  main { padding-top: 40px; }
+  h1 { font-size: 44px; }
+  .logo { width: 64px; height: 64px; }
+  .games { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px; }
+}
+@media (prefers-reduced-motion: reduce) { .game { transition: none; } }
