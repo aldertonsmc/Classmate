@@ -4,7 +4,7 @@ Learning games that run in the browser. Each game lives in its own folder and is
 
 | Game | Folder | Link |
 | --- | --- | --- |
-| Added Time: football maths for Years 3 to 6 | `added-time/` | https://aldertonsmc.github.io/classmate/added-time/ |
+| Added Time: football maths for Years 3 to 6 | `added-time/` | https://aldertonsmc.github.io/Classmate/added-time/ |
 
 There is no build step: the files here are the files that are served. To run a game locally, start `python3 -m http.server` in this folder and open `http://localhost:8000/added-time/`.
 
