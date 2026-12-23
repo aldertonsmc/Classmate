@@ -13,7 +13,27 @@ There is no build step: the files here are the files that are served. To run a g
 
 ## The Classmate app
 
-The front page (`index.html`, with its files in `home/`, `manifest.webmanifest` and `sw.js`) is an installable app that holds every game. Its worker uses caches starting `classmate-` and also asks each game's own worker to install, so all games are saved for offline play. When the front page's files change, raise `CACHE` in `sw.js`. When a game is added, add its tile to `index.html`, its `sw.js` to the list in `home/home.js` and its picture to `FILES` in `sw.js`.
+The front page is an installable app that holds every game. It is one page (`index.html`) with three views switched by the address: `#games` (the default), `#records` and `#grown-ups`.
+
+| File | Job |
+| --- | --- |
+| `index.html` | The markup for all three views, the sheets and the icons. No inline script or style (a Content-Security-Policy tag enforces it). |
+| `home/boot.js` | Runs before first paint: sets light or dark, and skips the launch moment when coming back from a game. |
+| `home/home.css` | All styles. Colours are tokens at the top; dark is the `[data-theme="dark"]` block. |
+| `home/home.js` | Views, the player, stars and ranks, Records, Grown-ups, install, toasts and the loading cover into a game. |
+| `home/avatars.js` | The eight player faces, drawn in SVG. |
+| `home/saves.js` | Read-only summaries of each game's save (`window.ClassmateSaves`). |
+| `home/offline.js` | Registers every service worker and reports what is saved for offline play (`window.ClassmateOffline`). `home/home.js` never registers a worker. |
+| `home/art/` | Key art with no lettering: `<game>.jpg` for the hero and loading cover, `<game>-tile.webp` for tiles. |
+
+How it behaves:
+
+- The app keeps its own small record under the key `classmate.v1`: the player (nickname, year, face), the last game opened, which days a game was opened, and the appearance setting. The default nickname is "Player". Nothing is sent anywhere.
+- Stars are never stored by the app. Every time the front page is shown it reads the four game saves again and adds up their stars. Added Time leaves its star count in `classmate.note.added-time`.
+- Anything read from storage is put on the page as plain text only, never as HTML.
+- "Clear everything on this device" in Grown-ups removes `classmate.v1`, `wingrun.v1`, `classmate.note.added-time`, `wildtrack.v1`, `pindrop.v1`, `cubecracker.v1`, `cubecracker.v1.ui`, `cubecracker.v1.bad` and the `wildtrack` database. It does not touch caches.
+- When the front page's files change, re-make the file list in `sw.js` and raise its `CACHE`, and raise `VERSION` at the top of `home/home.js`.
+- To add a game: add it to `GAMES` in `home/saves.js` and in `home/home.js` (name, sub-line, subject, the line for an empty Records card), add its tile to `index.html` and its credits link to the Credits sheet, and add its two pictures to `home/art/`. Rank thresholds are the `RANKS` list in `home/home.js`.
 
 ## Adding or changing a game
 

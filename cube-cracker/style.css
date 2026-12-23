@@ -1007,3 +1007,13 @@ body.nogl #cubeSpace .chainword{top:0;font-size:clamp(22px,6.4vw,34px)}
   .count span::before,.count span.go::after{display:none}
   #banner.show{animation-duration:2.6s!important}
 }
+
+/* Back to Classmate: the app's own mark, on the menu only. */
+.cmhome{flex:none;width:48px;height:48px;display:grid;place-items:center;border-radius:14px;-webkit-tap-highlight-color:transparent;transition:transform .12s}
+.cmhome svg{display:block;width:40px;height:40px;border-radius:11px;box-shadow:0 2px 8px rgba(0,0,0,.3)}
+.cmhome:active{transform:scale(.93)}
+.cmhome:focus-visible{outline:3px solid #fff;outline-offset:1px}
+#shelf .bar .who{margin-right:auto;min-width:0}
+#shelf .bar .who #whoText{overflow:hidden;text-overflow:ellipsis}
+@media (max-width:440px){#shelf .bar{gap:6px}#shelf .bar .cmhome{margin:0 -4px}}
+@media (max-width:380px){#shelf .bar .chip:not(.round){padding:0 8px;gap:4px}#shelf .bar-r{gap:5px}}

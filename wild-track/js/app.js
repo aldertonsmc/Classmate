@@ -57,7 +57,7 @@ function home() {
       ${mode === "track" ? `<span class="pb"><b style="width:${(100 * n) / list.length}%"></b></span>` : ""}</span></button>`;
   }).join("");
   showPage(`
-    <div class="top"><span class="logo">Wild <i>Track</i></span><button class="who" data-go="me"><b>${esc((data.name || "?")[0].toUpperCase())}</b>Year ${data.year}</button></div>
+    <div class="top"><a id="cmHome" class="cmhome" href="../" aria-label="Back to Classmate" title="Back to Classmate"><svg viewBox="0 0 120 120" aria-hidden="true"><rect width="120" height="120" rx="27" fill="#fff"/><circle cx="55" cy="60" r="27" fill="none" stroke="#2f7df6" stroke-width="18" stroke-linecap="round" stroke-dasharray="126.3 43.4" transform="rotate(46 55 60)"/><circle cx="90" cy="60" r="9.5" fill="#ffb020"/></svg></a><span class="logo">Wild <i>Track</i></span><button class="who" data-go="me"><b>${esc((data.name || "?")[0].toUpperCase())}</b>Year ${data.year}</button></div>
     <div class="tally"><div><h2>${tf} of ${ANIMALS.length} animals found</h2><p>${next ? `${next.name} opens at ${next.need} found` : "Every habitat is open"}</p></div>
       <div class="stars">★ ${totalStars()}</div><div class="meter"><b style="width:${(100 * tf) / ANIMALS.length}%"></b></div></div>
     <div class="modes"><button data-mode="track" class="${mode === "track" ? "on" : ""}">Track and photograph</button><button data-mode="chains" class="${mode === "chains" ? "on" : ""}">Food chains</button></div>
@@ -321,6 +321,23 @@ function chains(habId) {
   };
   build();
 }
+
+// Back to Classmate: when the player came from the Classmate home screen, go back to it rather than forward,
+// so the back gesture on the home screen closes the app and does not re-open this game.
+document.addEventListener("click", (e) => {
+  const a = e.target && e.target.closest ? e.target.closest("#cmHome") : null;
+  if (!a || e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey) return;
+  let via = false;
+  try { via = sessionStorage.getItem("classmate.via") === "1" && document.referrer.replace(/(index\.html)?([?#].*)?$/, "") === new URL("../", location.href).href; } catch (x) {}
+  if (!via || history.length < 2) return; // a plain link
+  e.preventDefault();
+  let left = false;
+  addEventListener("pagehide", () => { left = true; }, { once: true });
+  history.back();
+  setTimeout(() => { if (!left) location.replace(a.href); }, 450);
+});
+// Keeps the whole game on the device so every habitat plays with no signal.
+if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost") && !/claude/.test(location.hostname)) navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).catch(() => {});
 
 window.WT = { S, data, get round() { return round; }, home, expedition, chains };
 home();

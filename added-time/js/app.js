@@ -357,9 +357,24 @@
     S.go("home");
   });
 
+  // Back to Classmate: when the player came from the Classmate home screen, go back to it rather than forward,
+  // so the back gesture on the home screen closes the app and does not re-open this game.
+  document.addEventListener("click", (e) => {
+    const a = e.target && e.target.closest ? e.target.closest("#cmHome") : null;
+    if (!a || e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey) return;
+    let via = false;
+    try { via = sessionStorage.getItem("classmate.via") === "1" && document.referrer.replace(/(index\.html)?([?#].*)?$/, "") === new URL("../", location.href).href; } catch (x) {}
+    if (!via || history.length < 2) return; // a plain link
+    e.preventDefault();
+    let left = false;
+    addEventListener("pagehide", () => { left = true; }, { once: true });
+    history.back();
+    setTimeout(() => { if (!left) location.replace(a.href); }, 450);
+  });
+
   // ----- offline -----
   if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
-    navigator.serviceWorker.register("sw.js").catch(() => {});
+    navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).catch(() => {});
   }
 
   S.init({ setup: askName });

@@ -386,3 +386,9 @@ body { font-family: "Barlow", "Avenir Next", system-ui, -apple-system, "Segoe UI
 .kinds button { font: inherit; color: #fff; font-family: "Barlow Condensed", "Avenir Next Condensed", "Arial Narrow", sans-serif; font-weight: 800; font-size: 20px; letter-spacing: .06em; text-transform: uppercase; padding: 9px 0; border-radius: 8px; border: 2px solid rgba(255,255,255,.25); background: transparent; }
 .kinds button.sel { background: var(--volt); border-color: var(--volt); color: #0a0f1e; }
 .kinds button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+
+/* Back to Classmate: the app's own mark, on the menu only. */
+.cmhome { flex: none; width: max(8rem, 48px); height: max(8rem, 48px); margin: 0 -.4rem 0 calc((8rem - max(8rem, 48px)) / 2); display: grid; place-items: center; border-radius: 26%; -webkit-tap-highlight-color: transparent; transition: transform .12s; }
+.cmhome svg { display: block; width: max(7rem, 40px); height: max(7rem, 40px); border-radius: 23%; box-shadow: 0 2px 8px rgba(0,0,0,.3); }
+.cmhome:active { transform: scale(.93); }
+.cmhome:focus-visible { outline: 3px solid #fff; outline-offset: 1px; }

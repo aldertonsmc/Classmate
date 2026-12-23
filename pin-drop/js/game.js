@@ -170,5 +170,19 @@ addEventListener('keydown', (e) => { if (e.key === 'Enter' && document.body.data
 setSound(save.sound !== false);
 globe.view.dist = globe.homeDist(); globe.setOffset(0.13);
 globe.ready.then(() => { if (!save.name || !save.year) { show('home'); goHome(); openSetup(true); } else goHome(); }).catch((err) => { $('loadmsg').textContent = 'The globe could not load. Check your connection and try again.'; console.error(err); });
-if ('serviceWorker' in navigator && location.protocol === 'https:' && !/claude/.test(location.hostname)) navigator.serviceWorker.register('sw.js').catch(() => {});
+// Back to Classmate: when the player came from the Classmate home screen, go back to it rather than forward,
+// so the back gesture on the home screen closes the app and does not re-open this game.
+document.addEventListener("click", (e) => {
+  const a = e.target && e.target.closest ? e.target.closest("#cmHome") : null;
+  if (!a || e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey) return;
+  let via = false;
+  try { via = sessionStorage.getItem("classmate.via") === "1" && document.referrer.replace(/(index\.html)?([?#].*)?$/, "") === new URL("../", location.href).href; } catch (x) {}
+  if (!via || history.length < 2) return; // a plain link
+  e.preventDefault();
+  let left = false;
+  addEventListener("pagehide", () => { left = true; }, { once: true });
+  history.back();
+  setTimeout(() => { if (!left) location.replace(a.href); }, 450);
+});
+if ('serviceWorker' in navigator && location.protocol === 'https:' && !/claude/.test(location.hostname)) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
 window.PD = { globe, get flight() { return flight; }, get save() { return save; }, scorePin, PACKS, startFlight, dropPin, afterPin };

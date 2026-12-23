@@ -171,12 +171,16 @@
         el("div", "nm", p.name || "Player"), el("div", "rule"), st, el("div", "tr", c.next ? `${tier} · ${c.next.more} to ${c.next.tier}` : c.overall === null ? "Play to earn a rating" : tier)));
   }
 
+  // A note for the Classmate home screen: the star total as shown on this menu. A separate key; the save is untouched.
+  function note() { try { localStorage.setItem("classmate.note.added-time", JSON.stringify({ stars: G.allStars(), max: 303, at: Date.now() })); } catch (e) {} }
+
   function render(keep) {
     const d = store.data, was = $("menuBody").scrollTop;
     G.settle();
     const no = $("btnName"); no.textContent = "";
     no.append(el("span", "n", String(d.player.number)), el("span", "", d.player.name || "Set up player"));
     $("stars").textContent = "★ " + G.allStars(); $("stars").setAttribute("aria-label", G.allStars() + " stars in all");
+    note();
     $("btnMute").classList.toggle("off", !!d.mute); $("btnMute").setAttribute("aria-label", d.mute ? "Turn sound on" : "Turn sound off");
     const body = $("menuBody"); body.textContent = ""; body.className = "body t-" + tab;
     const cols = SCREENS[tab]().map((list) => el("div", "col", ...list));
@@ -263,6 +267,7 @@
       line("League place", L.place !== was.place ? arrow(nth(was.place), nth(L.place)) : nth(L.place), L.place === was.place);
     }
     if (skill.value !== null) line(skill.name, was.value !== null && was.value !== skill.value ? arrow(String(was.value), String(skill.value)) : String(skill.value), was.value === skill.value);
+    note();
     const party = WR.PARTIES.filter((p) => p.stars > was.all && p.stars <= G.allStars());
     if (party.length) line("New celebration", party[party.length - 1].name);
     const stats = $("resStats"); stats.textContent = "";

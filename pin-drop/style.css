@@ -142,3 +142,10 @@ body[data-screen=play]::after{content:"";position:fixed;left:0;right:0;top:0;hei
 #fx{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:20}
 .lbl.km{background:#0e2a55;color:#fff;font-family:"Outfit",sans-serif;font-weight:800;font-size:.9rem;font-variant-numeric:tabular-nums}
 .lbl.you{font-size:.7rem;padding:.18rem .55rem}
+
+/* Back to Classmate: the app's own mark, on the menu only. */
+.cmhome{flex:none;width:48px;height:48px;display:grid;place-items:center;border-radius:14px;-webkit-tap-highlight-color:transparent;transition:transform .12s}
+.cmhome svg{display:block;width:40px;height:40px;border-radius:11px;box-shadow:0 2px 8px rgba(0,0,0,.3)}
+.cmhome:active{transform:scale(.93)}
+.cmhome:focus-visible{outline:3px solid #fff;outline-offset:1px}
+#home .top .who{margin-right:auto}

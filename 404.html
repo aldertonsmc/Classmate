@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Page not found · Classmate</title>
+<meta name="robots" content="noindex">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#fffaf0" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#131a33" media="(prefers-color-scheme: dark)">
+<style>
+  :root { --bg: #fffaf0; --card: #fff; --line: #ecdfc6; --ink: #1b2340; --muted: #55607e; --btn: #1f5fd0; --press: #184cab; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #131a33; --card: #1c2547; --line: #2c3763; --ink: #f4f1e8; --muted: #b4bcd6; --btn: #2f7df6; --press: #1f5fd0; } }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body { display: grid; place-items: center; padding: 24px; background: var(--bg); color: var(--ink); font: 400 18px/1.5 Nunito, "Segoe UI", Roboto, system-ui, sans-serif; text-align: center; }
+  main { max-width: 420px; padding: 36px 28px 32px; background: var(--card); border: 2px solid var(--line); border-radius: 28px; box-shadow: 0 10px 30px rgba(27, 35, 64, .10); }
+  svg { width: 88px; height: 88px; border-radius: 20px; box-shadow: 0 0 0 2px var(--line); }
+  .dot { transform-origin: 90px 60px; animation: hop 1.6s ease-in-out infinite; }
+  @keyframes hop { 0%, 60%, 100% { transform: translateY(0); } 30% { transform: translateY(-14px); } }
+  @media (prefers-reduced-motion: reduce) { .dot { animation: none; } }
+  h1 { margin: 20px 0 6px; font: 800 30px/1.15 "Baloo 2", Nunito, "Segoe UI", system-ui, sans-serif; }
+  p { margin: 0 0 24px; color: var(--muted); }
+  a { display: inline-flex; align-items: center; justify-content: center; min-height: 52px; padding: 0 28px; border-radius: 26px; background: var(--btn); color: #fff; font-weight: 700; font-size: 19px; text-decoration: none; box-shadow: 0 3px 0 var(--press); }
+  a:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--press); }
+  a:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+</style>
+</head>
+<body>
+<main>
+  <svg viewBox="0 0 120 120" role="img" aria-label="Classmate"><rect width="120" height="120" rx="27" fill="#fff"/><circle cx="55" cy="60" r="27" fill="none" stroke="#2f7df6" stroke-width="18" stroke-linecap="round" stroke-dasharray="126.3 43.4" transform="rotate(46 55 60)"/><circle class="dot" cx="90" cy="60" r="9.5" fill="#ffb020"/></svg>
+  <h1>That page is not here</h1>
+  <p>It may have moved. All the games are on the home screen.</p>
+  <a id="home" href="/Classmate/">Go to Classmate</a>
+</main>
+<script>
+  // The site lives in the /Classmate/ folder on the web and at the top when run on a computer for testing.
+  (function () { var a = document.getElementById("home"); if (!/^\/Classmate\//.test(location.pathname)) a.setAttribute("href", "/"); })();
+</script>
+</body>
+</html>

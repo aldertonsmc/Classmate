@@ -198,3 +198,11 @@ label.lab{font-weight:800;font-size:.85rem;color:var(--soft);display:block;margi
 #track.shooting{grid-template-rows:minmax(0,64fr) minmax(0,36fr)}
 @media (orientation:landscape){#track.reading,#track.shooting{grid-template-rows:none}}
 #track.shooting .hint{font-size:.85rem}#track.shooting .shutter{width:5rem;height:5rem}
+
+/* Back to Classmate: the app's own mark, on the menu only. */
+.cmhome{flex:none;width:48px;height:48px;display:grid;place-items:center;border-radius:14px;-webkit-tap-highlight-color:transparent;transition:transform .12s}
+.cmhome svg{display:block;width:40px;height:40px;border-radius:11px;box-shadow:0 2px 8px rgba(0,0,0,.3)}
+.cmhome:active{transform:scale(.93)}
+.cmhome:focus-visible{outline:3px solid #fff;outline-offset:1px}
+.top .cmhome{margin-left:-4px}
+.top .cmhome+.logo{margin-right:auto}

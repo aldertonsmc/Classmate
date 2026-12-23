@@ -1,45 +1,301 @@
 <!DOCTYPE html>
-<html lang="en-GB">
+<html lang="en-GB" data-theme="light">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
 <title>Classmate</title>
-<meta name="description" content="Learning games for primary school children.">
+<meta name="description" content="Learning games for Years 3 to 6. Maths, science and geography, all in one app.">
 <meta name="robots" content="noindex">
-<meta name="theme-color" content="#fffaf0">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#fffaf0" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#131a33" media="(prefers-color-scheme: dark)">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Classmate">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="format-detection" content="telephone=no">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Classmate">
+<meta property="og:title" content="Classmate">
+<meta property="og:description" content="Games that help with school, for Years 3 to 6.">
+<meta property="og:url" content="https://aldertonsmc.github.io/Classmate/">
+<meta property="og:image" content="https://aldertonsmc.github.io/Classmate/home/icons/share.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The Classmate logo beside pictures of its four games">
+<meta property="og:locale" content="en_GB">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="home/icons/logo.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="home/icons/apple-touch-icon.png">
+<link rel="preload" as="font" type="font/woff2" href="home/fonts/baloo-2-latin-800-normal.woff2" crossorigin>
+<script src="home/boot.js"></script>
 <link rel="stylesheet" href="home/home.css">
 </head>
 <body>
-<main>
-  <header>
-    <img class="logo" src="home/icons/logo.svg" width="52" height="52" alt="">
-    <h1>classmate</h1>
-    <button id="install" type="button" hidden>Install app</button>
-  </header>
-  <p class="hello">Games that help with school. What shall we play?</p>
-  <div class="games">
-    <a class="game" href="added-time/">
-      <img src="added-time/icons/share.jpg" width="1200" height="630" alt="A footballer facing a packed stadium at night">
-      <span><b>Added Time</b><i>Football maths</i></span>
-    </a>
-    <a class="game" href="wild-track/">
-      <img src="wild-track/icons/share.jpg" width="1200" height="630" alt="A red deer stag in a sunlit woodland">
-      <span><b>Wild Track</b><i>Wildlife science</i></span>
-    </a>
-    <a class="game" href="pin-drop/">
-      <img src="pin-drop/icons/share.jpg" width="1200" height="630" alt="A bright cartoon globe showing Europe and Africa">
-      <span><b>Pin Drop</b><i>Geography</i></span>
-    </a>
-    <a class="game" href="cube-cracker/">
-      <img src="cube-cracker/icons/share.jpg" width="1200" height="630" alt="A bright speed cube on a dark mat beside a timer">
-      <span><b>Cube Cracker</b><i>Times tables</i></span>
-    </a>
+
+<!-- Launch moment: paints on the first frame and fades by itself (CSS only). -->
+<div class="launch" id="launch" aria-hidden="true">
+  <svg viewBox="0 0 120 120" width="96" height="96"><rect width="120" height="120" rx="27" fill="#fff"/><circle class="launch-c" cx="55" cy="60" r="27" fill="none" stroke="#2f7df6" stroke-width="18" stroke-linecap="round" stroke-dasharray="126.3 169.7" transform="rotate(46 55 60)"/><circle class="launch-dot" cx="90" cy="60" r="9.5" fill="#ffb020"/></svg>
+</div>
+
+<!-- Icons, used with <use>. -->
+<svg class="sprite" aria-hidden="true" focusable="false">
+  <symbol id="i-logo" viewBox="0 0 120 120"><rect width="120" height="120" rx="27" fill="#fff"/><circle cx="55" cy="60" r="27" fill="none" stroke="#2f7df6" stroke-width="18" stroke-linecap="round" stroke-dasharray="126.3 43.4" transform="rotate(46 55 60)"/><circle cx="90" cy="60" r="9.5" fill="#ffb020"/></symbol>
+  <symbol id="i-star" viewBox="0 0 24 24"><path fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round" d="M12 3.6l2.5 5.3 5.8.7-4.3 4 1.1 5.7L12 16.5l-5.1 2.8L8 13.6l-4.3-4 5.8-.7z"/></symbol>
+  <symbol id="i-star-o" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" d="M12 3.6l2.5 5.3 5.8.7-4.3 4 1.1 5.7L12 16.5l-5.1 2.8L8 13.6l-4.3-4 5.8-.7z"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path fill="currentColor" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round" d="M8 5.5v13l10.5-6.5z"/></symbol>
+  <symbol id="i-games" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/></g></symbol>
+  <symbol id="i-trophy" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7.5 4h9v5.5a4.5 4.5 0 0 1-9 0z"/><path d="M7.5 6H4.5v1a3 3 0 0 0 3 3M16.5 6h3v1a3 3 0 0 1-3 3M12 14v3.5M8.5 20h7M9.5 17.5h5"/></g></symbol>
+  <symbol id="i-people" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8.5" cy="6.5" r="3"/><path d="M3 20v-3a5.5 5.5 0 0 1 11 0v3"/><circle cx="17.5" cy="11.5" r="2.2"/><path d="M14.5 20v-1.5a3 3 0 0 1 6 0V20"/></g></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" d="M9.5 6l6 6-6 6"/></symbol>
+  <symbol id="i-tick" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" d="M5.5 12.5l4.2 4.2 8.8-9.2"/></symbol>
+  <symbol id="i-cloud" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 18.5a4.5 4.5 0 0 1-.6-8.96A6 6 0 0 1 18 10.5a4 4 0 0 1-.5 8z"/><path d="M9.3 13.6l2 2 3.6-3.8"/></g></symbol>
+  <symbol id="i-cloud-off" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 18.5a4.5 4.5 0 0 1-.6-8.96A6 6 0 0 1 18 10.5a4 4 0 0 1-.5 8z"/><path d="M4 4l16 17"/></g></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="M12 4v11M7.5 11l4.5 4.5 4.5-4.5M5 20h14"/></symbol>
+</svg>
+
+<a class="skip" href="#games" id="skip">Skip to games</a>
+
+<nav class="nav" id="nav" aria-label="Main" data-view="games">
+  <a class="brand rail-only" href="#games" aria-label="Classmate, games">
+    <svg class="logo" width="44" height="44" aria-hidden="true"><use href="#i-logo"/></svg><span class="wordmark">classmate</span>
+  </a>
+  <div class="tabs">
+    <span class="tab-pill" aria-hidden="true"></span>
+    <a class="tab" href="#games" data-tab="games" aria-current="page"><svg width="24" height="24" aria-hidden="true"><use href="#i-games"/></svg><span>Games</span></a>
+    <a class="tab" href="#records" data-tab="records"><svg width="24" height="24" aria-hidden="true"><use href="#i-trophy"/></svg><span>Records</span></a>
+    <a class="tab" href="#grown-ups" data-tab="grown-ups"><svg width="24" height="24" aria-hidden="true"><use href="#i-people"/></svg><span>Grown-ups</span></a>
   </div>
-  <p class="foot">For Years 3 to 6. Scores stay on this device.</p>
-</main>
-<script src="home/home.js"></script>
+  <div class="rail-foot rail-only">
+    <button class="me-card" id="railMe" type="button">
+      <span class="avatar" data-avatar></span>
+      <span class="me-card-text"><span class="me-card-name" data-name>Player</span><span class="me-card-year" data-year></span><span class="me-card-stars"><svg width="16" height="16" aria-hidden="true"><use href="#i-star"/></svg><span data-stars-line>0 stars</span></span></span>
+    </button>
+    <button class="rail-link" id="railInstall" type="button" hidden><svg width="20" height="20" aria-hidden="true"><use href="#i-down"/></svg>Install app</button>
+    <a class="rail-link" id="railOffline" href="#grown-ups" hidden><svg width="20" height="20" aria-hidden="true"><use href="#i-cloud"/></svg><span></span></a>
+  </div>
+</nav>
+
+<div class="page">
+  <header class="top">
+    <a class="brand" href="#games" aria-label="Classmate, games">
+      <svg class="logo" width="40" height="40" aria-hidden="true"><use href="#i-logo"/></svg><span class="wordmark">classmate</span>
+    </a>
+    <button class="chip" id="starChip" type="button" aria-label="0 stars. Show my stars."><span class="chip-in"><svg width="18" height="18" aria-hidden="true"><use href="#i-star-o"/></svg><span class="num" id="chipNum">0</span></span></button>
+    <button class="me" id="meBtn" type="button" aria-label="Your player"><span class="avatar" data-avatar></span><span class="me-dot" hidden></span></button>
+  </header>
+
+  <p class="banner" id="offBanner" hidden><svg width="20" height="20" aria-hidden="true"><use href="#i-cloud-off"/></svg>No internet. Saved games still work.</p>
+
+  <main id="main">
+    <!-- Games -->
+    <section class="view" id="v-games" aria-labelledby="h-games">
+      <div class="head">
+        <h1 id="h-games" tabindex="-1">Hi Player!</h1>
+        <p class="lede" id="greetSub">Pick a game to get started.</p>
+      </div>
+      <div class="g-top">
+        <a class="hero rise" id="hero" href="cube-cracker/" data-game="cube-cracker">
+          <img class="hero-art" id="heroArt" alt="" width="960" height="720" decoding="async">
+          <span class="hero-scrim"></span>
+          <span class="hero-text">
+            <span class="eyebrow" id="heroEyebrow">Start here</span>
+            <span class="hero-title" id="heroTitle">Cube Cracker</span>
+            <span class="hero-meta"><span class="hero-sub" id="heroSub">Times tables</span><span class="hero-stars" id="heroStars" hidden><svg width="16" height="16" aria-hidden="true"><use href="#i-star"/></svg><b class="num"></b><span></span></span></span>
+            <span class="hero-row"><span class="hero-play"><svg width="20" height="20" aria-hidden="true"><use href="#i-play"/></svg>Play</span></span>
+          </span>
+        </a>
+        <div class="side">
+          <section class="card stars-card rise" aria-labelledby="h-stars">
+            <h2 class="eyebrow" id="h-stars">Your stars</h2>
+            <div class="stars-big"><svg width="32" height="32" aria-hidden="true"><use href="#i-star"/></svg><span class="num" id="sideTotal">0</span><span class="rank" id="sideRank">Starter</span></div>
+            <div class="bar bar-amber" id="sideBar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="Progress to the next rank"><i></i></div>
+            <p class="small" id="sideNext">Win your first star in any game.</p>
+          </section>
+          <section class="card today rise" id="today" aria-labelledby="h-today" hidden>
+            <h2 class="eyebrow" id="h-today">Today</h2>
+            <ul class="today-list" id="todayList"></ul>
+          </section>
+        </div>
+        <a class="card today-slim rise" id="todaySlim" hidden><span id="todaySlimText"></span><svg width="24" height="24" aria-hidden="true"><use href="#i-chev"/></svg></a>
+      </div>
+
+      <section class="card install-card" id="installCard" aria-labelledby="h-install" hidden>
+        <svg class="logo" width="48" height="48" aria-hidden="true"><use href="#i-logo"/></svg>
+        <div class="install-text">
+          <h2 id="h-install">Keep Classmate handy</h2>
+          <p>Add it to this device and play with no internet.</p>
+          <div class="install-row"><button class="btn" id="installNow" type="button">Install</button><button class="btn btn-text" id="installLater" type="button">Not now</button></div>
+        </div>
+      </section>
+
+      <h2 class="section-h" id="h-all">All games</h2>
+      <ul class="tiles" id="tiles" aria-labelledby="h-all">
+        <li><a class="tile rise" data-game="added-time" href="added-time/"><span class="tile-art"><img src="home/art/added-time-tile.webp" alt="" width="640" height="480" decoding="async"><span class="pill pill-maths">Maths</span><span class="pill pill-new" hidden>New</span><svg class="tile-off" width="28" height="28" aria-hidden="true"><use href="#i-cloud-off"/></svg></span><span class="tile-body"><span class="tile-title">Added Time</span><span class="tile-sub">Football maths</span><span class="tile-prog">Not played yet</span></span></a></li>
+        <li><a class="tile rise" data-game="wild-track" href="wild-track/"><span class="tile-art"><img src="home/art/wild-track-tile.webp" alt="" width="640" height="480" decoding="async"><span class="pill pill-science">Science</span><span class="pill pill-new" hidden>New</span><svg class="tile-off" width="28" height="28" aria-hidden="true"><use href="#i-cloud-off"/></svg></span><span class="tile-body"><span class="tile-title">Wild Track</span><span class="tile-sub">Wildlife science</span><span class="tile-prog">Not played yet</span></span></a></li>
+        <li><a class="tile rise" data-game="pin-drop" href="pin-drop/"><span class="tile-art"><img src="home/art/pin-drop-tile.webp" alt="" width="640" height="480" decoding="async"><span class="pill pill-geography">Geography</span><span class="pill pill-new" hidden>New</span><svg class="tile-off" width="28" height="28" aria-hidden="true"><use href="#i-cloud-off"/></svg></span><span class="tile-body"><span class="tile-title">Pin Drop</span><span class="tile-sub">Geography</span><span class="tile-prog">Not played yet</span></span></a></li>
+        <li><a class="tile rise" data-game="cube-cracker" href="cube-cracker/"><span class="tile-art"><img src="home/art/cube-cracker-tile.webp" alt="" width="640" height="480" decoding="async"><span class="pill pill-maths">Maths</span><span class="pill pill-new" hidden>New</span><svg class="tile-off" width="28" height="28" aria-hidden="true"><use href="#i-cloud-off"/></svg></span><span class="tile-body"><span class="tile-title">Cube Cracker</span><span class="tile-sub">Times tables</span><span class="tile-prog">Not played yet</span></span></a></li>
+      </ul>
+      <p class="foot">Made for Years 3 to 6. Everything stays on this device.</p>
+    </section>
+
+    <!-- Records -->
+    <section class="view" id="v-records" aria-labelledby="h-records" hidden>
+      <div class="head head-split">
+        <div><h1 id="h-records" tabindex="-1">Records</h1><p class="lede">Your best scores, all in one place.</p></div>
+        <p class="head-stars" id="recTotal"></p>
+      </div>
+      <div id="recBody"></div>
+    </section>
+
+    <!-- Grown-ups -->
+    <section class="view" id="v-grown-ups" aria-labelledby="h-grown" hidden>
+      <div class="head">
+        <h1 id="h-grown" tabindex="-1">Grown-ups</h1>
+        <p class="lede">What has been practised on this device, and how the app is set up.</p>
+      </div>
+      <div class="gu">
+        <div class="gu-main">
+          <section aria-labelledby="h-week">
+            <h2 class="section-h" id="h-week">This week</h2>
+            <div class="card week">
+              <div class="dots" id="dots" aria-hidden="true"></div>
+              <div><p class="week-cap" id="weekCap"></p><p class="small">Counts games opened from this screen. It cannot see how long was played.</p></div>
+              <ul class="sr" id="dotsSr"></ul>
+            </div>
+          </section>
+          <section aria-labelledby="h-prac">
+            <h2 class="section-h" id="h-prac">What has been practised</h2>
+            <div class="card prac" id="prac"></div>
+          </section>
+        </div>
+        <div class="gu-side">
+          <section aria-labelledby="h-player">
+            <h2 class="section-h" id="h-player">Player</h2>
+            <div class="card player-card">
+              <span class="avatar" data-avatar></span>
+              <p class="player-line"><b data-name>Player</b><span data-year></span></p>
+              <button class="btn btn-ghost" id="editPlayer" type="button">Edit</button>
+            </div>
+          </section>
+          <section aria-labelledby="h-app">
+            <h2 class="section-h" id="h-app">This app</h2>
+            <div class="card rows">
+              <div class="row">
+                <div class="row-text"><b>Install Classmate</b><span class="small" id="instSub">Opens full screen from the home screen, like any app.</span></div>
+                <button class="btn" id="instBtn" type="button" hidden>Install</button>
+                <span class="ok" id="instDone" hidden><svg width="20" height="20" aria-hidden="true"><use href="#i-tick"/></svg>Installed</span>
+              </div>
+              <div class="row row-col">
+                <div class="row-text"><b>Play without the internet</b><span class="small" id="offSub"></span></div>
+                <p class="off-sum" id="offSum" aria-live="polite"></p>
+                <div class="bar" id="offBar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="Saving games" hidden><i></i></div>
+                <ul class="off-list" id="offList"></ul>
+              </div>
+              <div class="row row-wrap">
+                <div class="row-text"><b id="l-theme">Appearance</b></div>
+                <div class="seg" id="themeSeg" role="radiogroup" aria-labelledby="l-theme">
+                  <button type="button" role="radio" data-theme-set="auto" aria-checked="true">Auto</button>
+                  <button type="button" role="radio" data-theme-set="light" aria-checked="false">Light</button>
+                  <button type="button" role="radio" data-theme-set="dark" aria-checked="false">Dark</button>
+                </div>
+              </div>
+            </div>
+          </section>
+          <section aria-labelledby="h-priv">
+            <h2 class="section-h" id="h-priv">Privacy</h2>
+            <p class="privacy">Classmate has no accounts, no adverts and no tracking. Names, scores and progress are kept on this device only and are never sent anywhere.</p>
+            <button class="btn btn-danger" id="clearBtn" type="button">Clear everything on this device</button>
+            <p class="credits-line"><button class="link" id="creditsBtn" type="button">Credits</button><span aria-hidden="true"> · </span><span id="version">Version 1.0</span></p>
+          </section>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<!-- Loading cover into a game -->
+<div class="cover" id="cover" role="status" hidden>
+  <img class="cover-art" id="coverArt" alt="">
+  <div class="cover-in"><p class="cover-name" id="coverName"></p><span class="cover-dot" aria-hidden="true"></span><p class="cover-msg" id="coverMsg">Loading…</p></div>
+</div>
+
+<div class="toasts" id="toasts" role="status" aria-live="polite"></div>
+<p class="sr" id="say" role="status" aria-live="polite"></p>
+
+<!-- Player sheet: welcome and edit -->
+<dialog class="sheet" id="dlgPlayer" aria-labelledby="plTitle">
+  <form class="sheet-in" id="plForm" novalidate>
+    <button class="x" type="button" data-close aria-label="Close" id="plClose"><svg width="24" height="24" aria-hidden="true"><use href="#i-close"/></svg></button>
+    <span class="avatar avatar-xl" id="plBig"></span>
+    <h2 id="plTitle" tabindex="-1">Welcome to Classmate</h2>
+    <p class="lede" id="plSub">Pick a face and tell us your year.</p>
+    <div class="faces" id="plFaces" role="radiogroup" aria-label="Face"></div>
+    <label class="label" for="plName">Nickname</label>
+    <input class="input" id="plName" type="text" maxlength="12" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done" aria-describedby="plHelp">
+    <p class="small" id="plHelp">Use a nickname, not your full name.</p>
+    <p class="label" id="l-year">School year</p>
+    <div class="years" id="plYears" role="radiogroup" aria-labelledby="l-year">
+      <button type="button" role="radio" aria-checked="false" data-year-set="3">Year 3</button>
+      <button type="button" role="radio" aria-checked="false" data-year-set="4">Year 4</button>
+      <button type="button" role="radio" aria-checked="false" data-year-set="5">Year 5</button>
+      <button type="button" role="radio" aria-checked="false" data-year-set="6">Year 6</button>
+    </div>
+    <button class="btn btn-big btn-wide" id="plSave" type="submit">Let's go</button>
+    <button class="btn btn-text btn-wide" id="plSkip" type="button">Skip for now</button>
+  </form>
+</dialog>
+
+<!-- Your stars sheet -->
+<dialog class="sheet" id="dlgStars" aria-labelledby="stTitle">
+  <div class="sheet-in">
+    <button class="x" type="button" data-close aria-label="Close"><svg width="24" height="24" aria-hidden="true"><use href="#i-close"/></svg></button>
+    <h2 class="sr" id="stTitle" tabindex="-1">Your stars</h2>
+    <div class="stars-big stars-xl"><svg width="36" height="36" aria-hidden="true"><use href="#i-star"/></svg><span class="num" id="stTotal">0</span></div>
+    <p class="rank" id="stRank">Starter</p>
+    <div class="bar bar-amber" id="stBar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="Progress to the next rank"><i></i></div>
+    <p class="small" id="stNext"></p>
+    <ul class="st-list" id="stList"></ul>
+    <p class="small st-foot">Stars are won inside the games.</p>
+  </div>
+</dialog>
+
+<!-- Credits -->
+<dialog class="sheet" id="dlgCredits" aria-labelledby="crTitle">
+  <div class="sheet-in sheet-left">
+    <button class="x" type="button" data-close aria-label="Close"><svg width="24" height="24" aria-hidden="true"><use href="#i-close"/></svg></button>
+    <h2 id="crTitle" tabindex="-1">Credits</h2>
+    <p>Classmate is a set of learning games for Years 3 to 6.</p>
+    <ul class="cr-list">
+      <li><a href="added-time/CREDITS.txt">Added Time credits</a></li>
+      <li><a href="wild-track/CREDITS.txt">Wild Track credits</a></li>
+      <li><a href="pin-drop/CREDITS.txt">Pin Drop credits</a></li>
+      <li><a href="cube-cracker/CREDITS.txt">Cube Cracker credits</a></li>
+    </ul>
+    <p class="small">Fonts: Baloo 2 and Nunito, used under the SIL Open Font License.</p>
+  </div>
+</dialog>
+
+<!-- Clear everything -->
+<dialog class="sheet sheet-confirm" id="dlgClear" aria-labelledby="clTitle" aria-describedby="clBody">
+  <div class="sheet-in sheet-left">
+    <h2 id="clTitle" tabindex="-1">Clear everything?</h2>
+    <p id="clBody">This removes the player, all stars and every record in all four games on this device. It cannot be undone.</p>
+    <div class="confirm-row">
+      <button class="btn" type="button" data-close id="clKeep">Keep everything</button>
+      <button class="btn btn-danger btn-hold" type="button" id="clHold"><i aria-hidden="true"></i><span>Hold to clear</span></button>
+    </div>
+  </div>
+</dialog>
+
+<noscript><p class="noscript">Classmate needs JavaScript to show your stars. The games below still work: <a href="added-time/">Added Time</a>, <a href="wild-track/">Wild Track</a>, <a href="pin-drop/">Pin Drop</a>, <a href="cube-cracker/">Cube Cracker</a>.</p></noscript>
+
+<script src="home/saves.js" defer></script>
+<script src="home/offline.js" defer></script>
+<script src="home/avatars.js" defer></script>
+<script src="home/home.js" defer></script>
 </body>
 </html>
