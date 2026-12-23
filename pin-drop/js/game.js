@@ -70,7 +70,7 @@ function goHome() {
   $('stampCount').textContent = ALL.filter(isStamped).length + ' of ' + ALL.length;
   const order = [...packsForYear(), ...PACKS.filter((p) => !packsForYear().includes(p))].slice(0, 3);
   $('quick').innerHTML = order.map((p) => { const rec = save.packs[p.id]; return `<button class="pk" data-pack="${p.id}"><span class="st">${starRow(rec ? rec.stars : 0)}</span><b>${esc(p.name)}</b><small>${rec && rec.best != null ? 'Best ' + fmt(rec.best) + ' km' : 'New'}</small></button>`; }).join('');
-  globe.clearMarks(); hideLabels(); globe.interactive = true; globe.autoSpin = !globe.touchedHome; globe.setOffset(0.13); globe.setView({ dist: globe.homeDist() }, 700);
+  globe.clearMarks(); hideLabels(); globe.setDots(ALL.filter((x) => !x.line && isStamped(x))); globe.interactive = true; globe.autoSpin = !globe.touchedHome; globe.setOffset(0.13); globe.setView({ dist: globe.homeDist() }, 700);
   show('home'); setTab('globe');
 }
 const yesterday = () => { const d = new Date(Date.now() - 864e5); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
@@ -87,14 +87,23 @@ function openBests() { const near = ALL.filter((x) => save.places[x.id] != null)
   <h3>Nearest pins</h3>${near.length ? near.map((x) => `<div class="line"><span>${esc(x.name)}</span><b>${save.places[x.id] < 1 ? 'Bullseye' : fmt(save.places[x.id]) + ' km'}</b></div>`).join('') : '<p class="empty">Your nearest pins will show here.</p>'}`); }
 
 // ---------- labels pinned to the globe ----------
-let labels = [];
+let labels = [], kmLabel = null;
 function addLabel(cls, text, lat, lon, lift, below) { const el = document.createElement('div'); el.className = 'lbl ' + cls; el.textContent = text; $('labels').appendChild(el); labels.push({ el, lat, lon, lift, below }); return el; }
 function hideLabels() { $('labels').innerHTML = ''; labels = []; }
-globe.onFrame = () => { for (const l of labels) { const p = globe.project(l.lat, l.lon, l.lift * globe.markScale); l.el.style.transform = `translate(${p.x.toFixed(1)}px,${p.y.toFixed(1)}px) translate(-50%,${l.below ? '0.5rem' : '-100%'})`; l.el.style.opacity = p.front ? 1 : 0; } };
+globe.onFrame = () => { for (const l of labels) { const p = globe.project(l.lat, l.lon, 0); const up = l.below ? 0 : l.lift * globe.h; l.el.style.transform = `translate(${p.x.toFixed(1)}px,${(p.y - up).toFixed(1)}px) translate(-50%,${l.below ? '0.7rem' : '-100%'})`; l.el.style.opacity = p.front ? 1 : 0; } };
+
+// ---------- confetti ----------
+const fx = document.createElement('canvas'); fx.id = 'fx'; document.body.appendChild(fx); let bits = [], fxOn = false;
+function confetti(n) { const w = fx.width = innerWidth, h = fx.height = innerHeight; const cols = ['#ffc21f', '#ff5a36', '#9be6f2', '#ffffff', '#4cc48d'];
+  for (let i = 0; i < n; i++) bits.push({ x: w / 2 + (Math.random() - 0.5) * w * 0.5, y: h * 0.42, vx: (Math.random() - 0.5) * 9, vy: -6 - Math.random() * 9, r: 4 + Math.random() * 5, a: Math.random() * 6, va: (Math.random() - 0.5) * 0.4, c: cols[i % cols.length], life: 1 });
+  if (!fxOn) { fxOn = true; requestAnimationFrame(fxStep); } }
+function fxStep() { const x = fx.getContext('2d'); x.clearRect(0, 0, fx.width, fx.height); bits = bits.filter((b) => b.life > 0 && b.y < fx.height + 20);
+  for (const b of bits) { b.vy += 0.28; b.vx *= 0.99; b.x += b.vx; b.y += b.vy; b.a += b.va; b.life -= 0.008; x.save(); x.translate(b.x, b.y); x.rotate(b.a); x.globalAlpha = Math.min(1, b.life * 2); x.fillStyle = b.c; x.fillRect(-b.r, -b.r * 0.45, b.r * 2, b.r * 0.9); x.restore(); }
+  if (bits.length) requestAnimationFrame(fxStep); else { fxOn = false; x.clearRect(0, 0, fx.width, fx.height); } }
 
 // ---------- a flight ----------
 let flight = null;
-function startFlight(pack, places, daily) { sfx('start'); flight = { pack, places: places || pickPlaces(pack, Math.random), daily: !!daily, i: 0, total: 0, legs: [] }; $('sheet').classList.remove('show'); show('play'); globe.autoSpin = false; nextPin(); }
+function startFlight(pack, places, daily) { sfx('start'); globe.setDots(null); flight = { pack, places: places || pickPlaces(pack, Math.random), daily: !!daily, i: 0, total: 0, legs: [] }; $('sheet').classList.remove('show'); show('play'); globe.autoSpin = false; nextPin(); }
 function nextPin() { const pl = flight.places[flight.i]; flight.guess = null; flight.state = 'aim';
   $('pips').innerHTML = flight.places.map((_, k) => `<i class="${k < flight.i ? 'd' : k === flight.i ? 'n' : ''}"></i>`).join('') + `<span>Pin ${flight.i + 1} of ${PINS}</span>`;
   $('soFar').textContent = fmt(flight.total) + ' km';
@@ -103,19 +112,20 @@ function nextPin() { const pl = flight.places[flight.i]; flight.guess = null; fl
   globe.clearMarks(); hideLabels(); globe.interactive = true; globe.setOffset(0.02);
   if (flight.i > 0) globe.setView({ dist: Math.max(globe.view.dist, Math.min(globe.homeDist(), 2.6)) }, 600);
 }
-globe.onTap = (lat, lon) => { if (document.body.dataset.screen === 'home') { globe.touchedHome = true; globe.autoSpin = false; return; } if (!flight || flight.state !== 'aim') return; flight.guess = { lat, lon }; globe.setPin(lat, lon); sfx('place'); $('btnDrop').disabled = false; $('aimHint').textContent = 'Happy? Drop it, or tap again to move it.'; };
+globe.onTap = (lat, lon) => { if (document.body.dataset.screen === 'home') { globe.touchedHome = true; globe.autoSpin = false; return; } if (!flight || flight.state !== 'aim') return; flight.guess = { lat, lon }; globe.setPin(lat, lon); sfx('place'); if (globe.view.dist > 2.3) { globe.setView({ lat: Math.max(-80, Math.min(80, lat)), lon, dist: Math.max(1.7, globe.view.dist * 0.5) }, 650); $('aimHint').textContent = 'Zoomed in. Tap again to move your pin, then drop it.'; $('btnDrop').disabled = false; return; } $('btnDrop').disabled = false; $('aimHint').textContent = 'Happy? Drop it, or tap again to move it.'; };
 globe.onMove = () => { if (document.body.dataset.screen === 'home') { globe.touchedHome = true; globe.autoSpin = false; } };
 
 function dropPin() { if (!flight || flight.state !== 'aim' || !flight.guess) return; flight.state = 'reveal'; const pl = flight.places[flight.i], g = flight.guess; const res = scorePin(pl, g); const km = Math.round(res.km);
-  globe.interactive = false; $('aim').classList.remove('show'); $('ask').classList.add('away'); sfx('drop');
+  globe.interactive = false; $('aim').classList.remove('show'); $('ask').classList.add('away'); sfx('drop'); globe.thump();
   const prev = save.places[pl.id]; const isBest = prev == null || km < prev; if (isBest) save.places[pl.id] = km; const wasStamped = prev != null && prev <= STAMP_KM * scaleOf(pl.pack); const nowStamped = km <= STAMP_KM * scaleOf(pl.pack);
   flight.total += km; flight.legs.push({ name: pl.name, km, stamp: nowStamped && !wasStamped }); store();
   const mark = res.main || res.target; globe.setOffset(0.17);
-  const showCard = () => { $('resKm').textContent = fmt(km); $('res').classList.add('show'); sfx(km === 0 ? 'bullseye' : km <= 300 * scaleOf(pl.pack) ? 'good' : 'ok'); };
-  globe.frame(g, mark, 900, () => {
-    addLabel('you', 'Your pin', g.lat, g.lon, 4.6, false); addLabel('spot', pl.name, mark.lat, mark.lon, 0, true);
-    globe.showResult(g, mark, { zone: res.zones, line: res.line ? pl : null, onProgress: (t) => { $('resKm').textContent = fmt(km * t); if (Math.random() < 0.3) sfx('tick'); }, onDone: showCard });
-  });
+  const showCard = () => { $('resKm').textContent = fmt(km); if (kmLabel) kmLabel.el.textContent = fmt(km) + ' km'; $('res').classList.add('show'); if (km <= 100 * scaleOf(pl.pack)) confetti(km === 0 ? 90 : 40); sfx(km === 0 ? 'bullseye' : km <= 300 * scaleOf(pl.pack) ? 'good' : 'ok'); };
+  const zoneFit = (res.target && res.target.r ? res.target.r : 0) / EARTH_KM * 2.3;
+  globe.frame(g, km === 0 && zoneFit ? res.target : mark, 900, () => {
+    addLabel('spot', pl.name, mark.lat, mark.lon, 0, true); const pa = globe.project(g.lat, g.lon, 0), pb = globe.project(mark.lat, mark.lon, 0), gap = Math.hypot(pa.x - pb.x, pa.y - pb.y); const mid = globe.midpoint(g, mark); if (gap > 110) addLabel('you', 'Your pin', g.lat, g.lon, 0.115, false); kmLabel = gap > 70 ? { el: addLabel('km', '0 km', mid.lat, mid.lon, 0.03, false), km } : null;
+    globe.showResult(g, mark, { zone: res.zones, line: res.line ? pl : null, onProgress: (t) => { $('resKm').textContent = fmt(km * t); if (kmLabel) kmLabel.el.textContent = fmt(km * t) + ' km'; if (Math.random() < 0.3) sfx('tick'); }, onDone: showCard });
+  }, zoneFit);
   $('resKm').textContent = '0'; $('resKick').textContent = km === 0 ? 'Right on it' : 'You were';
   const near = km >= 1000 ? Math.round(km / 100) * 100 : Math.round(km / 10) * 10;
   $('resSub').textContent = km === 0 ? (pl.r ? 'Your pin is inside the gold ring.' : 'A perfect pin.') : km < 10 ? 'out. Hardly anything in it.' : `out. About ${fmt(near)} km to the nearest ${km >= 1000 ? '100' : '10'}.`;
@@ -135,6 +145,7 @@ function finish() { const p = flight.pack, total = flight.total, stars = starsFo
   $('sumSub').textContent = (prev == null ? 'Your first best for this flight. ' : newBest && total < prev ? `New best. It was ${fmt(prev)} km. ` : `Your best is ${fmt(prev)} km. `) + nextStar;
   $('legs').innerHTML = flight.legs.map((l) => `<li><span>${esc(l.name)}${l.stamp ? ' <em>stamped</em>' : ''}</span><b>${l.km === 0 ? 'Bullseye' : fmt(l.km) + ' km'}</b></li>`).join('');
   globe.clearMarks(); hideLabels(); globe.autoSpin = true; globe.setOffset(0.24); globe.setView({ dist: globe.homeDist() }, 900); show('done'); sfx(stars >= 2 ? 'win' : 'good');
+  if (stars === 3) confetti(140); else if (stars === 2) confetti(60);
   [...$('sumStars').children].forEach((el, k) => { el.style.animationDelay = (0.25 + k * 0.22) + 's'; });
 }
 
