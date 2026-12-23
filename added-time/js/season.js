@@ -33,6 +33,7 @@
     { id: "pass", name: "Through Ball", art: "above", plays: ["pass"], how: "Find the number and play the pass." },
   ];
   const modeOf = (play) => MODES.find((m) => m.plays.includes(play));
+  const ART = { touch: "wing_touch", save: "shoot_save", low: "defend_low", above: "pass_above" }; // each mode's picture, by file
   const HOW = {
     endless: "Steer through the gate with the right answer. Tap the answer to sprint straight to it. Three wrong and the whistle goes.",
     sprint: "Get them all right as fast as you can. A wrong gate adds three seconds.",
@@ -51,13 +52,13 @@
   function fixture(x, next) {
     const isNext = next && next.pack === x.pack && next.mode === x.mode;
     const b = btn("fx" + (!x.played ? " new" : x.stars < 2 ? " low" : "") + (isNext ? " next" : ""), () => sheet(x.pack, x.mode),
-      el("i"), el("span", "t", x.pack.name, el("small", "", wayName(x.pack, x.mode))), stars(x.stars), el("span", "p", x.played ? String(x.stars) : "Play"));
+      el("i"), el("span", "t", x.pack.name, x.mode === "shoot" ? null : el("small", "", wayName(x.pack, x.mode))), stars(x.stars), el("span", "p", "Play"));
     b.style.setProperty("--c", x.pack.colour);
     b.setAttribute("aria-label", `${x.pack.name}, ${wayName(x.pack, x.mode)}, ${x.played ? x.stars + " of 3 stars" : "not played"}`);
     return b;
   }
   function cupRow(cup, big) {
-    const box = el("div", "cup" + (big ? " big" : ""), el("div", "k", el("span", "", "Times Table Cup"), el("span", "", cup.won === 12 ? "Winners!" : cup.won + " of 12 won")));
+    const box = el("div", "cup" + (big ? " big" : ""), el("div", "k", el("span", "", cup.won === 12 ? "Cup winners!" : "Tables won"), el("span", "", cup.won + " of 12")));
     const row = el("div", "ties"), learn = WR.year().learn;
     for (const t of cup.ties) {
       const b = btn((t.won ? "won" : t.played ? "half" : "") + (learn.includes(t.table) ? " learn" : ""), () => sheet(t.pack), String(t.table));
@@ -66,7 +67,7 @@
       row.append(b);
     }
     box.append(row);
-    if (big) box.append(el("p", "note", WR.year().tableNote + " Two stars wins a tie."));
+    if (big) box.append(el("p", "note", WR.year().tableNote));
     return box;
   }
   function yearsRow() {
@@ -92,33 +93,27 @@
     home() {
       screenArt("wide");
       const L = G.league(year()), x = G.nextFixture(year()), m = modeOf(x.mode);
-      const strip = btn("strip", () => go("table"),
-        el("div", "", el("b", "", nth(L.place)), el("span", "", `Year ${year()} league`)),
-        el("div", "", el("b", "", String(L.points)), el("span", "", L.points === 1 ? "Point" : "Points")),
-        el("div", "go", el("b", "", L.place === 1 ? "★" : String(L.up ? L.above.points + 1 - L.points : L.toGo)), el("span", "", L.place === 1 ? "Champions" : L.up ? "To next place" : "To go up")));
+      const line = btn("where", () => go("table"), el("span", "", `Year ${year()} league`), el("b", "", L.played ? nth(L.place) + " place" : "New season"));
       const hero = btn("hero a-" + (m.id === "run" ? "side" : m.id === "shoot" ? "behind" : m.art), () => sheet(x.pack, x.mode),
-        el("span", "k", x.played ? "Win more stars" : "Next fixture"), el("span", "t", x.pack.name),
-        el("span", "d", wayName(x.pack, x.mode) + " · " + (x.played ? "Best " + fmt(x.mode, x.best) : "Not played yet")), el("span", "play", "Play"));
+        el("span", "k", x.played ? "Win more stars" : "Next match"), el("span", "t", x.pack.name), x.pack.name === m.name ? null : el("span", "d", m.name), el("span", "play", "Play"));
       const tiles = el("div", "modes");
-      for (const k of MODES) {
-        const list = L.list.filter((f) => k.plays.includes(f.mode)), won = list.reduce((n, f) => n + f.stars, 0);
-        tiles.append(btn("mode a-" + k.art, () => (list.length === 1 ? sheet(list[0].pack, list[0].mode) : go("mode", k.id)),
-          el("span", "t", k.name), el("span", "d", list.some((f) => f.played) ? `★ ${won} of ${list.length * 3}` : "Not played")));
-      }
-      return [[logo(), strip, hero], [tiles, cupRow(G.cup(year())), yearsRow()]];
+      for (const k of MODES) tiles.append(btn("mode a-" + k.art, () => go("mode", k.id), el("span", "t", k.name)));
+      tiles.append(btn("mode a-cup", () => go("cup"), el("span", "t", "Times Table Cup")));
+      return [[logo(), line, hero], [tiles]];
     },
+    // one game, and every exercise you can play in it
     mode() {
       const m = MODES.find((k) => k.id === modeId), next = G.nextFixture(year());
       screenArt(m.art);
       const list = G.fixtures(year()).filter((f) => m.plays.includes(f.mode)), box = el("div", "fxs");
       list.forEach((x) => box.append(fixture(x, next)));
-      return [[btn("back", () => go("home"), "Home"), el("h2", "h tall", m.name), el("p", "lede", m.how), box], [cupRow(G.cup(year()), true)]];
+      return [[btn("back", () => go("home"), "Home"), el("h2", "h tall", m.name), el("p", "lede", m.how)], [box]];
     },
-    fixtures() {
-      screenArt("none");
-      const L = G.league(year()), next = G.nextFixture(year()), box = el("div", "fxs");
-      L.list.forEach((x) => box.append(fixture(x, next)));
-      return [[...heading("", "Fixtures", `Year ${year()} league`, `Played ${L.played} of ${L.list.length}`), box], [cupRow(G.cup(year()), true), yearsRow()]];
+    // the twelve times tables live here and nowhere else
+    cup() {
+      screenArt("cup");
+      const cup = G.cup(year());
+      return [[btn("back", () => go("home"), "Home"), el("h2", "h tall", "Times Table Cup"), el("p", "lede", cup.won === 12 ? "You have won the cup. Play any table again to beat your best." : "Pick a times table. Two stars wins it, and all twelve win the cup.")], [cupRow(cup, true)]];
     },
     table() {
       screenArt("empty");
@@ -129,7 +124,7 @@
       });
       const need = L.above ? L.above.points - L.points : 0;
       const chase = L.above ? el("div", "chase", el("span", "", (need ? "Catch " : "Go past ") + L.above.club), el("b", "", plural(Math.max(need, 1), "point"))) : el("div", "chase", el("span", "", "Top of the league"), el("b", "", "Champions"));
-      return [[...heading("Year " + year(), "League", "Club", "Played · Points"), t], [chase, cta("Play next fixture", () => { const x = G.nextFixture(year()); sheet(x.pack, x.mode); }), yearsRow()]];
+      return [[...heading("Year " + year(), "League", "Club", "Played · Points"), t], [chase, cta("Play next match", () => { const x = G.nextFixture(year()); sheet(x.pack, x.mode); }), yearsRow()]];
     },
     player() {
       screenArt("behind");
@@ -143,7 +138,7 @@
         b.querySelector("s").style.width = (s.value === null ? 0 : s.value) + "%"; b.querySelector("u").style.left = "80%";
         list.append(b);
       }
-      return [[playerCard(c), el("div", "duo", btn("cta ghost", api.setup, "Change player"), btn("cta ghost", () => go("moves"), "Celebrations"))], [list, el("div", "key", el("u"), `Year ${year()} target`), trophies()]];
+      return [[playerCard(c), el("div", "duo", btn("cta ghost", api.setup, "Change player"), btn("cta ghost", () => go("moves"), "Celebrations")), btn("cta ghost share wide", () => WR.Share.season(), "Share my season")], [list, el("div", "key", el("u"), `Year ${year()} target`), trophies()]];
     },
     moves() {
       screenArt("win");
@@ -187,7 +182,7 @@
     const cols = SCREENS[tab]().map((list) => el("div", "col", ...list));
     body.append(el("div", "cols", ...cols));
     body.scrollTop = keep ? was : 0;
-    const on = tab === "mode" ? "home" : tab === "moves" ? "player" : tab;
+    const on = tab === "mode" || tab === "cup" ? "home" : tab === "moves" ? "player" : tab;
     document.querySelectorAll("#nav button").forEach((b) => { b.classList.toggle("on", b.dataset.tab === on); b.setAttribute("aria-current", b.dataset.tab === on ? "page" : "false"); });
   }
   const FRONT = ["title", "home", "sheet", "result", "promo"];
@@ -219,7 +214,7 @@
     mode = mode || (picked && picked.table && isTable && picked.mode) || (isTable ? "endless" : ways[0]);
     if (isTable) store.data.table = pack.table;
     picked = { table: isTable, mode };
-    const x = G.exercise(pack, mode), goals = G.goals(pack, mode), m = modeOf(mode), sp = store.pack(pack.id), hist = sp[WR.MODES[mode].key].hist;
+    const x = G.exercise(pack, mode), goals = G.goals(pack, mode), m = modeOf(mode);
     const s = $("sheet"); s.textContent = "";
     const targets = el("div", "targets");
     goals.forEach((g, i) => targets.append(el("div", x.stars > i ? "got" : "", stars(i + 1), el("b", "", fmt(mode, g)))));
@@ -228,13 +223,12 @@
     pic.querySelector(".x").setAttribute("aria-label", "Close");
     box.append(pic);
     const main = el("div", "in");
-    if (ways.length > 1) {
+    if (isTable && ways.length > 1) {
       const seg = el("div", "seg");
       ways.forEach((w) => { const b = btn(w === mode ? "sel" : "", () => sheet(pack, w), wayName(pack, w), stars(G.exercise(pack, w).stars)); b.setAttribute("aria-pressed", String(w === mode)); seg.append(b); });
       main.append(seg);
     }
     main.append(el("p", "howto", HOW[mode]), el("div", "k2", el("span", "", G.timed(mode) ? "Finish in" : "Score"), el("span", "", x.played ? "Your best " + fmt(mode, x.best) : "Not played yet")), targets,
-      el("div", "last", el("span", "", "Level " + sp.level + " of 10"), hist.length ? el("span", "", "Last: " + hist.slice(0, 3).map((h) => (G.timed(mode) ? fmtTime(h.time) : fmtNum(h.score))).join(", ")) : null),
       cta("Kick off", () => { store.save(); WR.play(pack.id, mode); }));
     box.append(main); s.append(box);
     show(s, true);
@@ -275,6 +269,11 @@
     const stat = (v, label) => stats.append(el("div", "", el("b", "", String(v)), el("small", "", label)));
     if (r.first) stat(r.first[0], r.first[1]); else stat(r.correct, "correct");
     stat(r.accuracy + "%", "accuracy"); stat(r.bestStreak, "best streak"); stat(rec.prev === null || rec.prev === 0 ? "–" : timed ? fmtTime(rec.prev) : fmtNum(rec.prev), rec.isRecord ? "old best" : "your best");
+    // the picture he can send to a friend
+    const shown = [[r.accuracy + "%", "accuracy"], r.first ? r.first : [r.bestStreak, "best streak"]];
+    const mn = modeOf(mode).name, wn = wayName(pack, mode), way = mn === pack.name ? wn : mn.toLowerCase() === wn.toLowerCase() ? mn : mn + " · " + wn;
+    $("btnShare").onclick = () => { WR.sfx.unlock(); WR.sfx.move(); WR.Share.match({ title: pack.name, sub: way, year: pack.year, art: ART[modeOf(mode).art], stars: got, score: $("resMain").textContent, record: rec.isRecord, stats: shown }); };
+    show($("btnShare"), timed ? r.finished : r.score > 0);
     const missed = $("resMissed"); missed.textContent = ""; show(missed, r.missed.length > 0);
     if (r.missed.length) {
       const ul = el("ul"); r.missed.slice(0, 6).forEach((m) => { const li = el("li"); WR.rich(li, m.explain); ul.append(li); });
@@ -285,7 +284,7 @@
     if (opened.length) { trophy("up", pack.year); moments.push({ kind: "up", year: pack.year, L, opens: opened[opened.length - 1] }); }
     if (!pack.table && L.place === 1 && trophy("league", pack.year)) moments.push({ kind: "league", year: pack.year, L });
     if (pack.table && G.cup(pack.year).won === 12 && trophy("cup", pack.year)) moments.push({ kind: "cup", year: pack.year, L });
-    const main = $("btnNext"), next = () => { const k = moments.shift(); if (k) promo(k, next); else go(pack.table ? "fixtures" : "table"); };
+    const main = $("btnNext"), next = () => { const k = moments.shift(); if (k) promo(k, next); else go(pack.table ? "cup" : "table"); };
     main.textContent = moments.length ? (moments[0].kind === "up" ? "You are going up!" : "Collect your trophy") : pack.table ? "See the cup" : "See the table";
     main.classList.toggle("pulse", moments.length > 0);
     main.onclick = () => { WR.sfx.unlock(); next(); };
@@ -316,6 +315,7 @@
     $("btnKick").addEventListener("click", () => { WR.sfx.unlock(); WR.sfx.go(); if (store.data.player.ready) go("home"); else api.setup(); });
     $("sheet").addEventListener("click", (e) => { if (e.target === $("sheet")) { only("home"); render(true); } });
     document.querySelectorAll(".logohere").forEach((e) => e.append(logo()));
+    WR.Share.init();
   }
 
   WR.Season = { init, title, go, sheet, before, result, only, render, menuUp: () => FRONT.some((k) => !$(k).classList.contains("hidden")), el, stars, fmt, fmtNum, fmtTime };

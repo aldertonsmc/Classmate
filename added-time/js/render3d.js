@@ -1211,7 +1211,8 @@ class Render3D {
     // modes away from the running lanes bring their own view
     const other = s && s.play && this.views ? this.views[s.play.view] : null;
     for (const k in this.views) if (this.views[k] !== other && !(other && other.inner === this.views[k]) && this.views[k].on && (s || this.staged || !this.resultUp())) this.views[k].leave();
-    if (other) { const pace = other.render(s.play, dt, live) || 0; this.finishFrame(rawDt, dt, live, 0, pace / ZS, !pace); return; }
+    if (other) { if (this.camera.view && this.camera.view.enabled) this.camera.clearViewOffset(); // the full time window's shift must not carry into the next match
+      const pace = other.render(s.play, dt, live) || 0; this.finishFrame(rawDt, dt, live, 0, pace / ZS, !pace); return; }
     for (const k in this.views) if (this.views[k].on) { this.finishFrame(rawDt, dt, live, 0, 0, true); return; } // hold the picture behind the results
     // runner
     this.runner.rotation.z = s ? -(s.lane - s.px) * 0.16 : 0;

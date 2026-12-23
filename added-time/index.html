@@ -79,7 +79,6 @@
   <div id="menuBody" class="body"></div>
   <nav id="nav" aria-label="Main">
     <button type="button" data-tab="home">Home</button>
-    <button type="button" data-tab="fixtures">Fixtures</button>
     <button type="button" data-tab="table">Table</button>
     <button type="button" data-tab="player">Player</button>
   </nav>
@@ -111,8 +110,9 @@
       <div id="resStats" class="stats"></div>
       <div id="resMissed" class="missed hidden"></div>
       <button id="btnNext" class="cta" type="button">See the table</button>
-      <div class="duo">
+      <div class="duo trio">
         <button id="btnAgain" class="cta ghost" type="button">Play it again</button>
+        <button id="btnShare" class="cta ghost share" type="button">Share</button>
         <button id="btnHome" class="cta ghost" type="button">Home</button>
       </div>
     </div>
@@ -120,6 +120,15 @@
 </div>
 
 <div id="promo" class="scr hidden"></div>
+
+<div id="share" class="screen hidden">
+  <div class="panel narrow sharebox">
+    <img id="shareImg" alt="Your score picture">
+    <button id="btnShareGo" class="btn" type="button">Share</button>
+    <button id="btnShareSave" class="btn ghost" type="button">Save picture</button>
+    <button id="btnShareClose" class="btn ghost" type="button">Back</button>
+  </div>
+</div>
 
 <div id="nameDlg" class="screen hidden">
   <form class="panel narrow setup" id="nameForm">
@@ -151,6 +160,7 @@
 <script src="js/audio.js"></script>
 <script src="js/parties.js"></script>
 <script src="js/art.js"></script>
+<script src="js/share.js"></script>
 <script src="js/season.js"></script>
 <script src="js/game.js"></script>
 <script src="js/flight.js"></script>
