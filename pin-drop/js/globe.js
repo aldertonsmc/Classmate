@@ -18,12 +18,17 @@ void main(){ vUv=vec2(uv.x+0.5,uv.y); vec4 t=texture2D(tHeight,vUv); float land=
   vec4 mv=modelViewMatrix*vec4(p,1.0); vView=mv.xyz; vN=normalize(normalMatrix*normalize(position)); gl_Position=projectionMatrix*mv; }`;
 const FRAG = `
 precision highp float;
-uniform sampler2D tData; uniform sampler2D tLand; uniform sampler2D tRivers; uniform float uBorders; uniform float uGrid; uniform float uTime; uniform float uZoom;
+uniform sampler2D tData; uniform sampler2D tLand; uniform sampler2D tRivers; uniform sampler2D tUk; uniform float uBorders; uniform float uGrid; uniform float uTime; uniform float uZoom;
 varying vec2 vUv; varying vec3 vView; varying vec3 vN;
 float band(float d,float at,float aa){ return smoothstep(at-aa,at+aa,d); }
 void main(){
   vec4 t=texture2D(tData,vUv); float s=t.r*2.0-1.0; float d=sign(s)*s*s*48.0;
-  float aa=clamp(fwidth(d)*0.75,0.02,6.0);
+  // the British Isles have their own finer map, blended in over the world one
+  vec2 q=vec2((fract(vUv.x)*360.0-169.0)/14.0,(62.0-(vUv.y*180.0-90.0))/14.0);
+  float inUk=smoothstep(0.0,0.04,q.x)*smoothstep(0.0,0.04,1.0-q.x)*smoothstep(0.0,0.04,q.y)*smoothstep(0.0,0.04,1.0-q.y);
+  vec4 tu=texture2D(tUk,vec2(clamp(q.x,0.0,1.0),1.0-clamp(q.y,0.0,1.0))); float su=tu.r*2.0-1.0;
+  d=mix(d,sign(su)*su*su*200.0/12.857,inUk);
+  float aa=clamp(fwidth(d)*0.75,0.004,6.0);
   float land=smoothstep(-aa,aa,d);
   vec3 lc=texture2D(tLand,vUv).rgb;
   // painted relief: light from the north west, plus thin contour lines
@@ -35,12 +40,14 @@ void main(){
   float ce=t.b*9.0; float cl=1.0-smoothstep(0.0,max(fwidth(ce)*1.4,0.001),abs(fract(ce+0.5)-0.5));
   lc*=1.0-cl*0.10*step(0.06,t.b)*(1.0-uZoom);
   // rivers
-  float rd=texture2D(tRivers,vUv).r*6.0; float raa=clamp(fwidth(rd),0.02,3.0); float rw=max(0.6,raa*0.5);
+  float rd=texture2D(tRivers,vUv).r*6.0; float raa=clamp(fwidth(rd),0.02,3.0); float rw=max(mix(0.36,0.6,uZoom),raa*0.5);
   float river=(1.0-smoothstep(rw,rw+raa,rd))*step(0.3,d)*(1.0-uZoom*0.55);
   lc=mix(lc,vec3(0.36,0.76,0.96),river*0.9);
   // borders
   float bd=t.g*8.0; float baa=clamp(fwidth(bd),0.02,4.0); float bw=max(0.4,baa*0.55);
   float bl=(1.0-smoothstep(bw,bw+baa,bd))*step(0.5,d);
+  float bdu=tu.g*8.0/12.857; float bau=clamp(fwidth(bdu),0.002,1.0); float bwu=max(0.07,bau*0.6);
+  bl=mix(bl,(1.0-smoothstep(bwu,bwu+bau,bdu))*step(0.05,d),inUk);
   lc=mix(lc,vec3(1.0),bl*0.5*uBorders);
   float latN=vUv.y-0.5;
   vec3 sea=mix(vec3(0.133,0.522,0.910),vec3(0.165,0.400,0.860),smoothstep(0.0,0.45,abs(latN)));
@@ -63,14 +70,14 @@ void main(){
   sea=mix(sea,vec3(1.0),band(d,-6.5*k,aa)*smoothstep(0.75,1.0,rip)*0.16);
   lc=mix(lc,vec3(1.0),eq*0.25*uGrid);
   vec3 col=mix(sea,lc,land);
-  float cw=max(0.3,aa*1.3); float coast=1.0-smoothstep(cw,cw+aa,abs(d-0.15));
+  float cw=max(mix(0.3,0.1,inUk),aa*1.3); float coast=1.0-smoothstep(cw,cw+aa,abs(d-mix(0.15,0.05,inUk)));
   col=mix(col,vec3(1.0,0.992,0.92),coast*0.95);
   // light fixed to the camera so the side you look at is always lit; land is flat shaded (the low poly touch)
   vec3 V=normalize(-vView); vec3 L=normalize(vec3(-0.5,0.6,0.62));
   vec3 nf=normalize(cross(dFdx(vView),dFdy(vView))); if(dot(nf,V)<0.0) nf=-nf;
   float base=dot(vN,L); float facet=(dot(nf,L)-base)*land*smoothstep(0.03,0.22,t.b);
   float lit=mix(0.66,1.08,smoothstep(-0.25,0.95,base))+facet*1.25;
-  col*=clamp(lit,0.45,1.4);
+  col*=clamp(lit,0.62,1.4);
   vec3 Hh=normalize(L+V); float spec=pow(max(dot(vN,Hh),0.0),70.0)*0.32*(1.0-land);
   col+=spec;
   float fr=pow(1.0-max(dot(vN,V),0.0),3.2);
@@ -93,7 +100,7 @@ export class Globe {
     this.view = { lat: 30, lon: 5, dist: 4 }; this.offset = 0; this.offsetTo = 0;
     this.vel = { lat: 0, lon: 0 }; this.tween = null; this.autoSpin = true; this.interactive = false;
     this.onTap = null; this.onMove = null; this.onFrame = null; this.marks = []; this.anims = [];
-    this.pointers = new Map(); this.clock = performance.now(); this.minDist = 1.24;
+    this.pointers = new Map(); this.clock = performance.now(); this.minDist = 1.2;
     this.scene.add(new THREE.AmbientLight(0xffffff, 1.5));
     const sun = new THREE.DirectionalLight(0xffffff, 2.2); sun.position.set(-0.5, 0.6, 0.62); this.scene.add(sun);
     this._stars(); this._bind();
@@ -101,15 +108,16 @@ export class Globe {
     this.resize();
   }
   async _load() {
-    const [data, land, height, himg, rivers] = await Promise.all([
+    const [data, land, height, himg, rivers, uk] = await Promise.all([
       loadTex('maps/data.png', { colorSpace: THREE.NoColorSpace, wrapS: THREE.RepeatWrapping, anisotropy: 8 }),
       loadTex('maps/land.webp', { colorSpace: THREE.NoColorSpace, wrapS: THREE.RepeatWrapping, anisotropy: 4 }),
       loadTex('maps/height.png', { colorSpace: THREE.NoColorSpace, wrapS: THREE.RepeatWrapping, generateMipmaps: false, minFilter: THREE.LinearFilter }),
       new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = 'maps/height.png'; }),
       loadTex('maps/rivers.png', { colorSpace: THREE.NoColorSpace, wrapS: THREE.RepeatWrapping, anisotropy: 4 }),
+      loadTex('maps/uk.png', { colorSpace: THREE.NoColorSpace, anisotropy: 4 }),
     ]);
     const c = document.createElement('canvas'); c.width = 1024; c.height = 512; const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(himg, 0, 0); this.hData = x.getImageData(0, 0, 1024, 512).data;
-    this.mat = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, uniforms: { tData: { value: data }, tLand: { value: land }, tHeight: { value: height }, uBorders: { value: 1 }, uGrid: { value: 1 }, tRivers: { value: rivers }, uTime: { value: 0 }, uZoom: { value: 1 } } });
+    this.mat = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, uniforms: { tData: { value: data }, tLand: { value: land }, tHeight: { value: height }, uBorders: { value: 1 }, uGrid: { value: 1 }, tRivers: { value: rivers }, tUk: { value: uk }, uTime: { value: 0 }, uZoom: { value: 1 } } });
     this.mat.extensions = { derivatives: true };
     this.earth = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 84), this.mat); this.root.add(this.earth);
     const atmo = new THREE.Mesh(new THREE.SphereGeometry(1.2, 64, 48), new THREE.ShaderMaterial({ vertexShader: ATMO_V, fragmentShader: ATMO_F, side: THREE.BackSide, transparent: true, depthWrite: false })); this.scene.add(atmo);
@@ -126,7 +134,7 @@ export class Globe {
   _clouds() { let s = 77; const r = () => { s = (s * 16807) % 2147483647; return s / 2147483647; }; const n = 22, per = 5;
     const geo = new THREE.IcosahedronGeometry(1, 0); this.cloudMat = new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true, transparent: true });
     const m = new THREE.InstancedMesh(geo, this.cloudMat, n * per); const o = new THREE.Object3D(); let k = 0; const up = new THREE.Vector3(0, 1, 0);
-    this.shadowMat = new THREE.MeshBasicMaterial({ color: 0x0a2a5c, transparent: true, opacity: 0.2, depthTest: false, depthWrite: false }); const sh = new THREE.InstancedMesh(new THREE.CircleGeometry(1, 14), this.shadowMat, n); sh.renderOrder = 1; const zA = new THREE.Vector3(0, 0, 1);
+    this.shadowMat = new THREE.MeshBasicMaterial({ color: 0x0a2a5c, transparent: true, opacity: 0.13, depthTest: false, depthWrite: false }); const sh = new THREE.InstancedMesh(new THREE.CircleGeometry(1, 14), this.shadowMat, n); sh.renderOrder = 1; const zA = new THREE.Vector3(0, 0, 1);
     for (let i = 0; i < n; i++) { const lat = Math.asin(r() * 1.6 - 0.8) / D2R, lon = r() * 360 - 180; const c = toVec(lat, lon), q = new THREE.Quaternion().setFromUnitVectors(up, c); const size = 0.02 + r() * 0.026, yaw = r() * 6.28, puffs = 3 + Math.floor(r() * 3);
       { const sp = toVec(lat - 2.2, lon + 2.6); o.position.copy(sp).multiplyScalar(1.006); o.quaternion.setFromUnitVectors(zA, sp); o.scale.set(size * puffs * 0.62, size * 0.8, 1); o.rotation.z += yaw; o.updateMatrix(); sh.setMatrixAt(i, o.matrix); o.rotation.set(0, 0, 0); }
       for (let j = 0; j < per; j++) { if (j >= puffs) { o.scale.setScalar(0); o.updateMatrix(); m.setMatrixAt(k++, o.matrix); continue; }
@@ -151,6 +159,7 @@ export class Globe {
   _placeGround(group, lat, lon) { const n = toVec(lat, lon); group.position.copy(n).multiplyScalar(1 + this.heightAt(lat, lon) + 0.0015); group.userData.n = n; if (group.userData.ground) group.userData.ground.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), n); }
   setPin(lat, lon) { if (!this.pinGroup) return; const g = this.pinGroup, u = g.userData; g.quaternion.identity(); this._placeGround(g, lat, lon); g.visible = true; this.pin = { lat, lon };
     this._anim(360, (t) => { const k = 1 - t; u.body.position.copy(u.n).multiplyScalar(k * k * 6); u.ripple.scale.setScalar(1 + t * 2.2); u.ripple.material.opacity = (1 - t) * 0.9; }); }
+  movePin(lat, lon) { this._placeGround(this.pinGroup, lat, lon); this.pin = { lat, lon }; }
   thump() { if (!this.pinGroup) return; const u = this.pinGroup.userData; this._anim(520, (t) => { const k = Math.sin(Math.min(1, t * 1.6) * Math.PI); u.body.position.copy(u.n).multiplyScalar(k * 1.6); u.ripple.scale.setScalar(1 + t * 4); u.ripple.material.opacity = (1 - t) * 0.95; }); }
   setDots(list) { if (this.dots) { this.root.remove(this.dots); this.dots.geometry.dispose(); this.dots = null; } if (!list || !list.length || !this.earth) return; const geo = new THREE.CircleGeometry(1, 12); const m = new THREE.InstancedMesh(geo, new THREE.MeshBasicMaterial({ color: 0xffc21f, depthWrite: false }), list.length); const o = new THREE.Object3D(), z = new THREE.Vector3(0, 0, 1);
     list.forEach((p, i) => { const n = toVec(p.lat, p.lon); o.position.copy(n).multiplyScalar(1 + this.heightAt(p.lat, p.lon) + 0.004); o.quaternion.setFromUnitVectors(z, n); o.scale.setScalar(0.011); o.updateMatrix(); m.setMatrixAt(i, o.matrix); }); this.dots = m; this.root.add(m); }
@@ -205,13 +214,15 @@ export class Globe {
 
   _bind() { const c = this.canvas; c.style.touchAction = 'none';
     const dist2 = () => { const p = [...this.pointers.values()]; return Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y); };
-    c.addEventListener('pointerdown', (e) => { if (!this.interactive) return; try { c.setPointerCapture(e.pointerId); } catch (_) {} this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, t0: e.timeStamp, moved: false }); this.tween = null; this.vel.lat = this.vel.lon = 0; this.touched = true; if (this.pointers.size === 2) { this.pinch = { d: dist2(), dist: this.view.dist }; for (const p of this.pointers.values()) p.moved = true; } });
+    c.addEventListener('pointerdown', (e) => { if (!this.interactive) return; try { c.setPointerCapture(e.pointerId); } catch (_) {} this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, t0: e.timeStamp, moved: false }); this.tween = null; this.vel.lat = this.vel.lon = 0; this.touched = true;
+      if (this.pinDrag && this.pin && this.pinGroup.visible && this.pointers.size === 1) { const q = this.project(this.pin.lat, this.pin.lon, 0), r = c.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top; if (Math.hypot(x - q.x, y - q.y) < 44 || (Math.abs(x - q.x) < 34 && y < q.y && y > q.y - this.h * 0.13)) this.drag = { dx: q.x - x, dy: q.y - y, lift: 0 }; } if (this.pointers.size === 2) { this.pinch = { d: dist2(), dist: this.view.dist }; for (const p of this.pointers.values()) p.moved = true; } });
     c.addEventListener('pointermove', (e) => { const p = this.pointers.get(e.pointerId); if (!p || !this.interactive) return; const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY; if (Math.hypot(p.x - p.x0, p.y - p.y0) > 9) p.moved = true;
+      if (this.drag && this.pointers.size === 1) { p.moved = true; this.drag.lift = Math.min(60, this.drag.lift + Math.hypot(dx, dy)); const ll = this.pick(e.clientX + this.drag.dx, e.clientY + this.drag.dy - this.drag.lift); if (ll) { this.movePin(ll.lat, ll.lon); if (this.onPinMove) this.onPinMove(ll.lat, ll.lon); } return; }
       if (this.pointers.size >= 2 && this.pinch) { this.view.dist = clamp(this.pinch.dist * this.pinch.d / Math.max(20, dist2()), this.minDist, this.homeDist()); return; }
       if (!p.moved) return; const k = (2 * Math.tan(this.camera.fov * D2R / 2) * (this.view.dist - 1)) / this.h / D2R * 1.05; const dlon = -dx * k / Math.max(0.25, Math.cos(this.view.lat * D2R)), dlat = dy * k; this.view.lon += dlon; this.view.lat = clamp(this.view.lat + dlat, -85, 85); this.vel.lon = dlon; this.vel.lat = dlat; if (this.onMove) this.onMove(); });
-    const up = (e) => { const p = this.pointers.get(e.pointerId); if (!p) return; this.pointers.delete(e.pointerId); if (this.pointers.size < 2) this.pinch = null; if (!this.interactive) return;
+    const up = (e) => { const p = this.pointers.get(e.pointerId); if (!p) return; this.pointers.delete(e.pointerId); if (this.pointers.size < 2) this.pinch = null; if (this.drag) { this.drag = null; return; } if (!this.interactive) return;
       if (!p.moved && e.timeStamp - p.t0 < 700 && this.pointers.size === 0) { this.vel.lat = this.vel.lon = 0; const ll = this.pick(e.clientX, e.clientY); if (ll && this.onTap) this.onTap(ll.lat, ll.lon); } };
-    c.addEventListener('pointerup', up); c.addEventListener('pointercancel', (e) => { this.pointers.delete(e.pointerId); this.pinch = null; });
+    c.addEventListener('pointerup', up); c.addEventListener('pointercancel', (e) => { this.pointers.delete(e.pointerId); this.pinch = null; this.drag = null; });
     c.addEventListener('wheel', (e) => { if (!this.interactive) return; e.preventDefault(); this.tween = null; this.view.dist = clamp(this.view.dist * Math.exp(e.deltaY * 0.0012), this.minDist, this.homeDist()); }, { passive: false });
     addEventListener('resize', () => this.resize()); }
   zoomBy(f) { this.setView({ dist: clamp(this.view.dist * f, this.minDist, this.homeDist()) }, 260); }
@@ -229,7 +240,7 @@ export class Globe {
     if (this.target && this.target.parent) { this.target.scale.setScalar(sc); this._lean(this.target.userData.body, this.target.userData.n); }
     if (this.dots) this.dots.visible = this.view.dist > 2.2;
     for (const m of this.marks) if (m.userData.isBead) m.scale.setScalar(sc * 0.15 * m.userData.p);
-    if (this.clouds) { this.clouds.rotation.y += dt * 0.012; const o = clamp((this.view.dist - 1.9) / 1.2, 0, 1); this.cloudMat.opacity = o; this.shadowMat.opacity = o * 0.2; this.clouds.visible = o > 0.01; }
+    if (this.clouds) { this.clouds.rotation.y += dt * 0.012; const o = clamp((this.view.dist - 1.9) / 1.2, 0, 1); this.cloudMat.opacity = o; this.shadowMat.opacity = o * 0.13; this.clouds.visible = o > 0.01; }
     if (this.mat) { const u = this.mat.uniforms; u.uBorders.value = clamp((4.2 - this.view.dist) / 1.6, 0.35, 1); u.uTime.value = (now / 1000) % 3600; u.uZoom.value = clamp((this.view.dist - 1.3) / 2.2, 0, 1); }
     for (let i = this.anims.length - 1; i >= 0; i--) { const a = this.anims[i]; if (now < a.t0) continue; const t = clamp((now - a.t0) / a.ms, 0, 1); a.step(t); if (t >= 1) { this.anims.splice(i, 1); if (a.done) a.done(); } }
     if (this.spin && this.spin.gem.parent) { this.spin.gem.rotation.y += dt * 2.2; this.spin.gem.position.y = 2.45 + Math.sin(now / 320) * 0.25; }

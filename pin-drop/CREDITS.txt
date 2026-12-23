@@ -3,6 +3,7 @@ Pin Drop: outside work used, with licences
 three.js r170 (vendor/three.module.min.js). MIT licence. https://github.com/mrdoob/three.js
 Coastlines and country borders (baked into maps/data.png): Natural Earth 1:50m, public domain, via the world-atlas package (ISC). https://www.naturalearthdata.com
 Rivers, lakes and the borders inside the United Kingdom (maps/rivers.png, maps/data.png): Natural Earth 1:50m, public domain, from https://github.com/nvkelso/natural-earth-vector
+Detailed coast of the British Isles (maps/uk.png): Natural Earth 1:10m, public domain, via the world-atlas package (ISC).
 Land colours and heights (maps/land.webp, maps/height.png, maps/data.png): drawn from NASA Blue Marble and elevation imagery (public domain), taken from the copies in https://github.com/vasturiano/three-globe (MIT).
 Fonts: Outfit and DM Sans, SIL Open Font Licence 1.1, from the Fontsource packages.
 Sounds are made in the browser. There are no sound files.

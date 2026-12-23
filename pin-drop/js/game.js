@@ -109,14 +109,15 @@ function nextPin() { const pl = flight.places[flight.i]; flight.guess = null; fl
   $('soFar').textContent = fmt(flight.total) + ' km';
   const text = pl.ask.replace(/^Find\s+/, ''); $('askKick').textContent = 'Find'; const at = $('askText'); at.textContent = text.charAt(0).toUpperCase() + text.slice(1); at.className = text.length > 34 ? 'xs' : text.length > 20 ? 'sm' : text.length > 12 ? 'md' : '';
   $('ask').classList.remove('away'); $('res').classList.remove('show'); $('aim').classList.add('show'); $('btnDrop').disabled = true; $('aimHint').textContent = flight.i === 0 ? 'Spin the globe. Pinch to zoom. Tap to place your pin.' : 'Tap the globe to place your pin.';
-  globe.clearMarks(); hideLabels(); globe.interactive = true; globe.setOffset(0.02);
+  globe.clearMarks(); hideLabels(); globe.interactive = true; globe.pinDrag = true; globe.setOffset(0.02);
   if (flight.i > 0) globe.setView({ dist: Math.max(globe.view.dist, Math.min(globe.homeDist(), 2.6)) }, 600);
 }
-globe.onTap = (lat, lon) => { if (document.body.dataset.screen === 'home') { globe.touchedHome = true; globe.autoSpin = false; return; } if (!flight || flight.state !== 'aim') return; flight.guess = { lat, lon }; globe.setPin(lat, lon); sfx('place'); if (globe.view.dist > 2.3) { globe.setView({ lat: Math.max(-80, Math.min(80, lat)), lon, dist: Math.max(1.7, globe.view.dist * 0.5) }, 650); $('aimHint').textContent = 'Zoomed in. Tap again to move your pin, then drop it.'; $('btnDrop').disabled = false; return; } $('btnDrop').disabled = false; $('aimHint').textContent = 'Happy? Drop it, or tap again to move it.'; };
+globe.onTap = (lat, lon) => { if (document.body.dataset.screen === 'home') { globe.touchedHome = true; globe.autoSpin = false; return; } if (!flight || flight.state !== 'aim') return; flight.guess = { lat, lon }; globe.setPin(lat, lon); sfx('place'); if (globe.view.dist > 2.3) { globe.setView({ lat: Math.max(-80, Math.min(80, lat)), lon, dist: Math.max(1.7, globe.view.dist * 0.5) }, 650); $('aimHint').textContent = 'Zoomed in. Drag the pin or tap again to move it.'; $('btnDrop').disabled = false; return; } $('btnDrop').disabled = false; $('aimHint').textContent = 'Happy? Drop it. Or drag the pin to nudge it.'; };
+globe.onPinMove = (lat, lon) => { if (flight && flight.state === 'aim') flight.guess = { lat, lon }; };
 globe.onMove = () => { if (document.body.dataset.screen === 'home') { globe.touchedHome = true; globe.autoSpin = false; } };
 
 function dropPin() { if (!flight || flight.state !== 'aim' || !flight.guess) return; flight.state = 'reveal'; const pl = flight.places[flight.i], g = flight.guess; const res = scorePin(pl, g); const km = Math.round(res.km);
-  globe.interactive = false; $('aim').classList.remove('show'); $('ask').classList.add('away'); sfx('drop'); globe.thump();
+  globe.interactive = false; globe.pinDrag = false; try { if (navigator.vibrate) navigator.vibrate(km === 0 ? [30, 40, 60] : 25); } catch (e) { /* no buzz */ } $('aim').classList.remove('show'); $('ask').classList.add('away'); sfx('drop'); globe.thump();
   const prev = save.places[pl.id]; const isBest = prev == null || km < prev; if (isBest) save.places[pl.id] = km; const wasStamped = prev != null && prev <= STAMP_KM * scaleOf(pl.pack); const nowStamped = km <= STAMP_KM * scaleOf(pl.pack);
   flight.total += km; flight.legs.push({ name: pl.name, km, stamp: nowStamped && !wasStamped }); store();
   const mark = res.main || res.target; globe.setOffset(0.17);
