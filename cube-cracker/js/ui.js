@@ -31,10 +31,13 @@ export function starRow(n, of = 3, cls = "") {
 // ---------- little settings that are not part of the save's profile (same key family)
 const UI_KEY = "cubecracker.v1.ui";
 let ui = { haptics: true };
+const savePrefs = () => { try { localStorage.setItem(UI_KEY, JSON.stringify(ui)); } catch (e) { /* private mode */ } };
 try { ui = Object.assign(ui, JSON.parse(localStorage.getItem(UI_KEY) || "{}")); } catch (e) { /* keep defaults */ }
 export const uiPrefs = {
   get haptics() { return ui.haptics !== false; },
   set haptics(v) { ui.haptics = !!v; try { localStorage.setItem(UI_KEY, JSON.stringify(ui)); } catch (e) { /* private mode */ } },
+  get(k) { return ui[k]; },
+  set(k, v) { ui[k] = v; savePrefs(); },
   clear() { ui = { haptics: true }; try { localStorage.removeItem(UI_KEY); } catch (e) { /* ignore */ } },
 };
 
@@ -93,13 +96,14 @@ const shade = (hex, k) => {
   const n = parseInt(hex.slice(1), 16), c = (v) => Math.max(0, Math.min(255, Math.round(v * k)));
   return "rgb(" + c(n >> 16) + "," + c((n >> 8) & 255) + "," + c(n & 255) + ")";
 };
-export function flatThumb(type, moves = [], size = 256) {
+export function flatThumb(type, moves = [], size = 256, skin = null) {
   const c = document.createElement("canvas"); c.width = c.height = size;
   const g = c.getContext("2d"), state = cubeFromMoves(sizeOfType(type), moves), n = state.size, st = stickers(state);
   const s = size * 0.4, cx = size / 2, cy = size * 0.47;
   const ax = [0.866 * s, 0.5 * s], ay = [-0.866 * s, 0.5 * s];
   const mirror = type === "mirror";
-  const col = (f, k) => shade(mirror ? "#e8c27a" : COLOURS[f] || "#888888", k);
+  const sc = (skin && skin.colours) || null;
+  const col = (f, k) => shade(mirror ? (sc && sc.D) || "#e8c27a" : (sc && sc[f]) || COLOURS[f] || "#888888", k);
   // contact shadow
   const sh = g.createRadialGradient(cx, cy + s * 1.02, 0, cx, cy + s * 1.02, s * 1.05);
   sh.addColorStop(0, "rgba(0,0,0,.55)"); sh.addColorStop(1, "rgba(0,0,0,0)");
@@ -110,7 +114,7 @@ export function flatThumb(type, moves = [], size = 256) {
     if (stroke) { g.strokeStyle = stroke; g.lineWidth = lw; g.stroke(); }
   };
   // the black body, then each sticker inset with rounded corners
-  const body = "#07090b", lw = Math.max(2, s * 0.05);
+  const body = skin && skin.id && skin.id !== "classic" ? (skin.body || "#d9dde0") : "#07090b", lw = Math.max(2, s * 0.05);
   poly([[cx, cy - s], [cx + ax[0], cy - s + ax[1]], [cx, cy], [cx + ay[0], cy - s + ay[1]]], body, body, lw);
   poly([[cx - 0.866 * s, cy - 0.5 * s], [cx, cy], [cx, cy + s], [cx - 0.866 * s, cy + 0.5 * s]], body, body, lw);
   poly([[cx, cy], [cx + 0.866 * s, cy - 0.5 * s], [cx + 0.866 * s, cy + 0.5 * s], [cx, cy + s]], body, body, lw);
@@ -160,7 +164,7 @@ export function makeTextures() {
 }
 
 // ---------- dialogs: one on top at a time, everything behind it inert, focus kept inside and put back after
-const MODALS = ["confirm", "nameDlg", "pause", "pre"];           // top-most first
+const MODALS = ["confirm", "nameDlg", "prize", "pause", "vs", "pre"];           // top-most first
 const lastFocus = new Map();
 export const modalOpen = (id) => $(id).classList.contains("show");
 export const topModal = () => MODALS.find(modalOpen) || null;

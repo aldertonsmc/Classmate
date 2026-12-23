@@ -11,7 +11,7 @@ export const CHAIN_MS = 2500;         // (old name) the shortest chain window
 export const CHAIN_MIN_MS = 2500;     // chain window = the puzzle's 2 star pace per turn, never under this
 export const SHOW_ANSWER_AFTER = 2;   // wrong tries on one question before the answer is shown faintly
 export const INSPECTION_MS = 3000;    // 3-2-1 before GO
-export const INSPECTION_RETRY_MS = 1800;  // a quicker 3-2-1 when the same puzzle is started again
+export const INSPECTION_RETRY_MS = 1500;  // a quicker 3-2-1 when the same puzzle is started again
 export const SWALLOW_MS = 180;        // digits typed this soon after a right answer are a slip: ignored
 export const WRONG_LOCK_MS = 400;     // after a wrong answer the wrong digits show red and keys wait this long
 export const CHOICE_SHOW_MS = 600;    // Yes/No: after a wrong tap the right tile flashes this long, then a new question
@@ -21,9 +21,16 @@ export const STUCK_WINDOWS = 2.5;
 export const NEAR_MISS = 0.10;        // within this share of the best counts as "so close"
 export const TENSE_TURNS = 3;         // the last turns of a solve: pips pulse, a tick rises
 export const LAST_TURN_MS = 320;      // the final turn is slower and deeper
-export const CELEBRATE_MS = { full: 3400, short: 1000 };
-export const CHAIN_MILESTONES = [5, 10, 15, 20];
-export const CHAIN_WORDS = ["Flow!", "On fire!", "Unstoppable!", "Legend!"];
+export const CELEBRATE_MS = { full: 2600, short: 1000 };
+export const BEST_FULL_MIN = 0.02;    // a new best gets the full party only if it is faster by this share (2%)
+export const CHAIN_MILESTONES = [3, 5, 8, 12, 16, 20];
+export const CHAIN_WORDS = ["Nice!", "Flow!", "On fire!", "Unstoppable!", "Legend!", "Cube master!"];
+export const GHOST_HIDE_BEHIND_MS = 10000;   // further behind the ghost than this: the ghost hides, the chip says "Keep going!"
+export const GO_REACTION_MS = 700;    // taken off the first answer of a solve before it is judged slow (the GO reaction)
+export const SLOW_FACT_MS = null;     // a "slow" answer is one over the pack's chain window; a number here overrides that
+export const FEEDBACK_MS = 900;       // the "7 × 8 = 56 in 1.2 s" chip fades after this
+export const FEEDBACK_MIN_MS = 300;   // under this the chip does not show a time
+export const HINT_WORDS_TIMES = 3;    // "Type it in" is written under the first few faint answers a player ever sees
 export const MAX_SOLVES_KEPT = 50;    // solves kept per puzzle
 
 export const SHELVES = [
@@ -59,9 +66,9 @@ export const CROWN_FACTOR = 0.65;     // crown time = this × the 3 star time (1
 
 // To open a shelf above the player's own year you need, on the shelf BEFORE it,
 // this many stars AND this many puzzles cracked. (Shelf 3 has 5 puzzles, shelf 4 has 7, shelf 5 has 6.)
-// Year 4: crack 4 of the 5 and reach two stars on one of them. A careful child at 4 to 5 s a turn
-// gets there in about 6 to 9 solves; a quick child needs at least 4 solves, never 3.
-export const UNLOCK_STARS = { 4: 6, 5: 11, 6: 9 };
+// Year 4: cracking all five Year 3 cubes opens it at any speed (5 stars); a quick child still
+// needs 4 cracked, so at least 4 solves, never 3.
+export const UNLOCK_STARS = { 4: 5, 5: 9, 6: 8 };
 export const UNLOCK_CRACKED = { 4: 4, 5: 5, 6: 4 };
 
 // Tables Check (copies the Year 4 Multiplication Tables Check).
@@ -114,7 +121,7 @@ export const DAILY = {
 };
 
 // "Fix these": a short solve made from the slowest and missed facts of the last result.
-export const FIX = { turns: 6, facts: 3, type: "cube2", fixedMs: 3000 };
+export const FIX = { turns: 6, facts: 3, type: "cube2", fixedMs: 4000 };
 
 // Rewards earned with stars (skins) and Daily streaks (mats). Data only: the stage applies the colours.
 // colours: sticker colours for faces U D L R F B. body: the plastic between stickers.
@@ -123,23 +130,40 @@ export const REWARDS = {
   skins: [
     { id: "classic",  name: "Classic",     stars: 0,  body: "#0b0d10", finish: "gloss",
       colours: { U: "#ffffff", D: "#ffd60a", L: "#ff8413", R: "#ff3b47", F: "#19c46b", B: "#3b82ff" } },
-    { id: "stickerless", name: "Stickerless", stars: 3, body: null, finish: "matte",
+    { id: "stickerless", name: "Stickerless", stars: 1, body: null, finish: "matte",
       colours: { U: "#f4f6f8", D: "#ffe24a", L: "#ff9a3d", R: "#ff5964", F: "#3ddc84", B: "#4d96ff" } },
-    { id: "carbon",   name: "Carbon",      stars: 8,  body: "#15181c", finish: "matte",
+    { id: "carbon",   name: "Carbon",      stars: 4,  body: "#15181c", finish: "matte",
       colours: { U: "#e8edf2", D: "#f2c200", L: "#f07000", R: "#e02030", F: "#10a858", B: "#2a6ae0" } },
-    { id: "neon",     name: "Neon",        stars: 15, body: "#05070a", finish: "glow",
+    { id: "neon",     name: "Neon",        stars: 9, body: "#05070a", finish: "glow",
       colours: { U: "#f5ffff", D: "#f6ff3a", L: "#ff9d2e", R: "#ff3d81", F: "#39ff9c", B: "#35c8ff" } },
-    { id: "pastel",   name: "Pastel",      stars: 25, body: "#f3eee8", finish: "matte",
+    { id: "pastel",   name: "Pastel",      stars: 16, body: "#f3eee8", finish: "matte",
       colours: { U: "#ffffff", D: "#ffe9a3", L: "#ffc9a1", R: "#ffa8b4", F: "#b4ecc4", B: "#abd0ff" } },
-    { id: "galaxy",   name: "Galaxy",      stars: 40, body: "#0a0620", finish: "gloss",
+    { id: "galaxy",   name: "Galaxy",      stars: 26, body: "#0a0620", finish: "gloss",
       colours: { U: "#e9e4ff", D: "#ffd36b", L: "#ff7ad9", R: "#ff4f6d", F: "#45e0c8", B: "#6c63ff" } },
-    { id: "gold",     name: "Gold",        stars: 55, body: "#2a1c05", finish: "metal",
-      colours: { U: "#fff6d6", D: "#ffcf40", L: "#e8a21a", R: "#c97a10", F: "#ffe08a", B: "#a86a12" } },
+    { id: "gold",     name: "Gold",        stars: 40, body: "#2a1c05", finish: "metal",
+      // (six shades of gold could not be told apart on a cube: jewel-metal tiles on a gold body, as the stage draws it)
+      colours: { U: "#fff3d0", D: "#ffc21a", L: "#ff7a1a", R: "#e0243a", F: "#12b86a", B: "#2f6df0" } },
   ],
   mats: [
     { id: "studio",  name: "Studio",   streak: 0,  colour: "#0d2429", accent: "#3dffd2" },
-    { id: "ember",   name: "Ember",    streak: 3,  colour: "#2b1408", accent: "#ffb020" },
-    { id: "aurora",  name: "Aurora",   streak: 7,  colour: "#0c1f3a", accent: "#7df9ff" },
-    { id: "royal",   name: "Royal",    streak: 14, colour: "#22103a", accent: "#ffd60a" },
+    { id: "ember",   name: "Ember",    streak: 2,  colour: "#2b1408", accent: "#ffb020" },
+    { id: "aurora",  name: "Aurora",   streak: 5,  colour: "#0c1f3a", accent: "#7df9ff" },
+    { id: "royal",   name: "Royal",    streak: 10, colour: "#22103a", accent: "#ffd60a" },
   ],
+};
+
+// The First cube: every new player's very first solve, whatever their year. Not on the shelf.
+// It always ends with the first skin (REWARDS.skins[1]).
+export const FIRST = { id: "first", type: "cube2", turns: 12, pace: "warm", packYear3: "tables:2,5,10", pack: "all" };
+
+// Versus (pass the phone): the grown-up starts with this much time already on the clock.
+export const VERSUS = {
+  handicaps: [
+    { ms: 0, label: "Fair" },
+    { ms: 5000, label: "+5 s" },
+    { ms: 10000, label: "+10 s" },
+    { ms: 20000, label: "+20 s" },
+  ],
+  defaultMs: 5000,
+  tryFairAfter: 3,      // child wins in a row at a handicap before "Try Fair?" is suggested
 };

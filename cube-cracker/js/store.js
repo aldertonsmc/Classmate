@@ -2,9 +2,9 @@
 // In Node, or when localStorage is blocked, it lives in memory instead.
 
 import {
-  SAVE_KEY, SAVE_VERSION, DEFAULT_NAME, MAX_SOLVES_KEPT, UNLOCK_STARS, UNLOCK_CRACKED, SHELVES, CHECK, REWARDS,
+  SAVE_KEY, SAVE_VERSION, DEFAULT_NAME, MAX_SOLVES_KEPT, UNLOCK_STARS, UNLOCK_CRACKED, SHELVES, CHECK, REWARDS, FIRST,
 } from "./config.js";
-import { PUZZLES, getPuzzle } from "./questions.js";
+import { PUZZLES, getPuzzle, firstPuzzle } from "./questions.js";
 
 // ------------------------------------------------------------------------------------------------
 // Storage (guarded)
@@ -47,11 +47,14 @@ function removeRaw(key) {
 function fresh() {
   return {
     v: SAVE_VERSION,
-    profile: { name: DEFAULT_NAME, year: null, muted: false, skin: "classic", mat: "studio" },
+    // skins, mats: what the player owns (kept for good, whatever the costs become). seen: owned things
+    // already looked at in the Cube Bag. hints: how many times "Type it in" has been shown.
+    profile: { name: DEFAULT_NAME, year: null, muted: false, skin: "classic", mat: "studio", skins: ["classic"], mats: ["studio"], seen: ["skin:classic", "mat:studio"], hints: 0 },
     puzzles: {},
     facts: {},
     // date: the last day the Daily was STARTED. ms: its time, or null if that go was not finished.
-    daily: { date: null, ms: null, streak: 0, bestStreak: 0, year: null, chain: 0, pen: 0 },
+    // done: the last day a Daily was FINISHED. The streak counts finished days in a row.
+    daily: { date: null, ms: null, done: null, streak: 0, bestStreak: 0, year: null, chain: 0, pen: 0 },
   };
 }
 
@@ -104,6 +107,11 @@ function sanitise(raw) {
     d.profile.muted = raw.profile.muted === true;
     if (REWARDS.skins.some((x) => x.id === raw.profile.skin)) d.profile.skin = raw.profile.skin;
     if (REWARDS.mats.some((x) => x.id === raw.profile.mat)) d.profile.mat = raw.profile.mat;
+    const ids = (list, all) => (Array.isArray(list) ? all.filter((x) => list.includes(x.id)).map((x) => x.id) : []);
+    d.profile.skins = [...new Set(["classic", ...ids(raw.profile.skins, REWARDS.skins)])];
+    d.profile.mats = [...new Set(["studio", ...ids(raw.profile.mats, REWARDS.mats)])];
+    if (Array.isArray(raw.profile.seen)) d.profile.seen = [...new Set([...d.profile.seen, ...raw.profile.seen.filter((x) => typeof x === "string" && x.length < 40)])].slice(0, 40);
+    d.profile.hints = count(raw.profile.hints);
   }
   if (isObj(raw.puzzles)) {
     for (const id of Object.keys(raw.puzzles)) {
@@ -151,13 +159,30 @@ function sanitise(raw) {
   if (isObj(raw.daily)) {
     d.daily.date = isDate(raw.daily.date) ? raw.daily.date.slice(0, 10) : null;
     d.daily.ms = d.daily.date ? hund(raw.daily.ms) : null;
-    d.daily.streak = d.daily.date ? Math.min(3660, Math.max(1, count(raw.daily.streak))) : 0;
+    // (older saves counted days started: their last day played stands as the last day finished, so no streak is lost)
+    d.daily.done = isDate(raw.daily.done) ? raw.daily.done.slice(0, 10) : "done" in raw.daily ? null : d.daily.date;
+    d.daily.streak = d.daily.done ? Math.min(3660, Math.max(1, count(raw.daily.streak))) : 0;
     d.daily.bestStreak = Math.min(3660, Math.max(count(raw.daily.bestStreak), d.daily.streak));
     d.daily.year = cleanYear(raw.daily.year);
     d.daily.chain = count(raw.daily.chain);
     d.daily.pen = count(raw.daily.pen);
   }
+  // Owned rewards: everything the stars and streak pay for today is added and then kept for good.
+  ownNow(d);
   return d;
+}
+
+function starsIn(d) {
+  let n = 0;
+  for (const p of PUZZLES) { const s = d.puzzles[p.id]; if (s) n += s.stars || 0; }
+  return n;
+}
+/** Add to the owned lists whatever the player's stars and best streak now pay for. Returns the new ones. */
+function ownNow(d) {
+  const stars = starsIn(d), best = d.daily.bestStreak, won = [];
+  for (const x of REWARDS.skins) if (stars >= x.stars && !d.profile.skins.includes(x.id)) { d.profile.skins.push(x.id); won.push({ kind: "skin", ...x }); }
+  for (const x of REWARDS.mats) if (best >= x.streak && !d.profile.mats.includes(x.id)) { d.profile.mats.push(x.id); won.push({ kind: "mat", ...x }); }
+  return won;
 }
 
 // A save written by a NEWER version of the game (a stale copy of the game can meet one after an update):
@@ -397,27 +422,22 @@ const NEUTRAL = () => ({ newBest: false, prevBest: null, ao5: null, newBestAo5: 
 function openShelves() {
   return SHELVES.filter((s) => starsStillNeeded(s.shelf) === 0 && crackedStillNeeded(s.shelf) === 0).map((s) => s.shelf);
 }
-function earnedIds() {
-  const r = rewards();
-  return new Set([...r.skins.filter((x) => x.earned).map((x) => "skin:" + x.id), ...r.mats.filter((x) => x.earned).map((x) => "mat:" + x.id)]);
-}
+const costText = (x) => (x.kind === "mat" || "streak" in x
+  ? (x.streak > 0 ? x.streak + " day streak" : "Free")
+  : (x.stars > 0 ? x.stars + (x.stars === 1 ? " star" : " stars") : "Free"));
 /** Run `change`, then say which shelves opened and which rewards were earned because of it. */
 function watching(change) {
-  const openBefore = new Set(openShelves()), had = earnedIds();
+  const openBefore = new Set(openShelves());
   const out = change();
   out.unlocked = SHELVES.filter((s) => !openBefore.has(s.shelf) && openShelves().includes(s.shelf))
     .map((s) => ({ shelf: s.shelf, title: s.title, blurb: s.blurb, type: s.type }));
-  const r = rewards();
-  out.rewards = [
-    ...r.skins.filter((x) => x.earned && !had.has("skin:" + x.id)).map((x) => ({ kind: "skin", id: x.id, name: x.name })),
-    ...r.mats.filter((x) => x.earned && !had.has("mat:" + x.id)).map((x) => ({ kind: "mat", id: x.id, name: x.name })),
-  ];
+  out.rewards = ownNow(getData()).map((x) => ({ ...x, costText: costText(x) }));
   return out;
 }
 // The solve loop saves a result and puts the answer on it. If older code then saves the same result
 // again, hand back the same answer instead of counting it twice.
 function sameAsMemo(kind, id, value) {
-  return memo && memo.kind === kind && (kind === "daily" || memo.id === id) && memo.value === value && Date.now() - memo.at < 5000 ? memo.out : null;
+  return memo && memo.kind === kind && memo.id === id && memo.value === value && Date.now() - memo.at < 5000 ? memo.out : null;
 }
 
 /**
@@ -455,6 +475,11 @@ export function recordSolve(puzzleId, { ms, chain = 0, penalties = 0, date, spli
     return { newBest, prevBest, ao5: avg, newBestAo5, starsBefore, starsAfter: s.stars, firstSolve, count: s.count,
       crown: !!puzzle && crownFor(puzzle, time), crownBefore, crownAfter: s.crown };
   });
+  // The First cube always ends with the first skin (if the player does not have it yet).
+  if (puzzleId === FIRST.id) {
+    const x = REWARDS.skins[1], prof = getData().profile;
+    if (x && !prof.skins.includes(x.id)) { prof.skins.push(x.id); out.rewards.unshift({ kind: "skin", ...x, costText: costText(x) }); }
+  }
   save();
   if (splits) memo = { kind: "solve", id: puzzleId, value: time, at: Date.now(), out };
   return out;
@@ -489,8 +514,8 @@ export function recordCheck(puzzleId, { score, total = 25, ms = null, date, from
 }
 
 /**
- * The Daily is one go a day. Call this at GO. The day now counts for the streak, finished or not.
- * A streak carries on only if the last Daily played was yesterday.
+ * The Daily is one go a day. Call this at GO: today's go is now used, finished or not.
+ * The streak does NOT move here: it counts Dailies finished (see recordDaily).
  * @returns {{ ok, practice, streak, prevStreak, bestStreak, newBestStreak, rewards }}
  *   ok false + practice true: today's go has been used; play on, but nothing will be saved.
  */
@@ -498,26 +523,17 @@ export function startDaily({ date, year = null } = {}) {
   const d = getData().daily;
   const day = isDate(date) ? date.slice(0, 10) : todayString();
   const prevStreak = dailyStatus(day).streak;
-  if (d.date === day) return { ok: false, practice: true, streak: d.streak, prevStreak, bestStreak: d.bestStreak, newBestStreak: false, rewards: [] };
-  const out = watching(() => {
-    const gap = d.date ? dayNumber(day) - dayNumber(d.date) : NaN;
-    const streak = gap === 1 ? d.streak + 1 : 1;
-    const newBestStreak = streak > d.bestStreak;
-    d.date = day;
-    d.ms = null;
-    d.streak = streak;
-    d.bestStreak = Math.max(d.bestStreak, streak);
-    d.year = cleanYear(year);
-    d.chain = 0; d.pen = 0;
-    return { ok: true, practice: false, streak, prevStreak, bestStreak: d.bestStreak, newBestStreak };
-  });
-  delete out.unlocked;
+  if (d.date === day) return { ok: false, practice: true, streak: prevStreak, prevStreak, bestStreak: d.bestStreak, newBestStreak: false, rewards: [] };
+  d.date = day;
+  d.ms = null;
+  d.year = cleanYear(year);
+  d.chain = 0; d.pen = 0;
   openGo = day;
   save();
-  return out;
+  return { ok: true, practice: false, streak: prevStreak, prevStreak, bestStreak: d.bestStreak, newBestStreak: false, rewards: [] };
 }
 
-/** The Daily being played was left (quit, restart). Today's go stays used, with no time. */
+/** The Daily being played was left (quit, restart). Today's go stays used, with no time, and the streak does not go up. */
 export function abandonDaily() {
   openGo = null;
 }
@@ -525,7 +541,8 @@ export function abandonDaily() {
 /**
  * Save the time of today's Daily Scramble. Only the first go of a day counts, and only if it was
  * played in one go from startDaily(). (Called without startDaily it starts and finishes at once.)
- * @returns {{ alreadyDone, streak, prevStreak, bestStreak, newBestStreak, ms, unfinished }}
+ * Finishing is what counts for the streak: one more if the last Daily finished was yesterday, else it starts at 1.
+ * @returns {{ alreadyDone, streak, prevStreak, bestStreak, newBestStreak, ms, unfinished, rewards }}
  */
 export function recordDaily({ date, ms, chain = 0, penalties = 0, year = null } = {}) {
   const d = getData().daily;
@@ -534,28 +551,36 @@ export function recordDaily({ date, ms, chain = 0, penalties = 0, year = null } 
   if (!time) throw new Error("recordDaily needs a time in ms");
   const same = sameAsMemo("daily", day, time);
   if (same) return same;
-  let started = null;
-  if (d.date !== day) started = startDaily({ date: day, year });
+  let started = false;
+  if (d.date !== day) { startDaily({ date: day, year }); started = true; }
   if (openGo !== day || d.ms != null) {
-    return { alreadyDone: true, streak: d.streak, prevStreak: d.streak, bestStreak: d.bestStreak, newBestStreak: false, ms: d.ms, unfinished: d.ms == null, rewards: [] };
+    const st = dailyStatus(day);
+    return { alreadyDone: true, streak: st.streak, prevStreak: st.streak, bestStreak: d.bestStreak, newBestStreak: false, ms: d.ms, unfinished: d.ms == null, rewards: [] };
   }
-  openGo = null;
-  d.ms = time;
-  d.chain = count(chain);
-  d.pen = count(penalties);
-  if (cleanYear(year)) d.year = cleanYear(year);
+  const out = watching(() => {
+    const prevStreak = dailyStatus(day).streak;
+    const gap = d.done ? dayNumber(day) - dayNumber(d.done) : NaN;
+    const streak = gap === 1 ? d.streak + 1 : gap === 0 ? d.streak : 1;
+    const newBestStreak = streak > d.bestStreak;
+    openGo = null;
+    d.ms = time;
+    d.done = day;
+    d.streak = streak;
+    d.bestStreak = Math.max(d.bestStreak, streak);
+    d.chain = count(chain);
+    d.pen = count(penalties);
+    if (cleanYear(year)) d.year = cleanYear(year);
+    return { alreadyDone: false, streak, prevStreak, bestStreak: d.bestStreak, newBestStreak, ms: time, unfinished: false };
+  });
+  delete out.unlocked;
   save();
-  const out = {
-    alreadyDone: false, streak: d.streak, prevStreak: started ? started.prevStreak : d.streak, bestStreak: d.bestStreak,
-    newBestStreak: started ? started.newBestStreak : false, ms: time, unfinished: false, rewards: started ? started.rewards : [],
-  };
   // (only a go that the solve loop started is remembered, so plain calls for other days still count)
   if (!started) memo = { kind: "daily", id: day, value: time, at: Date.now(), out };
   return out;
 }
 
 /**
- * Where the daily stands today. The streak counts days played and shows 0 once a day has been missed.
+ * Where the daily stands today. The streak counts days FINISHED in a row and shows 0 once a day has been missed.
  * state: "new" (not played today), "done" (finished, ms is the time), "unfinished" (started, then left).
  */
 export function dailyStatus(today) {
@@ -564,8 +589,9 @@ export function dailyStatus(today) {
   const startedToday = d.date === day;
   const doneToday = startedToday && d.ms != null;
   const playing = startedToday && openGo === day && !doneToday;
-  const gap = d.date ? dayNumber(day) - dayNumber(d.date) : NaN;
+  const gap = d.done ? dayNumber(day) - dayNumber(d.done) : NaN;
   const alive = gap === 0 || gap === 1;
+  const streak = alive ? d.streak : 0;
   return {
     doneToday,
     startedToday,
@@ -573,7 +599,9 @@ export function dailyStatus(today) {
     playing,
     state: doneToday ? "done" : startedToday ? "unfinished" : "new",
     ms: doneToday ? d.ms : null,
-    streak: alive ? d.streak : 0,
+    streak,
+    // what finishing today's Daily would make the streak (for "Day 3 if you finish today")
+    streakIfDone: doneToday ? streak : gap === 1 ? d.streak + 1 : 1,
     bestStreak: d.bestStreak,
     date: d.date,
   };
@@ -583,22 +611,60 @@ export function dailyStatus(today) {
 // Rewards: skins earned with stars, mats earned with Daily streaks
 // ------------------------------------------------------------------------------------------------
 
-/** Everything for a "Cube bag" screen. `next` is the nearest thing still to earn. */
+/**
+ * Everything for the Cube Bag screen. Each skin and mat says whether it is owned, what it costs in
+ * words, and how far along the player is. `next` is the nearest skin still to earn.
+ */
 export function rewards() {
-  const d = getData(), stars = totalStars(), best = d.daily.bestStreak;
-  const skins = REWARDS.skins.map((x) => ({ ...x, earned: stars >= x.stars, chosen: d.profile.skin === x.id, starsLeft: Math.max(0, x.stars - stars) }));
-  const mats = REWARDS.mats.map((x) => ({ ...x, earned: best >= x.streak, chosen: d.profile.mat === x.id, daysLeft: Math.max(0, x.streak - best) }));
-  const ns = skins.find((x) => !x.earned), nm = mats.find((x) => !x.earned);
-  let next = null;
-  if (ns) next = { kind: "skin", id: ns.id, name: ns.name, left: ns.starsLeft, text: `${ns.starsLeft} more ★ for the ${ns.name} cube` };
-  else if (nm) next = { kind: "mat", id: nm.id, name: nm.name, left: nm.daysLeft, text: `${nm.streak} day streak for the ${nm.name} mat` };
-  return { skins, mats, next, nextMat: nm ? { kind: "mat", id: nm.id, name: nm.name, left: nm.daysLeft, text: `${nm.streak} day streak for the ${nm.name} mat` } : null };
+  const d = getData(), stars = totalStars(), best = d.daily.bestStreak, prof = d.profile;
+  const frac = (have, from, to) => (to <= from ? 1 : Math.max(0, Math.min(1, (have - from) / (to - from))));
+  const seen = new Set(prof.seen || []);
+  const skins = REWARDS.skins.map((x, i, all) => {
+    const owned = prof.skins.includes(x.id) || stars >= x.stars, chosen = prof.skin === x.id && owned;
+    const left = owned ? 0 : Math.max(1, x.stars - stars), cost = costText(x);
+    return { ...x, kind: "skin", owned, earned: owned, chosen, isNew: owned && !seen.has("skin:" + x.id), starsLeft: left,
+      costText: cost, stateText: chosen ? "In use" : owned ? "Tap to use" : cost, leftText: owned ? "" : left + " more ★",
+      progress: owned ? 1 : frac(stars, i ? all[i - 1].stars : 0, x.stars) };
+  });
+  const mats = REWARDS.mats.map((x, i, all) => {
+    const owned = prof.mats.includes(x.id) || best >= x.streak, chosen = prof.mat === x.id && owned;
+    const left = owned ? 0 : Math.max(1, x.streak - best), cost = costText(x);
+    return { ...x, kind: "mat", owned, earned: owned, chosen, isNew: owned && !seen.has("mat:" + x.id), daysLeft: left,
+      costText: cost, stateText: chosen ? "In use" : owned ? "Tap to use" : cost, leftText: owned ? "" : left + (left === 1 ? " more day" : " more days"),
+      progress: owned ? 1 : frac(best, i ? all[i - 1].streak : 0, x.streak) };
+  });
+  if (!skins.some((x) => x.chosen)) skins[0].chosen = true;
+  if (!mats.some((x) => x.chosen)) mats[0].chosen = true;
+  for (const list of [skins, mats]) for (const x of list) if (x.chosen) x.stateText = "In use";
+  const ns = skins.find((x) => !x.owned), nm = mats.find((x) => !x.owned);
+  const next = ns ? { kind: "skin", id: ns.id, name: ns.name, left: ns.starsLeft, need: ns.stars, have: stars, progress: ns.progress,
+    text: `${ns.starsLeft} more ★ for the ${ns.name} cube` } : null;
+  const nextMat = nm ? { kind: "mat", id: nm.id, name: nm.name, left: nm.daysLeft, need: nm.streak, have: best, progress: nm.progress,
+    text: `${nm.streak} day streak for the ${nm.name} mat` } : null;
+  return { stars, bestStreak: best, fresh: skins.filter((x) => x.isNew).length + mats.filter((x) => x.isNew).length, skins, mats, next: next || nextMat, nextMat };
+}
+
+/** The player has looked in the Cube Bag: nothing in it is "new" any more. */
+export function seenRewards() {
+  const prof = getData().profile;
+  prof.seen = [...prof.skins.map((x) => "skin:" + x), ...prof.mats.map((x) => "mat:" + x)];
+  save();
+}
+
+/** Count one showing of the words "Type it in" under a faint answer. Returns how many times so far. */
+export function bumpHints() {
+  const prof = getData().profile;
+  prof.hints = (prof.hints || 0) + 1;
+  save();
+  return prof.hints;
 }
 
 export function setSkin(id) {
   const x = rewards().skins.find((k) => k.id === id);
   if (!x || !x.earned) return false;
-  getData().profile.skin = id;
+  const prof = getData().profile;
+  prof.skin = id;
+  if (!prof.seen.includes("skin:" + id)) prof.seen.push("skin:" + id);
   save();
   return true;
 }
@@ -606,7 +672,9 @@ export function setSkin(id) {
 export function setMat(id) {
   const x = rewards().mats.find((k) => k.id === id);
   if (!x || !x.earned) return false;
-  getData().profile.mat = id;
+  const prof = getData().profile;
+  prof.mat = id;
+  if (!prof.seen.includes("mat:" + id)) prof.seen.push("mat:" + id);
   save();
   return true;
 }
@@ -652,7 +720,7 @@ export function unlockProgress(shelf) {
   const starsLeft = starsStillNeeded(shelf), crackedLeft = crackedStillNeeded(shelf);
   const what = info ? info.blurb : "the next shelf";
   let text = "";
-  if (crackedLeft > 0 && starsLeft <= crackedLeft) text = `Crack ${crackedLeft} more ${before ? before.title : ""} ${crackedLeft === 1 ? "cube" : "cubes"} to open ${what}`.replace("  ", " ");
+  if (crackedLeft > 0 && starsLeft <= crackedLeft) text = `Crack ${crackedLeft} more ${crackedLeft === 1 ? "cube" : "cubes"} to open ${what}`;
   else if (starsLeft > 0) text = `${starsLeft} more ★ to open ${what}`;
   return {
     shelf, title: info ? info.title : "", blurb: info ? info.blurb : "", type: info ? info.type : null,
@@ -680,7 +748,7 @@ export function isOpen(puzzle) {
   const p = typeof puzzle === "string" ? getPuzzle(puzzle) : puzzle;
   if (!p) return false;
   if (p.daily) return true;
-  if (p.fix) return true;
+  if (p.fix || p.first) return true;
   return starsStillNeeded(p.shelf) === 0 && crackedStillNeeded(p.shelf) === 0;
 }
 
@@ -694,4 +762,54 @@ export function openHint(puzzle) {
   const where = before ? before.title : "the shelf before";
   if (crack > 0 && left <= crack) return `Crack ${crack} more on ${where}`;
   return `${left} more ★ on ${where}`;
+}
+
+// ------------------------------------------------------------------------------------------------
+// What to play next
+// ------------------------------------------------------------------------------------------------
+
+/** A brand-new player (nothing played at all) starts with the First cube. */
+export function needsFirstCube() {
+  const d = getData();
+  if (d.daily.date) return false;
+  for (const id of Object.keys(d.puzzles)) if (d.puzzles[id].count > 0) return false;
+  return true;
+}
+
+/**
+ * The puzzle to suggest next, and why.
+ * Order: the First cube (new player), then the first uncracked open puzzle (own year first), then the
+ * cracked one closest to its next star, then closest to its crown, then the own year's first puzzle.
+ * opts.not: a puzzle id to leave out if anything else fits (the one just played).
+ * @returns {{ puzzle, reason: "first"|"new"|"star"|"crown"|"best", text }}
+ */
+export function nextUpInfo(opts = {}) {
+  const year = playerYear();
+  if (needsFirstCube()) return { puzzle: firstPuzzle(year), reason: "first", text: "Your first cube!" };
+  const not = opts && opts.not;
+  const open = PUZZLES.filter((p) => isOpen(p));
+  const order = [...open.filter((p) => p.shelf === year), ...open.filter((p) => p.shelf > year), ...open.filter((p) => p.shelf < year).reverse()];
+  const fresh = order.filter((p) => !isCracked(p.id));
+  const pickNew = fresh.find((p) => p.id !== not) || (fresh.length && order.every((p) => !isCracked(p.id) || p.id === not) ? fresh[0] : null);
+  if (pickNew) return { puzzle: pickNew, reason: "new", text: puzzleStats(pickNew.id).count ? "Crack this one!" : "New cube!" };
+  // everything open is cracked (or only the one just played is not): the nearest star, then the nearest crown
+  const gaps = [];
+  for (const p of order) {
+    const s = puzzleStats(p.id);
+    if (p.mode === "check") { if (s.stars < 3 && s.bestScore != null) gaps.push({ p, kind: "star", rel: (p.stars[s.stars] - s.bestScore) / p.stars[s.stars] + 0.05, text: `Score ${p.stars[s.stars]} for star ${s.stars + 1}` }); continue; }
+    if (s.best == null) continue;
+    if (s.stars < 3) { const t = p.stars[s.stars]; gaps.push({ p, kind: "star", rel: (s.best - t) / t, text: `${formatDiff(s.best - t)} from star ${s.stars + 1}` }); }
+    else if (!s.crown && Number.isFinite(p.crown)) gaps.push({ p, kind: "crown", rel: 10 + (s.best - p.crown) / p.crown, text: `${formatDiff(s.best - p.crown)} from the crown` });
+  }
+  gaps.sort((a, b) => a.rel - b.rel);
+  const g = gaps.find((x) => x.p.id !== not) || gaps[0];
+  if (g) return { puzzle: g.p, reason: g.kind, text: g.text };
+  if (fresh.length) return { puzzle: fresh[0], reason: "new", text: "Crack this one!" };
+  const p = order.find((x) => x.id !== not) || order[0] || PUZZLES[0];
+  return { puzzle: p, reason: "best", text: "Beat your best!" };
+}
+
+/** The puzzle to suggest next (see nextUpInfo). */
+export function nextUp(opts) {
+  return nextUpInfo(opts).puzzle;
 }

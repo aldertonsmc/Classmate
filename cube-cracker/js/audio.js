@@ -2,7 +2,7 @@
 // The turn sound is the star: a crisp plastic click at the tap and a clack as the layer lands.
 // A chain plays a little rising tune on top. Everything is voiced for a small phone speaker:
 // the body of each sound sits between about 400 Hz and 5 kHz.
-// Checked by numbers in /home/user/cc-work/tools/audio-check.cjs (audio.render draws any sound offline).
+// Checked by numbers with the audio-check tool (audio.render draws any sound offline).
 
 let ctx = null, master = null, comp = null, noiseBuf = null;
 let muted = false, offline = false;

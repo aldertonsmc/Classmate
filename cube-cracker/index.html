@@ -63,6 +63,7 @@
       <button class="chip who" id="btnWho" aria-label="Change your nickname"><span class="av" id="whoAv">P</span><span id="whoText">Player · Year 3</span></button>
       <div class="bar-r">
         <span class="chip stars-chip" id="starsChip" aria-label="Total stars"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-star"/></svg><b id="totalStars">0</b></span>
+        <button class="chip round bagbtn" id="btnBag" aria-label="Cube Bag"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-bag"/></svg><i class="dot" id="bagDot" hidden></i></button>
         <button class="chip round" id="btnGear" aria-label="Grown-ups and settings"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-gear"/></svg></button>
       </div>
     </header>
@@ -70,6 +71,11 @@
       <div class="shelf-head">
         <h1 class="title" id="shelfTitle">Player's shelf</h1>
         <p class="sub" id="shelfSub"></p>
+        <button class="bagline" id="bagLine" hidden>
+          <span class="bl-th"><img id="bagLineThumb" alt="" draggable="false"></span>
+          <span class="bl-txt" id="bagLineTxt"></span>
+          <span class="bl-bar" aria-hidden="true"><i id="bagLineBar"></i></span>
+        </button>
       </div>
 
       <button class="daily" id="dailyCard" aria-label="Daily Scramble">
@@ -114,11 +120,12 @@
     </div>
     <div class="week big" id="preWeek" hidden></div>
     <div class="tiles two" id="preTiles">
-      <div class="tile"><b id="preBestLbl">Best single</b><span class="d" id="preBest">--.--</span></div>
+      <div class="tile"><b id="preBestLbl">Best time</b><span class="d" id="preBest">--.--</span></div>
       <div class="tile"><b id="preAoLbl">Average of 5</b><span class="d" id="preAo5">--.--</span></div>
     </div>
     <div class="targets" id="preTargets"></div>
     <button class="btn go big" id="btnStart">Start solve</button>
+    <button class="btn alt vsbtn" id="btnVersus" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-versus"/></svg>Race a grown-up</button>
   </div>
 </div>
 
@@ -128,6 +135,7 @@
     <header class="hud">
       <button class="chip round" id="btnPause" aria-label="Pause"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-pause"/></svg></button>
       <span class="chip hud-title" id="hudTitle">3 times table</span>
+      <span class="chip hud-who" id="hudWho" hidden></span>
       <span class="chip d hud-turn" id="hudTurn">Turn 1 of 12</span>
     </header>
     <div class="pips" id="pips" aria-hidden="true"></div>
@@ -166,7 +174,7 @@
 <div id="pause" class="overlay" role="dialog" aria-modal="true" aria-labelledby="pauseTitle">
   <div class="overlay-in">
     <h2 id="pauseTitle">Paused</h2>
-    <p id="pauseText">The timer has stopped. Ready when you are.</p>
+    <p id="pauseText">Timer stopped. A new question will be waiting.</p>
     <button class="btn go big" id="btnResume">Carry on</button>
     <div class="row2">
       <button class="btn alt" id="btnRestart">Start again</button>
@@ -193,6 +201,7 @@
         <div class="res-time d led" id="resTime">0.00</div>
         <div class="res-side">
           <div class="res-stars" id="resStars" aria-label="Stars">
+            <span class="res-crown" id="resCrown" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-crown"/></svg></span>
             <svg viewBox="0 0 24 24"><use href="#i-star"/></svg><svg viewBox="0 0 24 24"><use href="#i-star"/></svg><svg viewBox="0 0 24 24"><use href="#i-star"/></svg>
           </div>
           <p class="res-sub" id="resSub"></p>
@@ -202,24 +211,25 @@
       <p class="res-goal" id="resGoal"></p>
       <div class="res-more" id="resMore">
         <div class="tiles three" id="resTiles">
-          <div class="tile" id="tileBest"><b>Best single</b><span class="d" id="resBest">--.--</span><i id="resBestNote"></i></div>
+          <div class="tile" id="tileBest"><b>Best time</b><span class="d" id="resBest">--.--</span><i id="resBestNote"></i></div>
           <div class="tile" id="tileAo5"><b>Average of 5</b><span class="d" id="resAo5">--.--</span><i id="resAo5Note"></i></div>
           <div class="tile" id="tileChain"><b>Longest chain</b><span class="d" id="resChain">×0</span><i id="resChainNote"></i></div>
         </div>
         <div class="ao5" id="resAo5Row">
-          <h5>Last 5 solves <span>best and worst dropped</span></h5>
+          <h5>Last 5 solves <span>your middle 3 count</span></h5>
           <div class="ao5-times" id="resAo5Times"></div>
         </div>
         <div class="slow" id="resSlow">
           <h5><span id="resSlowTitle">Your slowest facts</span> <span id="resSlowHint"></span></h5>
           <div class="slow-chips" id="resSlowChips"></div>
+          <p class="gotit" id="resGotIt" hidden></p>
           <button class="btn fix" id="btnFix" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-bolt"/></svg>Fix these</button>
         </div>
         <div class="daily-res" id="resDaily" hidden>
           <span class="streak big"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-flame"/></svg><b id="resStreak">1</b><small>day streak</small></span>
           <span class="week" id="resWeek" aria-hidden="true"></span>
         </div>
-        <button class="chip namechip" id="btnNameIt" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-pen"/></svg>Put your name on your shelf</button>
+        <button class="namelink" id="btnNameIt" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-pen"/></svg>Name your shelf</button>
       </div>
     </div>
     <div class="btns" id="resBtns">
@@ -254,9 +264,9 @@
       <section class="card settings">
         <h3>Settings</h3>
         <label class="setrow"><span><b>Sound</b><small>Clicks, ticks and fanfares</small></span><input type="checkbox" class="switch" id="setSound"></label>
-        <label class="setrow"><span><b>Buzz on turns</b><small>A tiny shake on phones that can</small></span><input type="checkbox" class="switch" id="setHaptic"></label>
+        <label class="setrow"><span><b>Vibrate on turns</b><small>A tiny buzz, on phones that have it</small></span><input type="checkbox" class="switch" id="setHaptic"></label>
         <label class="setrow name"><span><b>Nickname</b><small>A made-up name is best</small></span><input id="setName" type="text" maxlength="12" placeholder="Player" spellcheck="false" autocomplete="off"></label>
-        <div class="setrow col"><span><b>School year</b><small>Sets the Daily Scramble and which shelves are open</small></span>
+        <div class="setrow col"><span><b>School year</b><small>Picks the Daily Scramble and opens that year’s shelf</small></span>
           <div class="years sm" id="setYears" role="radiogroup" aria-label="School year">
             <button type="button" class="year" role="radio" data-year="3"><small>Year</small><b>3</b></button>
             <button type="button" class="year" role="radio" data-year="4"><small>Year</small><b>4</b></button>
@@ -266,10 +276,93 @@
         </div>
         <button class="btn danger" id="btnReset">Reset all progress</button>
       </section>
-      <section class="card credits">
-        <h3>Credits</h3>
+      <details class="card credits" id="creditsBox">
+        <summary><h3>Credits</h3><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-right"/></svg></summary>
         <div id="creditsBody" class="credits-body"><p>Loading…</p></div>
-      </section>
+      </details>
+    </div>
+  </div>
+</div>
+
+<!-- Cube Bag: every cube and mat won so far, and the ones still to win -->
+<div id="bag" class="screen" data-screen="bag">
+  <header class="bar bag-bar">
+    <button class="chip round" id="bagBack" aria-label="Back to the shelf"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-left"/></svg></button>
+    <h1 class="title sm">Cube Bag</h1>
+    <span class="chip stars-chip" aria-label="Total stars"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-star"/></svg><b id="bagStars">0</b></span>
+  </header>
+  <div class="bag-space" id="bagSpace">
+    <img class="flatcube" id="bagFlat" alt="" draggable="false" hidden>
+    <span class="bag-wear" id="bagWear" aria-live="polite"></span>
+  </div>
+  <div class="bag-panel" id="bagPanel">
+    <div class="bag-scroll" id="bagScroll">
+      <h5 class="bag-h"><span>Cubes</span><i id="bagSkinsN"></i></h5>
+      <div class="bag-grid" id="bagSkins"></div>
+      <h5 class="bag-h"><span>Mats</span><i id="bagMatsN"></i></h5>
+      <div class="bag-grid mats" id="bagMats"></div>
+      <p class="bag-next" id="bagNext"></p>
+    </div>
+  </div>
+</div>
+
+<!-- A new cube or mat: opened like a prize -->
+<div id="prize" class="overlay prize" role="dialog" aria-modal="true" aria-labelledby="prizeName">
+  <div class="prize-in" id="prizeIn">
+    <span class="prize-rays" aria-hidden="true"></span>
+    <small class="prize-kick" id="prizeKick">New cube</small>
+    <div class="prize-box" id="prizeBox">
+      <span class="prize-mat" id="prizeMat" hidden></span>
+      <img id="prizeImg" alt="" draggable="false">
+      <span class="prize-q" aria-hidden="true">?</span>
+      <span class="prize-flash" aria-hidden="true"></span>
+    </div>
+    <h2 id="prizeName">Neon</h2>
+    <p id="prizeHow"></p>
+    <div class="row2" id="prizeBtns">
+      <button class="btn alt" id="prizeLater">Later</button>
+      <button class="btn go" id="prizeUse">Use it now</button>
+    </div>
+  </div>
+</div>
+
+<!-- Versus: race a grown-up on one phone -->
+<div id="vs" class="overlay vs" role="dialog" aria-modal="true" aria-labelledby="vsTitle" data-step="setup">
+  <div class="overlay-in vs-in">
+    <small class="vs-kick" id="vsKick">Race a grown-up</small>
+    <h2 id="vsTitle">You go first!</h2>
+    <div class="vs-pane" data-pane="setup">
+      <p>Same cube, same questions. Then pass the phone.</p>
+      <div class="vs-heads" id="vsHeads" role="radiogroup" aria-label="Head start">
+        <button type="button" role="radio" data-ms="0">Fair</button>
+        <button type="button" role="radio" data-ms="5000">+5 s</button>
+        <button type="button" role="radio" data-ms="10000">+10 s</button>
+        <button type="button" role="radio" data-ms="20000">+20 s</button>
+      </div>
+      <p class="vs-note" id="vsNote">The grown-up starts with 5 seconds on the clock.</p>
+      <div class="row2">
+        <button class="btn alt" id="vsCancel">Not now</button>
+        <button class="btn go" id="vsStart">Start</button>
+      </div>
+    </div>
+    <div class="vs-pane" data-pane="pass">
+      <div class="vs-time d led" id="vsChildTime">0.00</div>
+      <p id="vsPassText">Pass the phone to your grown-up. No peeking!</p>
+      <button class="btn go big" id="vsGo">I’m the grown-up: GO</button>
+      <button class="btn alt" id="vsPassQuit">Stop the race</button>
+    </div>
+    <div class="vs-pane" data-pane="win">
+      <div class="vs-board">
+        <div class="vs-side" id="vsSideA"><span class="vs-crown"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-crown"/></svg></span><b id="vsNameA">Player</b><span class="d" id="vsTimeA">0.00</span><i id="vsNoteA"></i></div>
+        <span class="vs-v" aria-hidden="true">v</span>
+        <div class="vs-side" id="vsSideB"><span class="vs-crown"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-crown"/></svg></span><b id="vsNameB">Grown-up</b><span class="d" id="vsTimeB">0.00</span><i id="vsNoteB"></i></div>
+      </div>
+      <p class="vs-score" id="vsScore"></p>
+      <button class="btn go big" id="vsRematch">Rematch</button>
+      <div class="row2">
+        <button class="btn alt" id="vsChange">Head start</button>
+        <button class="btn alt" id="vsShelf">Shelf</button>
+      </div>
     </div>
   </div>
 </div>
@@ -320,6 +413,8 @@
     <symbol id="i-bolt" viewBox="0 0 24 24"><path fill="currentColor" d="M13.500 1.800L4.500 13.500h5.800l-1.300 8.700 9.500-12.400h-6z"/></symbol>
     <symbol id="i-pen" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round" d="M4 20l1-4.500L16.500 4a2 2 0 0 1 3 0l.5.500a2 2 0 0 1 0 3L8.500 19zM14.500 6l3.500 3.500"/></symbol>
     <symbol id="i-crown" viewBox="0 0 24 24"><path fill="currentColor" d="M3 8.200l4.600 3.700L12 5l4.400 6.900L21 8.200l-1.700 9.300a1 1 0 0 1-1 .800H5.700a1 1 0 0 1-1-.800z"/></symbol>
+    <symbol id="i-bag" viewBox="0 0 24 24"><path fill="currentColor" d="M12 2.200l8.300 4.300v10.600L12 21.800 3.700 17.100V6.500zm0 2.250L6.900 7.100 12 9.850l5.100-2.750zM5.700 8.750v7.200l5.300 3V11.600zm12.600 0L13 11.600v7.350l5.300-3z"/></symbol>
+    <symbol id="i-versus" viewBox="0 0 24 24"><path fill="currentColor" d="M13.500 1.800L4.500 13.500h5.800l-1.300 8.700 9.500-12.400h-6z"/></symbol>
     <symbol id="i-check" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M5 12.500l4.500 4.500L19 7.500"/></symbol>
   </defs>
 </svg>

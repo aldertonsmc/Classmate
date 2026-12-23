@@ -5,6 +5,7 @@ Learning games that run in the browser. Each game lives in its own folder and is
 | Game | Folder | Link |
 | --- | --- | --- |
 | Added Time: football maths for Years 3 to 6 | `added-time/` | https://aldertonsmc.github.io/Classmate/added-time/ |
+| Cube Cracker: times tables on a speed cube for Years 3 to 6 | `cube-cracker/` | https://aldertonsmc.github.io/Classmate/cube-cracker/ |
 | Pin Drop: geography on a 3D globe for Years 3 to 6 | `pin-drop/` | https://aldertonsmc.github.io/Classmate/pin-drop/ |
 | Wild Track: wildlife science for Years 3 to 6 | `wild-track/` | https://aldertonsmc.github.io/Classmate/wild-track/ |
 

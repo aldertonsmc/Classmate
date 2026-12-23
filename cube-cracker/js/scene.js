@@ -129,6 +129,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from '../vendor/RoundedBoxGeometry.js';
 import { RGBELoader } from '../vendor/RGBELoader.js';
 import { createCube, cloneCube, apply, parseMove, isSolved as cubeIsSolved, COLOURS, sizeOfType, scramble, makeRng } from './cube.js';
+import { REWARDS } from './config.js';
 
 const TAU = Math.PI * 2;
 const EDGE = 3;                 // every puzzle is 3 units along an edge
@@ -138,7 +139,8 @@ const FLOOR_Y = BASE_Y - HOVER;
 const HOME_AZ = 0.60;           // camera angle round the cube (radians, 0 = straight on to the front)
 const HOME_EL = 0.50;           // camera height angle
 const FOV = 32;
-const FIT_MARGIN = 1.05;
+const FIT_MARGIN = 1.03;
+const MAX_CUBIES = 56;          // 4x4: the most cubies one puzzle has
 
 const ENV_BASE = 1.0;
 const BODY_COLOUR = '#050608';
@@ -224,17 +226,19 @@ function buildCubieGeometry(spec, home) {
   const UV = Array.from(body.attributes.uv.array);
   body.dispose();
   const bodyCount = P.length / 3;
-  const C = [], M = [];
+  const C = [], M = [], S = [];
+  const faceIndex = (a, sg) => (a === 0 ? (sg > 0 ? 3 : 2) : a === 1 ? (sg > 0 ? 0 : 1) : (sg > 0 ? 4 : 5));   // palette order U D L R F B
   const bc = new THREE.Color(BODY_COLOUR), ic = new THREE.Color(INNER_COLOUR);
   for (let i = 0; i < bodyCount; i++) {
-    let inner = false, outerness = 0;
+    let inner = false, outerness = 0, bestN = 0.2, face = 6;
     for (let a = 0; a < 3; a++) {
       const n = N[i * 3 + a];
-      if (home[a] === Math.sign(n) * max) outerness += n * n;
+      if (home[a] === Math.sign(n) * max) { outerness += n * n; if (Math.abs(n) > bestN) { bestN = Math.abs(n); face = faceIndex(a, Math.sign(n)); } }
       if (Math.abs(n) > 0.92 && home[a] !== Math.sign(n) * max) inner = true;
     }
     // how much seam light this point takes: all of it down in the gaps, almost none on the outside
-    const seam = Math.pow(1 - Math.min(1, outerness), 4) * 0.985 + 0.015;
+    const seam = Math.pow(1 - Math.min(1, outerness), 6);
+    S.push(mirror ? 8 : face, 0);
     if (inner && mirror) { C.push(0.13, 0.13, 0.13); M.push(1.7, 3, seam); }   // mirror cube: dark satin metal sides
     else if (inner) { C.push(ic.r, ic.g, ic.b); M.push(1.0, 2, seam); } else { C.push(bc.r, bc.g, bc.b); M.push(mirror ? 0.5 : 0.42, 1, seam); }
   }
@@ -266,6 +270,7 @@ function buildCubieGeometry(spec, home) {
     c0[a] = sg > 0 ? hi[a] - gap / 2 : lo[a] + gap / 2;
     if (mirror) col.setRGB(1, 1, 1); else col.set(COLOURS[letter]);   // mirror: the material carries the metal colour
     const rough = mirror ? 1.0 : 0.27;
+    const fIdx = faceIndex(a, sg);
     const uvScale = 0.5;
     const push = (ring, k) => {
       const p = ring.o[k];
@@ -283,7 +288,7 @@ function buildCubieGeometry(spec, home) {
         (uu[2] * lu + vv[2] * lv + n[2]) * il,
       );
       UV.push(p[0] * uvScale + 0.5, p[1] * uvScale + 0.5);
-      C.push(col.r, col.g, col.b); M.push(rough, 0, 0);
+      C.push(col.r, col.g, col.b); M.push(rough, 0, 0); S.push(mirror ? 8 : fIdx, ring.edge === undefined ? 1 : ring.edge);
     };
     const count = rings[0].o.length;
     for (let ri = 0; ri < rings.length - 1; ri++) {
@@ -296,7 +301,7 @@ function buildCubieGeometry(spec, home) {
     }
     // flat top
     const top = rings[rings.length - 1];
-    const centre = { o: [[0, 0, 0, 0]], h: top.h + (mirror ? 0 : 0.006 * u), lean: 0 };
+    const centre = { o: [[0, 0, 0, 0]], h: top.h + (mirror ? 0 : 0.006 * u), lean: 0, edge: 0 };
     for (let k = 0; k < count; k++) {
       const k2 = (k + 1) % count;
       push(centre, 0); push(top, k); push(top, k2);
@@ -308,6 +313,7 @@ function buildCubieGeometry(spec, home) {
   g.setAttribute('uv', new THREE.Float32BufferAttribute(UV, 2));
   g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3));
   g.setAttribute('aMat', new THREE.Float32BufferAttribute(M, 3));
+  g.setAttribute('aSkin', new THREE.Float32BufferAttribute(S, 2));
   g.computeBoundingSphere();
   g.userData.corners = [lo, hi];
   return g;
@@ -330,6 +336,110 @@ function mergeColoured(parts) {
   out.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
   out.setAttribute('color', new THREE.Float32BufferAttribute(C, 3));
   return out;
+}
+
+// All the cubies of a puzzle in ONE geometry (one draw call). aCubie says which cubie a vertex
+// belongs to; the shader turns it by that cubie's attitude.
+function mergeCubies(geos) {
+  const names = ['position', 'normal', 'uv', 'color', 'aMat', 'aSkin'];
+  let total = 0;
+  for (const g of geos) total += g.attributes.position.count;
+  const out = new THREE.BufferGeometry();
+  for (const n of names) {
+    const size = geos[0].attributes[n].itemSize;
+    const arr = new Float32Array(total * size);
+    let o = 0;
+    for (const g of geos) { arr.set(g.attributes[n].array, o); o += g.attributes[n].array.length; }
+    out.setAttribute(n, new THREE.BufferAttribute(arr, size));
+  }
+  const cub = new Float32Array(total);
+  let o = 0;
+  geos.forEach((g, i) => { cub.fill(i, o, o + g.attributes.position.count); o += g.attributes.position.count; });
+  out.setAttribute('aCubie', new THREE.BufferAttribute(cub, 1));
+  out.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 4.2);
+  return out;
+}
+
+// ─── skins and mats ──────────────────────────────────────────────────────────────────
+// The data (ids, names, colours, body, finish) is in config.js REWARDS. This table adds what
+// only the stage cares about: the pattern on the stickers, fine tuning, the mirror cube's tint.
+// pattern: 0 plain, 1 carbon weave with coloured rims, 2 galaxy (nebula and stars), 3 neon tubes
+const SKIN_LOOK = {
+  classic:     { mirror: null },
+  stickerless: { sRough: 1.5, bRough: 0.9, mirror: '#f0a58a', bodyIn: '#15171b' },
+  carbon:      { pattern: 1, sRough: 0.75, bRough: 0.8, mirror: '#7a8794' },
+  neon:        { pattern: 3, emis: 1.0, sRough: 1.2, mirror: '#5dffb4' },
+  pastel:      { sRough: 1.7, bRough: 1.25, body: '#d8cdc2', inner: '#4a443e', mirror: '#e6c8f5' },
+  galaxy:      { pattern: 2, emis: 0.10, sRough: 0.8, mirror: '#9a86ff' },
+  gold:        { sMetal: 0.92, bMetal: 1.0, sRough: 0.95, bRough: 0.62, body: '#d9a53a', inner: '#1a1104', mirror: '#ffc94a', env: 1.5 },
+};
+const FINISH_LOOK = {
+  gloss: {}, matte: { sRough: 1.9, bRough: 1.3 }, metal: { sMetal: 0.92, bMetal: 0.9, sRough: 0.95, bRough: 0.8, env: 1.4 }, glow: { emis: 0.8 },
+};
+const PATTERNS = { none: 0, carbon: 1, galaxy: 2, neon: 3 };
+// six stickers that can always be told apart, for a skin whose own six are too alike (jewel metals)
+const JEWELS = ['#fff3d0', '#ffc21a', '#ff7a1a', '#e0243a', '#12b86a', '#2f6df0'];
+const FACE_LETTERS = ['U', 'D', 'L', 'R', 'F', 'B'];
+const MAT_PRINT = { studio: 0, ember: 1, aurora: 2, royal: 3 };
+
+function resolveSkin(v) {
+  const list = (REWARDS && REWARDS.skins) || [];
+  let spec = null;
+  if (v && typeof v === 'object') spec = { ...(list.find((x) => x.id === v.id) || {}), ...v };
+  else if (typeof v === 'string') spec = list.find((x) => x.id === v) || null;
+  if (!spec) spec = list.find((x) => x.id === 'classic') || { id: 'classic', finish: 'gloss', body: BODY_COLOUR };
+  const id = spec.id || 'custom';
+  const lk = { ...(FINISH_LOOK[spec.finish] || {}), ...(SKIN_LOOK[id] || {}) };
+  let cols = FACE_LETTERS.map((f) => (spec.colours && spec.colours[f]) || COLOURS[f]);
+  if (id === 'classic') cols = FACE_LETTERS.map((f) => COLOURS[f]);
+  // readability guard: six faces must be six clearly different colours
+  const c3 = cols.map((c) => new THREE.Color(c));
+  let minD = 9;
+  for (let i = 0; i < 6; i++) for (let j = i + 1; j < 6; j++) {
+    const a = c3[i].getHSL({}), b = c3[j].getHSL({});
+    const dh = Math.min(Math.abs(a.h - b.h), 1 - Math.abs(a.h - b.h)) * Math.min(a.s, b.s) * 2, dl = Math.abs(a.l - b.l);
+    minD = Math.min(minD, dh + dl * 0.6);
+  }
+  if (minD < 0.07) cols = JEWELS.slice();
+  const stickerless = spec.body === null || spec.body === undefined && id === 'stickerless';
+  const body = lk.body || (stickerless ? (lk.bodyIn || '#15171b') : spec.body || BODY_COLOUR);
+  const pal = new Float32Array(24);
+  const tc = new THREE.Color();
+  [...cols, id === 'classic' ? BODY_COLOUR : body, lk.inner || INNER_COLOUR].forEach((c, i) => { tc.set(c); pal[i * 3] = tc.r; pal[i * 3 + 1] = tc.g; pal[i * 3 + 2] = tc.b; });
+  const pattern = spec.pattern !== undefined ? (PATTERNS[spec.pattern] || 0) : (lk.pattern || 0);
+  return {
+    id, colours: cols, pal, stickerless,
+    look: [lk.sRough || 1, lk.bRough || 1, stickerless ? 1 : 0, lk.emis || 0],
+    look2: [lk.sMetal || 0, lk.bMetal || 0, pattern],
+    env: lk.env || 1, mirror: lk.mirror || null,
+  };
+}
+
+function resolveMat(v) {
+  const list = (REWARDS && REWARDS.mats) || [];
+  let spec = null;
+  if (v && typeof v === 'object') spec = { ...(list.find((x) => x.id === v.id) || {}), ...v };
+  else if (typeof v === 'string') spec = list.find((x) => x.id === v) || null;
+  if (!spec) spec = list.find((x) => x.id === 'studio') || { id: 'studio', colour: '#0d2429', accent: '#3dffd2' };
+  const id = spec.id || 'custom';
+  const col = new THREE.Color(spec.colour || '#0d2429'), acc = new THREE.Color(spec.accent || '#3dffd2');
+  // the shader works in display values: take the plain sRGB numbers
+  const c = col.getHex(), a = acc.getHex();
+  const cr = [(c >> 16 & 255) / 255, (c >> 8 & 255) / 255, (c & 255) / 255], ar = [(a >> 16 & 255) / 255, (a >> 8 & 255) / 255, (a & 255) / 255];
+  if (id === 'studio') {
+    return { id, colour: spec.colour, accent: spec.accent, cloth: [0.045, 0.085, 0.160], ink: [0.055, 0.095, 0.130], poolL: [0.0045, 0.123, 0.248], poolR: [0.1035, 0.064, 0.088], print: 0, accentRGB: ar };
+  }
+  // same overall brightness as the studio mat, whatever the colour
+  const lum = 0.3 * cr[0] + 0.59 * cr[1] + 0.11 * cr[2] + 1e-4;
+  const k = 0.105 / lum;
+  const cloth = cr.map((x) => Math.min(0.5, x * k));
+  return {
+    id, colour: spec.colour, accent: spec.accent, cloth,
+    ink: ar.map((x) => x * 0.26),
+    poolL: ar.map((x, i) => x * 0.16 + cloth[i] * 0.5),
+    poolR: cloth.map((x, i) => x * 1.5 + ar[i] * 0.05),
+    print: MAT_PRINT[id] || 0, accentRGB: ar,
+  };
 }
 
 // ─── little canvas textures ──────────────────────────────────────────────────────────
@@ -485,6 +595,11 @@ const FLOOR_FRAG = /* glsl */`
   uniform vec4 uPoolA;      // far teal light: x, z, 1/r2, strength
   uniform vec4 uPoolB;      // far amber light
   uniform float uPulse;
+  uniform vec3 uMatCol;     // cloth
+  uniform vec3 uInk;        // print
+  uniform vec3 uPoolL;      // side lights on the cloth
+  uniform vec3 uPoolR;
+  uniform float uPrint;     // 0 studio, 1 ember, 2 aurora, 3 royal
 
   #define RS(hi, lo, x) (1.0 - smoothstep(lo, hi, x))
   #define TAU 6.2831853
@@ -499,21 +614,46 @@ const FLOOR_FRAG = /* glsl */`
     float blot = texture2D(uFabric, q * 0.035 + 0.3).g;
 
     // cloth
-    vec3 matCol = vec3(0.045, 0.085, 0.160);
+    vec3 matCol = uMatCol;
     vec3 col = matCol * (0.72 + 0.50 * fab.r) * (0.88 + 0.24 * blot);
 
     // print: a stopwatch ring round the cube with twelve ticks, a faint outer ring, corner marks
     float ang = atan(q.y, q.x);
     float ring = RS(0.050, 0.012, abs(d - 3.55));
-    float seg12 = abs(fract(ang / TAU * 12.0 + 0.5) - 0.5) * (TAU / 12.0) * d;
-    float ticks = RS(0.055, 0.02, seg12) * step(3.85, d) * step(d, 4.22);
-    float big = step(abs(fract(ang / TAU * 4.0 + 0.5) - 0.5), 0.02);
-    ticks = max(ticks, RS(0.09, 0.04, seg12) * step(3.85, d) * step(d, 4.42) * big);
-    float outer = RS(0.035, 0.0, abs(d - 7.6));
-    vec2 cq = abs(q) - vec2(9.2);
-    float corner = RS(0.05, 0.01, min(abs(cq.x), abs(cq.y))) * step(max(cq.x, cq.y), 0.0) * step(-1.3, min(cq.x, cq.y));
-    vec3 ink = vec3(0.055, 0.095, 0.130);
-    col += ink * (ring * 0.9 + ticks * 0.8 + outer * 0.45 + corner * 0.5);
+    float prints = 0.0;
+    if (uPrint < 0.5) {
+      // studio: twelve ticks like a stopwatch, corner marks
+      float seg12 = abs(fract(ang / TAU * 12.0 + 0.5) - 0.5) * (TAU / 12.0) * d;
+      float ticks = RS(0.055, 0.02, seg12) * step(3.85, d) * step(d, 4.22);
+      float big = step(abs(fract(ang / TAU * 4.0 + 0.5) - 0.5), 0.02);
+      ticks = max(ticks, RS(0.09, 0.04, seg12) * step(3.85, d) * step(d, 4.42) * big);
+      float outer = RS(0.035, 0.0, abs(d - 7.6));
+      vec2 cq = abs(q) - vec2(9.2);
+      float corner = RS(0.05, 0.01, min(abs(cq.x), abs(cq.y))) * step(max(cq.x, cq.y), 0.0) * step(-1.3, min(cq.x, cq.y));
+      prints = ticks * 0.8 + outer * 0.45 + corner * 0.5;
+    } else if (uPrint < 1.5) {
+      // ember: a sunburst of flame teeth and a second ring
+      float saw = abs(fract(ang / TAU * 24.0) - 0.5) * 2.0;
+      float tip = 3.95 + 1.15 * (1.0 - saw) * (0.72 + 0.28 * step(0.5, fract(ang / TAU * 12.0 + 0.25)));
+      float teeth = step(3.95, d) * RS(0.05, 0.0, d - tip) * (0.35 + 0.65 * RS(0.10, 0.02, abs(d - tip)));
+      prints = teeth * 0.75 + RS(0.05, 0.01, abs(d - 5.6)) * 0.7 + RS(0.035, 0.0, abs(d - 7.6)) * 0.4;
+    } else if (uPrint < 2.5) {
+      // aurora: ribbons of light that wave round the cube
+      float w1 = abs(d - (4.35 + 0.22 * sin(ang * 6.0)));
+      float w2 = abs(d - (5.10 + 0.30 * sin(ang * 6.0 + 1.3)));
+      float w3 = abs(d - (6.05 + 0.38 * sin(ang * 6.0 + 2.6)));
+      float w4 = abs(d - (7.20 + 0.46 * sin(ang * 6.0 + 3.9)));
+      prints = RS(0.06, 0.01, w1) * 0.95 + RS(0.05, 0.01, w2) * 0.7 + RS(0.045, 0.005, w3) * 0.5 + RS(0.04, 0.0, w4) * 0.35
+             + exp(-w1 * w1 / 0.10) * 0.22 + exp(-w2 * w2 / 0.14) * 0.14;
+    } else {
+      // royal: an eight-pointed star, a double ring and sixteen studs
+      float star = 4.05 + 1.25 * abs(cos(ang * 4.0));
+      float ds = abs(d - star) * 0.62;
+      float a16 = (fract(ang / TAU * 16.0 + 0.5) - 0.5) * (TAU / 16.0) * d;
+      float stud = RS(0.16, 0.10, length(vec2(a16, d - 6.15)));
+      prints = RS(0.05, 0.01, ds) * 0.9 + RS(0.04, 0.005, abs(d - 5.75)) * 0.6 + RS(0.04, 0.005, abs(d - 6.55)) * 0.6 + stud * 0.8 + RS(0.035, 0.0, abs(d - 7.6)) * 0.4;
+    }
+    col += uInk * (ring * 0.9 + prints);
 
     // studio light pools: key over the cube, teal left, warm right, two far soft boxes
     float key = exp(-d * d / 42.0);
@@ -521,8 +661,8 @@ const FLOOR_FRAG = /* glsl */`
     vec2 pl = q - vec2(-5.5, -4.5);
     vec2 pr = q - vec2(6.0, 0.5);
     float cloth = 0.75 + 0.5 * fab.r;
-    col += matCol * vec3(0.10, 1.45, 1.55) * exp(-dot(pl, pl) / 24.0) * 1.9 * cloth;
-    col += matCol * vec3(2.3, 0.75, 0.55) * exp(-dot(pr, pr) / 26.0) * 2.0 * cloth;
+    col += uPoolL * exp(-dot(pl, pl) / 24.0) * 1.9 * cloth;
+    col += uPoolR * exp(-dot(pr, pr) / 26.0) * 2.0 * cloth;
     vec2 fa = p - uPoolA.xy, fb = p - uPoolB.xy;
     col += vec3(0.05, 0.42, 0.40) * exp(-dot(fa, fa) * uPoolA.z) * uPoolA.w * (1.0 + uPulse) * cloth;
     col += vec3(0.50, 0.19, 0.07) * exp(-dot(fb, fb) * uPoolB.z) * uPoolB.w * (1.0 + uPulse) * cloth;
@@ -617,13 +757,15 @@ const DRESS_VERT = /* glsl */`
 const DRESS_FRAG = /* glsl */`
   precision mediump float;
   uniform sampler2D uMap;
+  uniform float uDesat;
   varying vec2 vUv;
   varying vec4 vTint;
   varying float vAdd;
   void main() {
     vec4 t = texture2D(uMap, vUv);
     float a = t.a * vTint.a;
-    gl_FragColor = vec4(t.rgb * vTint.rgb * a, a * (1.0 - vAdd));
+    vec3 c = mix(t.rgb, vec3(dot(t.rgb, vec3(0.3, 0.59, 0.11))), uDesat * (1.0 - vAdd));
+    gl_FragColor = vec4(c * vTint.rgb * a, a * (1.0 - vAdd));
   }`;
 
 // ─── the stage ───────────────────────────────────────────────────────────────────────
@@ -748,42 +890,119 @@ export async function createStage(canvas, opts = {}) {
     uSeam: { value: new THREE.Color(0, 0, 0) },
     uWave: { value: new THREE.Vector4(0, 0, 0, -10) },
     uWaveAmp: { value: 0 },
+    uFxTime: { value: 0 },
   };
-  function patchMaterial(mat) {
+  // the skin of plastic cubes (shared: a thumbnail swaps the values for its own frame)
+  const skinU = {
+    uPal: { value: new Float32Array(24) },
+    uLook: { value: new THREE.Vector4(1, 1, 0, 0) },     // sticker roughness x, body roughness x, stickerless, glow
+    uLook2: { value: new THREE.Vector4(0, 0, 0, 0) },    // sticker metal, body metal, pattern, -
+  };
+  const mirrorU = {
+    uPal: { value: new Float32Array(24) },
+    uLook: { value: new THREE.Vector4(1, 1, 0, 0) },
+    uLook2: { value: new THREE.Vector4(1, 1, 0, 0) },
+  };
+  // Each puzzle is ONE mesh: uQ holds every cubie's attitude (a quaternion, its length squared
+  // is the cubie's scale) and the vertex shader turns each vertex by its own cubie's.
+  function patchMaterial(mat, look, uQ) {
     mat.onBeforeCompile = (shader) => {
-      Object.assign(shader.uniforms, fx);
+      Object.assign(shader.uniforms, fx, look, { uQ });
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', `#include <common>
-          attribute vec3 aMat;
-          varying float vRough; varying float vOcc; varying vec3 vGlow;
-          uniform vec3 uSeam; uniform vec4 uWave; uniform float uWaveAmp;`)
+          attribute vec3 aMat; attribute vec2 aSkin; attribute float aCubie;
+          varying float vRough; varying float vOcc; varying vec3 vGlow; varying vec3 vSk; varying vec3 vSUv;
+          uniform vec3 uSeam; uniform vec4 uWave; uniform float uWaveAmp;
+          uniform vec4 uQ[${MAX_CUBIES}]; uniform vec3 uPal[8]; uniform vec4 uLook; uniform vec4 uLook2;
+          vec4 cq; float cs; float kBody; float kInner;
+          vec3 qrot(vec4 q, vec3 v) { return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v); }`)
+        .replace('#include <color_vertex>', `#include <color_vertex>
+          kBody = step(0.5, aMat.y);
+          kInner = step(1.5, aMat.y) * (1.0 - step(2.5, aMat.y));
+          if (aSkin.x < 7.5) {
+            int pi = int(aSkin.x + 0.5);
+            if (kBody > 0.5 && uLook.z < 0.5) pi = 6;
+            if (kInner > 0.5) pi = 7;
+            vColor.rgb = uPal[pi];
+            if (kBody > 0.5 && uLook.z > 0.5 && pi < 6) vColor.rgb *= 0.62;   // stickerless: darker bevels, so the pieces read
+          }`)
+        .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
+          cq = uQ[int(aCubie + 0.5)]; cs = dot(cq, cq); cq *= inversesqrt(cs);
+          objectNormal = qrot(cq, objectNormal);`)
         .replace('#include <begin_vertex>', `#include <begin_vertex>
-          vRough = aMat.x;
-          float kBody = step(0.5, aMat.y);
-          float kInner = step(1.5, aMat.y) * (1.0 - step(2.5, aMat.y));
+          transformed = qrot(cq, transformed) * cs;
+          vRough = aMat.x * mix(uLook.x, uLook.y, kBody);
           vOcc = 1.0 - 0.88 * kInner;
+          vSk = vec3(1.0 - kBody, aSkin.y, mix(uLook2.x, uLook2.y, kBody));
+          vSUv = vec3(uv, aCubie * 1.37 + aSkin.x * 0.61);
           vec3 wp = (modelMatrix * vec4(transformed, 1.0)).xyz;
           float wd = (distance(wp, uWave.xyz) - uWave.w) / 0.85;
           float band = exp(-wd * wd) * uWaveAmp;
-          vGlow = uSeam * aMat.z + (color.rgb * 1.15 + 0.22) * band * (1.0 - kBody) + vec3(1.0, 0.78, 0.45) * band * kBody * 0.10;`);
+          vGlow = uSeam * aMat.z * kBody + (vColor.rgb * 1.15 + 0.22) * band * (1.0 - kBody) + vec3(1.0, 0.78, 0.45) * band * kBody * 0.10;`);
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', '#include <common>\nvarying float vRough; varying float vOcc; varying vec3 vGlow;')
-        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor *= vRough;')
-        .replace('#include <opaque_fragment>', 'outgoingLight = outgoingLight * vOcc + vGlow;\n#include <opaque_fragment>');
+        .replace('#include <common>', `#include <common>
+          varying float vRough; varying float vOcc; varying vec3 vGlow; varying vec3 vSk; varying vec3 vSUv;
+          uniform vec4 uLook; uniform vec4 uLook2; uniform float uFxTime;
+          float skHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }`)
+        .replace('#include <color_fragment>', `#include <color_fragment>
+          vec3 skEmis = vec3(0.0);
+          float skRough = 1.0;
+          if (vSk.x > 0.5) {
+            vec3 face = diffuseColor.rgb;
+            float pat = uLook2.z;
+            if (pat > 2.5) {
+              // neon: a lit panel with a brighter tube round its rim
+              float rim = smoothstep(0.66, 0.84, vSk.y);
+              vec3 hot = face * face * (3.0 - 2.0 * face);            // more saturated
+              skEmis = (hot * 0.62 + mix(hot, vec3(1.0), 0.55) * 0.95 * rim) * uLook.w;
+              diffuseColor.rgb = hot * 0.15;
+            } else if (pat > 1.5) {
+              // galaxy: the face colour falls away to deep space in the middle, with stars
+              vec2 p = vSUv.xy * 6.0 + vSUv.z;
+              float n = 0.5 + 0.5 * sin(p.x * 1.9 + 2.0 * sin(p.y * 1.3 + vSUv.z)) * cos(p.y * 1.6 - p.x * 0.7);
+              float deepK = (1.0 - smoothstep(0.35, 0.95, vSk.y)) * (0.45 + 0.4 * n);
+              diffuseColor.rgb = mix(face, vec3(0.035, 0.012, 0.13) + face * 0.22, deepK);
+              vec2 sp = vSUv.xy * 30.0 + vSUv.z * 3.1;
+              vec2 sg = floor(sp);
+              float h = skHash(sg);
+              float star = step(0.86, h) * smoothstep(0.34, 0.05, length(fract(sp) - 0.5));
+              skEmis = vec3(1.0, 0.95, 0.88) * star * (0.65 + 0.35 * sin(uFxTime * 2.5 + h * 60.0)) * 1.5 + face * uLook.w;
+            } else if (pat > 0.5) {
+              // carbon: a woven centre under clear coat, the face colour round the rim
+              vec2 p = vSUv.xy * 34.0;
+              vec2 g = floor(p), f = fract(p);
+              float w = step(2.0, mod(g.x + g.y, 4.0));                // twill: diagonal bands
+              float fib = mix(f.x, f.y, w);
+              float sh = 0.25 + 0.75 * sin(fib * 3.14159);
+              float rim = smoothstep(0.76, 0.84, vSk.y);
+              vec3 weave = face * mix(0.10, 0.42, sh * (0.55 + 0.45 * w)) + vec3(0.012);
+              diffuseColor.rgb = mix(weave, face, rim);
+              skRough = mix(0.65, 1.0, rim);
+            } else {
+              skEmis = face * uLook.w;
+            }
+          }`)
+        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor *= vRough * skRough;')
+        .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = vSk.z;')
+        .replace('#include <opaque_fragment>', 'outgoingLight = outgoingLight * vOcc + vGlow + skEmis;\n#include <opaque_fragment>');
     };
-    mat.customProgramCacheKey = () => 'cc-fx3';
+    mat.customProgramCacheKey = () => 'cc-fx4';
     return mat;
   }
   const brushedTex = makeBrushedTexture();
   brushedTex.anisotropy = 4;
   brushedTex.repeat.set(2, 2);
-  const plasticMat = patchMaterial(new THREE.MeshStandardMaterial({
-    vertexColors: true, roughness: 1, metalness: 0, envMapIntensity: 0.88,
-  }));
-  const mirrorMat = patchMaterial(new THREE.MeshStandardMaterial({
-    vertexColors: true, roughness: 0.42, metalness: 1, envMapIntensity: 1.6, color: new THREE.Color(MIRROR_FINISH.gold),
-    roughnessMap: brushedTex, bumpMap: brushedTex, bumpScale: 0.2,
-  }));
+  const cubeMats = [];
+  function makeCubeMaterial(mirror, uQ) {
+    const m = mirror
+      ? patchMaterial(new THREE.MeshStandardMaterial({
+        vertexColors: true, roughness: 0.42, metalness: 1, envMapIntensity: 1.6, color: new THREE.Color(MIRROR_FINISH.gold),
+        roughnessMap: brushedTex, bumpMap: brushedTex, bumpScale: 0.2,
+      }), mirrorU, uQ)
+      : patchMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0, envMapIntensity: 0.88 }), skinU, uQ);
+    cubeMats.push(m);
+    return m;
+  }
   const coreMat = new THREE.MeshStandardMaterial({ color: 0x020203, roughness: 0.9, metalness: 0, envMapIntensity: 0.15 });
   const coreGeo = new RoundedBoxGeometry(1, 1, 1, 1, 0.08);
   const coreBall = new THREE.SphereGeometry(0.5, 14, 10);
@@ -799,7 +1018,11 @@ export async function createStage(canvas, opts = {}) {
     if (geoCache[type]) return geoCache[type];
     const spec = getSpec(type);
     const solved = createCube(spec.size);
-    return (geoCache[type] = solved.cubies.map((c) => buildCubieGeometry(spec, c.home)));
+    const geos = solved.cubies.map((c) => buildCubieGeometry(spec, c.home));
+    const merged = mergeCubies(geos);
+    const corners = geos.map((g) => g.userData.corners);
+    geos.forEach((g) => g.dispose());
+    return (geoCache[type] = { merged, corners });
   }
 
   const tmpM = new THREE.Matrix4();
@@ -809,21 +1032,38 @@ export async function createStage(canvas, opts = {}) {
   }
 
   // A puzzle "rig": group (where the puzzle sits) > inner (which way up the whole puzzle is)
-  // > one mesh per cubie, all turning about the core at the inner group's origin.
+  // > ONE mesh for all the cubies, plus one plain Object3D per cubie ("meshes": never drawn,
+  // they carry each cubie's attitude and scale, which sync() hands to the shader).
   function makeRig(type) {
     const spec = getSpec(type);
-    const geos = getGeometries(type);
+    const { merged, corners } = getGeometries(type);
     const group = new THREE.Group();
     const inner = new THREE.Group();
     group.add(inner);
-    const mat = spec.mirror ? mirrorMat : plasticMat;
-    const meshes = geos.map((g) => { const m = new THREE.Mesh(g, mat); inner.add(m); return m; });
+    const qArr = new Float32Array(MAX_CUBIES * 4);
+    for (let i = 0; i < MAX_CUBIES; i++) qArr[i * 4 + 3] = 1;
+    const mat = makeCubeMaterial(spec.mirror, { value: qArr });
+    const body = new THREE.Mesh(merged, mat);
+    body.frustumCulled = false;
+    inner.add(body);
+    const meshes = corners.map((c) => { const o = new THREE.Object3D(); o.geometry = { userData: { corners: c } }; inner.add(o); return o; });
+    const r = { type, spec, group, inner, meshes, body, mat, qArr };
+    body.onBeforeRender = () => syncRig(r);
     // the core: fills the middle so you never see through a turning cube
     let core;
     if (spec.size === 2) { core = new THREE.Mesh(coreBall, coreMat); core.scale.setScalar(1.5); }
     else { core = new THREE.Mesh(coreGeo, coreMat); core.scale.setScalar(spec.size === 4 ? 1.47 : 0.97); }
     inner.add(core);
-    return { type, spec, group, inner, meshes, core };
+    r.core = core;
+    return r;
+  }
+  function syncRig(r) {
+    const a = r.qArr;
+    for (let i = 0; i < r.meshes.length; i++) {
+      const m = r.meshes[i], q = m.quaternion, k = Math.sqrt(m.scale.x);
+      a[i * 4] = q.x * k; a[i * 4 + 1] = q.y * k; a[i * 4 + 2] = q.z * k; a[i * 4 + 3] = q.w * k;
+    }
+    r.mat.uniformsNeedUpdate = true;
   }
   function poseRig(rig, state) {
     state.cubies.forEach((c, i) => { setQuatFromState(rig.meshes[i].quaternion, c.m); rig.meshes[i].scale.setScalar(1); });
@@ -881,6 +1121,8 @@ export async function createStage(canvas, opts = {}) {
     uTimerGlow: { value: new THREE.Vector4(99, 99, 0, 0) }, uTimerCol: { value: new THREE.Color(0.1, 0.9, 0.8) },
     uPoolA: { value: new THREE.Vector4(-12, -12, 1 / 60, 0.5) }, uPoolB: { value: new THREE.Vector4(12, -8, 1 / 60, 0.5) },
     uPulse: { value: 0 },
+    uMatCol: { value: new THREE.Vector3(0.045, 0.085, 0.160) }, uInk: { value: new THREE.Vector3(0.055, 0.095, 0.130) },
+    uPoolL: { value: new THREE.Vector3(0.0045, 0.123, 0.248) }, uPoolR: { value: new THREE.Vector3(0.1035, 0.064, 0.088) }, uPrint: { value: 0 },
   };
   let floor = null;
   if (useBackdrop) {
@@ -1007,11 +1249,58 @@ export async function createStage(canvas, opts = {}) {
   const fitT = { gx: 0, gy: 0, gz: 0, rxz: 2.1213, hy: 3, hx: 1.5, hz: 1.5 };
   const fitC = { ...fitT };
   const api = {};
+  let skin = resolveSkin('classic'), mat = resolveMat('studio');
+  let hero = false, heroAcc = 0, heroLast = '';
+  let resultMode = false, resultK = 0, orientAnim = null, yawK = 0;
+  let timerFade = 1, timerFadeTo = 1, timerFits = false;
+
+  // ── skins and mats
+  function useSkin(sk, time0) {
+    skinU.uPal.value.set(sk.pal);
+    skinU.uLook.value.fromArray(sk.look);
+    skinU.uLook2.value.set(sk.look2[0], sk.look2[1], sk.look2[2], 0);
+    for (const m of cubeMats) if (!m.roughnessMap) m.envMapIntensity = 0.88 * sk.env;
+    if (time0) fx.uFxTime.value = 0;
+  }
+  function mirrorColour(sk, finish) {
+    tmpCol.set(MIRROR_FINISH[finish] || MIRROR_FINISH.gold);
+    if (sk.mirror) { tmpCol2.set(sk.mirror); tmpCol.lerp(tmpCol2, finish === 'silver' ? 0.55 : 0.85); }
+    return tmpCol;
+  }
+  function setSkin(v) {
+    skin = resolveSkin(v);
+    useSkin(skin);
+    if (rig && rig.spec.mirror) rig.mat.color.copy(mirrorColour(skin, rig.finish));
+    skin.colours.forEach((c, i) => confColours[i].set(c));
+    touch();
+    if (!running) requestRender();
+    return skin.id;
+  }
+  function useMat(m) {
+    const U = floorUniforms;
+    U.uMatCol.value.fromArray(m.cloth); U.uInk.value.fromArray(m.ink);
+    U.uPoolL.value.fromArray(m.poolL); U.uPoolR.value.fromArray(m.poolR); U.uPrint.value = m.print;
+  }
+  function setMat(v) {
+    mat = resolveMat(v);
+    useMat(mat);
+    touch();
+    if (!running) requestRender();
+    return mat.id;
+  }
+  function setHero(on) {
+    on = !!on;
+    if (on === hero) return;
+    hero = on; heroAcc = 0;
+    placeDressing();
+    touch();
+    if (!running) requestRender();
+  }
 
   const qA = new THREE.Quaternion(), qB = new THREE.Quaternion(), qC = new THREE.Quaternion();
   const AX = [new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, 1)];
   const dummy = new THREE.Object3D();
-  const tmpCol = new THREE.Color();
+  const tmpCol = new THREE.Color(), tmpCol2 = new THREE.Color();
   const amber = new THREE.Color(0xffb020), white = new THREE.Color(0xffffff), gold = new THREE.Color(0xffd24a);
   const seamAmber = new THREE.Color(1.0, 0.36, 0.04), seamRed = new THREE.Color(1.0, 0.05, 0.03);
 
@@ -1040,16 +1329,35 @@ export async function createStage(canvas, opts = {}) {
   }
 
   const tanHalf = Math.tan(THREE.MathUtils.degToRad(FOV / 2));
-  // Camera distance that fits the puzzle (any turn about its upright axis) inside the box.
-  function fitDistance(f) {
+  // Camera distance that fits the puzzle inside the box however it is turned about its upright axis.
+  function fitAny(f) {
     const focal = cssH / (2 * tanHalf);
     const el = HOME_EL + 0.03;
-    const w = 2 * f.rxz * 1.1, h = f.hy * Math.cos(el) + 2 * f.rxz * Math.sin(el);   // 1.1: a turning layer swings out sideways
-    return focal * Math.max(w / boxW, h / boxH) * FIT_MARGIN + f.rxz * Math.cos(el);
+    const w = 2 * f.rxz * 1.06, h = f.hy * Math.cos(el) + 2 * f.rxz * Math.sin(el);
+    return focal * Math.max(w / boxW, h / boxH) * (FIT_MARGIN + 0.025) + f.rxz * Math.cos(el);
+  }
+  // Camera distance that fits the puzzle as it stands at rest: its box corners, seen from the
+  // home camera (at both ends of the idle sway), must land inside the layout box.
+  function fitDistance(f) {
+    const focal = cssH / (2 * tanHalf);
+    const el = HOME_EL + 0.012, ce = Math.cos(el), se = Math.sin(el);
+    let d = 0;
+    for (const az of [HOME_AZ - 0.035, HOME_AZ + 0.035]) {
+      const sa = Math.sin(az), ca = Math.cos(az);
+      for (let k = 0; k < 8; k++) {
+        const x = (k & 1 ? 1 : -1) * f.hx, y = (k & 2 ? 0.5 : -0.5) * f.hy, z = (k & 4 ? 1 : -1) * f.hz;
+        const px = x * ca - z * sa, py = -x * sa * se + y * ce - z * ca * se, pz = x * sa * ce + y * se + z * ca * ce;
+        d = Math.max(d, pz + focal * Math.abs(px) * 1.14 / (boxW / 2), pz + focal * Math.abs(py) * 1.025 / (boxH / 2));   // a turning layer swings a little above the top
+      }
+    }
+    // a layer turning about the upright axis sweeps the puzzle's full circle
+    d = Math.max(d, focal * f.rxz * 1.05 / (boxW / 2) + f.rxz * 0.5);
+    return d * FIT_MARGIN;
   }
 
   function updateCamera() {
-    const dist = fitDistance(fitC) * camZoom;
+    const dHome = fitDistance(fitC);
+    const dist = (yawK > 0 ? lerp(dHome, Math.max(dHome, fitAny(fitC)), yawK) : dHome) * camZoom;
     const ty = BASE_Y + fitC.hy / 2 + camLift;
     camera.aspect = cssW / cssH;
     camera.position.set(Math.sin(camAz) * Math.cos(camEl) * dist, ty + Math.sin(camEl) * dist, Math.cos(camAz) * Math.cos(camEl) * dist);
@@ -1090,7 +1398,7 @@ export async function createStage(canvas, opts = {}) {
   const dressPos = new Float32Array(DRESS_QUADS * 4 * 3), dressOff = new Float32Array(DRESS_QUADS * 4 * 2);
   const dressUv = new Float32Array(DRESS_QUADS * 4 * 2), dressTint = new Float32Array(DRESS_QUADS * 4 * 4), dressFx = new Float32Array(DRESS_QUADS * 4 * 2);
   let dressGeo = null;
-  const dressUniforms = { uMap: { value: null }, uTime: { value: 0 }, uPulse: { value: 0 } };
+  const dressUniforms = { uMap: { value: null }, uTime: { value: 0 }, uPulse: { value: 0 }, uDesat: { value: 0 } };
 
   function buildAtlas() {
     // cells 0..3: the four puzzle types, scrambled, blurred; cell 4: a soft disc of light
@@ -1105,7 +1413,7 @@ export async function createStage(canvas, opts = {}) {
       const size = sizeOfType(type);
       const moves = scramble(size, 14, makeRng(31 + i * 7));
       tctx.clearRect(0, 0, 256, 256);
-      renderThumb(tctx, { type, moves, size: 256, finish: 'gold' });
+      renderThumb(tctx, { type, moves, size: 256, finish: 'gold', skin: 'classic' });
       // blur without ctx.filter (not everywhere): down to 56 px, then back up in soft steps
       sctx.clearRect(0, 0, 44, 44);
       sctx.imageSmoothingEnabled = true; sctx.imageSmoothingQuality = 'high';
@@ -1145,7 +1453,7 @@ export async function createStage(canvas, opts = {}) {
   // timer prop
   const TIMER_W = 256, TIMER_H = 80;
   let timerGroup = null, timerBody = null, timerFace = null, timerTex = null, timerCtx = null, timerBodyMat = null;
-  const timer = { text: '0.00', state: 'idle', drawnText: null, drawnState: null, lastDraw: -1e9, pending: false, flash: 0, draws: 0 };
+  const timer = { text: '0.0', state: 'idle', drawnText: null, drawnState: null, lastDraw: -1e9, pending: false, flash: 0, draws: 0 };
   const TIMER_COLOURS = { idle: '#1f9c88', running: '#36f5d0', solved: '#a8fff0', best: '#ffd24a', penalty: '#ff5a4a' };
   const TIMER_GLOW = { idle: [0.05, 0.42, 0.37, 0.10], running: [0.10, 0.90, 0.78, 0.20], solved: [0.2, 0.95, 0.85, 0.26], best: [1.0, 0.74, 0.20, 0.30], penalty: [1.0, 0.2, 0.15, 0.26] };
   const DISPLAY_LOCAL = new THREE.Vector3(-1.2, 0.72, 0.2);
@@ -1158,7 +1466,7 @@ export async function createStage(canvas, opts = {}) {
       [new RoundedBoxGeometry(1.05, 0.05, 1.3, 1, 0.02).translate(2.05, 0.325, 0.1), '#27344a'],
       [new THREE.CylinderGeometry(0.09, 0.09, 0.05, 12).translate(-2.38, 0.325, 0.62), '#ffb020'],
     ];
-    timerBodyMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.25, envMapIntensity: 0.7 });
+    timerBodyMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.25, envMapIntensity: 0.7, transparent: true });
     timerBody = new THREE.Mesh(mergeColoured(parts), timerBodyMat);
     const c = document.createElement('canvas'); c.width = TIMER_W; c.height = TIMER_H;
     timerCtx = c.getContext('2d');
@@ -1166,7 +1474,7 @@ export async function createStage(canvas, opts = {}) {
     timerTex.generateMipmaps = false; timerTex.minFilter = THREE.LinearFilter;
     const faceGeo = new THREE.PlaneGeometry(2.36, 0.74);
     faceGeo.rotateX(-0.30); faceGeo.translate(-1.2, 0.60 + 0.14, -0.28 + 0.475 * Math.cos(0.30) + 0.02);
-    timerFace = new THREE.Mesh(faceGeo, new THREE.MeshBasicMaterial({ map: timerTex, toneMapped: false }));
+    timerFace = new THREE.Mesh(faceGeo, new THREE.MeshBasicMaterial({ map: timerTex, toneMapped: false, transparent: true }));
     timerGroup = new THREE.Group();
     timerGroup.add(timerBody, timerFace);
     scene.add(timerGroup);
@@ -1180,7 +1488,7 @@ export async function createStage(canvas, opts = {}) {
     ctx.globalCompositeOperation = 'source-over';
     ctx.shadowBlur = 0;
     ctx.fillStyle = '#020807'; ctx.fillRect(0, 0, W, H);
-    const text = String(timer.text == null ? '' : timer.text).replace(/[^0-9:.\-]/g, '').slice(-8) || '0.00';
+    const text = String(timer.text == null ? '' : timer.text).replace(/[^0-9:.\-]/g, '').slice(-8) || '0.0';
     const dw = 34, dh = 54, gapD = 8, pw = 14;
     let total = 0;
     for (const ch of text) total += (ch === '.' || ch === ':' ? pw : dw + gapD);
@@ -1211,7 +1519,8 @@ export async function createStage(canvas, opts = {}) {
   function setTimer(text, state) {
     const alias = { run: 'running', stopped: 'solved', stop: 'solved', done: 'solved', ready: 'idle' };
     const st = alias[state] || state || timer.state;
-    const tx = text == null ? timer.text : String(text);
+    // tenths only: the HUD shows the hundredths, and the two can never disagree
+    const tx = text == null ? timer.text : String(text).replace(/(\.\d)\d+\s*$/, '$1');
     if (tx === timer.text && st === timer.state) return;
     const stateChanged = st !== timer.state;
     timer.text = tx; timer.state = st;
@@ -1229,76 +1538,88 @@ export async function createStage(canvas, opts = {}) {
     const cx = layout.x * cssW, cy = layout.y * cssH, u = pxPerUnit;
     const portrait = cssW < cssH * 0.9;
     const cubeHalfW = fitT.rxz * u;
+    const boxTop = cy - boxH / 2, focalPx = cssH / (2 * tanHalf);
     dressCount = 0;
     const propsU = floorUniforms.uProps.value;
     for (const p of propsU) p.set(99, 99, 1, 0);
-    // soft-focus puzzles of the other types, standing on the mat behind and beside the cube
+    if (dress) dress.visible = !hero;
+    dressUniforms.uDesat.value = portrait ? 0.35 : 0.1;
+    // soft-focus puzzles of the other types, standing on the mat behind and beside the cube.
+    // Never above the top of the layout box: that is where the app's HUD is.
     const others = PROP_TYPES.map((t, i) => [t, i]).filter(([t]) => !rig || t !== rig.type);
+    if (portrait && others.length > 2) { const mi = others.findIndex(([t]) => t === 'mirror'); if (mi >= 0) others.splice(mi, 1); }
+    // portrait: two only, half off the left and right edges of the screen, in the band beside the cube
     const spots = portrait
-      ? [[-1.52, -1.62, 4.3], [1.62, -2.05, 4.9]]
-      : [[-1.95, -1.0, 4.4], [1.55, -1.42, 4.8], [-0.25, -1.62, 4.4]];
-    spots.forEach(([ax, ay, size], i) => {
+      ? [[-0.03 * cssW, boxTop + boxH * 0.30, 4.4, 0.36], [1.03 * cssW, boxTop + boxH * 0.20, 4.9, 0.36]]
+      : [[cx - 1.95 * cubeHalfW, cy - 1.0 * cubeHalfW, 4.4, 0.62], [cx + 1.55 * cubeHalfW, cy - 1.42 * cubeHalfW, 4.8, 0.62], [cx - 0.25 * cubeHalfW, cy - 1.62 * cubeHalfW, 4.4, 0.48]];
+    if (!hero) spots.forEach(([sx, sy, size, dim], i) => {
       if (i >= others.length) return;
-      if (portrait && others[i][0] === 'mirror' && others.length > 2) others.splice(i, 1);
-      planePoint(cx + ax * cubeHalfW, cy + ay * cubeHalfW, FLOOR_Y, v2);
+      // two passes: find the spot, see how big the picture is there, keep its top under the box's top edge
+      let syc = sy;
+      for (let pass = 0; pass < 2; pass++) {
+        planePoint(sx, syc, FLOOR_Y + size * 0.40, v2);
+        const half = size * 0.5 * focalPx / v2.distanceTo(homeCam.position);
+        if (syc - half * 0.82 < boxTop + 6) syc = boxTop + 6 + half * 0.82; else break;
+      }
       // keep clear of the hero: at least 5.4 units from the cube's middle
       const dd = Math.hypot(v2.x, v2.z);
       if (dd < 5.4) { v2.x *= 5.4 / dd; v2.z *= 5.4 / dd; }
-      propsU[i].set(v2.x, v2.z, size * 0.50, 0.62);
+      propsU[i].set(v2.x, v2.z, size * 0.50, portrait ? 0.4 : 0.62);
       v2.y = FLOOR_Y + size * 0.40;
-      const dim = i === 2 ? 0.50 : 0.66;
       dressQuad(v2, size, others[i][1], [0.60 * dim, 0.70 * dim, 0.86 * dim], 0.94, 0, 0);
     });
-    // bokeh lights far back, along the top of the picture
+    // bokeh lights far back: along the top of the picture on a wide screen; on a phone only at
+    // the edges of the cube's band (the top of the screen belongs to the HUD)
     const r2 = seeded(77);
-    const lights = [[0.06, 0.05, TEAL, 0.9], [0.19, 0.115, ICE, 0.55], [0.31, 0.03, TEAL, 0.6], [0.70, 0.045, AMBER, 0.75], [0.83, 0.13, PINK, 0.5], [0.95, 0.06, AMBER, 0.9], [0.52, 0.02, ICE, 0.4], [0.02, 0.21, TEAL, 0.5]];
-    lights.forEach(([fx2, fy, colr, k], i) => {
-      planePoint(fx2 * cssW, fy * cssH, FLOOR_Y, v2);
+    const bt = Math.max(boxTop, 0) / cssH, bh = boxH / cssH;
+    const lights = portrait
+      ? [[0.05, bt + bh * 0.06, TEAL, 0.55], [0.95, bt + bh * 0.03, AMBER, 0.6], [0.16, bt + bh * 0.02, ICE, 0.3], [0.98, bt + bh * 0.52, PINK, 0.3], [0.02, bt + bh * 0.62, TEAL, 0.3]]
+      : [[0.06, 0.05, TEAL, 0.9], [0.19, 0.115, ICE, 0.55], [0.31, 0.03, TEAL, 0.6], [0.70, 0.045, AMBER, 0.75], [0.83, 0.13, PINK, 0.5], [0.95, 0.06, AMBER, 0.9], [0.52, 0.02, ICE, 0.4], [0.02, 0.21, TEAL, 0.5]];
+    if (!hero) lights.forEach(([fx2, fy, colr, k], i) => {
+      const sizePx = (portrait ? 26 : 46) * (0.7 + k * 0.9);
+      planePoint(fx2 * cssW, fy * cssH + (portrait ? sizePx * 0.5 : 0), FLOOR_Y, v2);
       v2.y = FLOOR_Y + 0.6 + r2() * 1.2;
-      const sizePx = (portrait ? 30 : 46) * (0.7 + k * 0.9);
       const dist = v2.distanceTo(homeCam.position);
       const size = sizePx / ((cssH / (2 * tanHalf)) / dist);
-      dressQuad(v2, size, 4, colr, 0.10 + k * 0.10, 1, r2() * TAU);
+      dressQuad(v2, size, 4, colr, (0.10 + k * 0.10) * (portrait ? 0.8 : 1), 1, r2() * TAU);
     });
     for (let i = dressCount; i < DRESS_QUADS; i++) { for (let k = 0; k < 4; k++) { dressOff[(i * 4 + k) * 2] = 0; dressOff[(i * 4 + k) * 2 + 1] = 0; dressTint[(i * 4 + k) * 4 + 3] = 0; } }
     if (dressGeo) for (const n of ['position', 'aOff', 'uv', 'aTint', 'aFx']) dressGeo.attributes[n].needsUpdate = true;
     // far soft boxes: light on the mat at the top corners of the picture
     planePoint(0.10 * cssW, 0.06 * cssH, FLOOR_Y, v2);
-    floorUniforms.uPoolA.value.set(v2.x, v2.z, 1 / Math.max(40, v2.lengthSq() * 0.30), 0.55);
+    floorUniforms.uPoolA.value.set(v2.x, v2.z, 1 / Math.max(40, v2.lengthSq() * 0.30), portrait ? 0.3 : 0.55);
     planePoint(0.93 * cssW, 0.10 * cssH, FLOOR_Y, v2);
-    floorUniforms.uPoolB.value.set(v2.x, v2.z, 1 / Math.max(40, v2.lengthSq() * 0.30), 0.55);
+    floorUniforms.uPoolB.value.set(v2.x, v2.z, 1 / Math.max(40, v2.lengthSq() * 0.30), portrait ? 0.3 : 0.55);
 
-    // the timer prop: just right of the cube, a little behind it, inside the layout box
+    // the timer prop: on a wide screen it stands whole on the mat to the right of the cube,
+    // inside the layout box. On a phone, or when there is no clean room for it, it is put away
+    // (the HUD's timer is the readout there).
     if (timerGroup) {
-      const boxRight = cx + boxW / 2, room = boxRight - (cx + cubeHalfW);
-      let s, sx, sy;
-      if (portrait || room < 2.2 * u) {
-        // narrow: no room beside the cube, so a small timer stands further back and shows over the
-        // cube's top right shoulder (the one free corner of the box), its pads running off the edge
-        const k = fitT.rxz / 2.1213;
-        s = clamp(0.52 * k, 0.4, 0.62);
-        sx = Math.min(cx + 1.55 * k * u, boxRight - 1.22 * s * u - 4);
-        sy = Math.max(cy - 2.02 * k * u * (0.4 + 0.6 * fitT.hy / 3), cy - boxH / 2 + 0.34 * s * u);
+      const cubeRight = cx + (fitT.hx * Math.cos(HOME_AZ) + fitT.hz * Math.sin(HOME_AZ)) * u * 1.04;
+      const boxRight = Math.min(cx + boxW / 2, cssW - 8), room = boxRight - cubeRight;
+      timerFits = !portrait && !hero && room >= 1.8 * u;
+      if (timerFits) {
+        const s = clamp(room / (5.0 * u), 0.38, 0.95);
+        const sx = cubeRight + Math.max(1.45 * s * u, Math.min(room * 0.30, 2.2 * s * u));
+        const sy = cy + fitT.hy * 0.10 * u;
+        planePoint(sx, sy, FLOOR_Y + DISPLAY_LOCAL.y * s, v2);
+        // do not let it stand inside the cube
+        const minD = fitT.rxz + 1.45 * s;
+        const dd = Math.hypot(v2.x, v2.z);
+        if (dd < minD) { v2.x *= minD / dd; v2.z *= minD / dd; }
+        const yaw = HOME_AZ + 0.34;
+        timerGroup.scale.setScalar(s);
+        timerGroup.rotation.set(0, yaw, 0);
+        v3.copy(DISPLAY_LOCAL).multiplyScalar(s).applyAxisAngle(AX[1], yaw);
+        timerGroup.position.set(v2.x - v3.x, FLOOR_Y, v2.z - v3.z);
+        // its shadow, and the glow of the display on the mat in front of it
+        timer.shadow = [timerGroup.position.x, timerGroup.position.z, 1.9 * s];
+        v3.set(-1.2, 0, 1.5).multiplyScalar(s).applyAxisAngle(AX[1], yaw);
+        floorUniforms.uTimerGlow.value.set(timerGroup.position.x + v3.x, timerGroup.position.z + v3.z, 0, 0);
       } else {
-        s = clamp(room / (5.5 * u), 0.62, 1.05);
-        sx = cx + cubeHalfW + Math.min(room * 0.40, 1.9 * s * u);
-        sy = cy - fitT.hy * 0.05 * u;
+        timer.shadow = null;
+        floorUniforms.uTimerGlow.value.set(99, 99, 0, 0);
       }
-      planePoint(sx, sy, FLOOR_Y + DISPLAY_LOCAL.y * s, v2);
-      // do not let it stand inside the cube
-      const minD = fitT.rxz + 1.45 * s;
-      const dd = Math.hypot(v2.x, v2.z);
-      if (dd < minD) { v2.x *= minD / dd; v2.z *= minD / dd; }
-      const yaw = HOME_AZ + (portrait || room < 2.2 * u ? 0.12 : 0.34);
-      timerGroup.scale.setScalar(s);
-      timerGroup.rotation.set(0, yaw, 0);
-      v3.copy(DISPLAY_LOCAL).multiplyScalar(s).applyAxisAngle(AX[1], yaw);
-      timerGroup.position.set(v2.x - v3.x, FLOOR_Y, v2.z - v3.z);
-      // its shadow, and the glow of the display on the mat in front of it
-      v3.set(0, 0, 0).applyAxisAngle(AX[1], yaw);
-      propsU[3].set(timerGroup.position.x, timerGroup.position.z, 1.9 * s, 0.6);
-      v3.set(-1.2, 0, 1.5).multiplyScalar(s).applyAxisAngle(AX[1], yaw);
-      floorUniforms.uTimerGlow.value.set(timerGroup.position.x + v3.x, timerGroup.position.z + v3.z, 0, 0);
     }
   }
 
@@ -1359,18 +1680,36 @@ export async function createStage(canvas, opts = {}) {
     floorUniforms.uBeam.value = 0;
     if (now) { camZoom = 1; camLift = 0; }
     for (const c of confData) if (c.life > 0.35) c.life = 0.35;
+    // the result pose: white up, green front, three faces showing
+    if (!a.cancelled) {
+      resultMode = true; spinYaw = 0; spinStop = false;
+      if (orientAnim) orientAnim.dur = Math.min(orientAnim.dur, orientAnim.t + (now ? 0 : 0.3));
+      if (now && !reduced) settleOrient();
+    }
     a.resolve();
   }
 
-  function setPuzzle({ type = 'cube3', moves = [], finish = 'gold' } = {}) {
+  function settleOrient() {
+    orientAnim = null;
+    if (!rig) return;
+    orient.identity(); rig.inner.quaternion.identity();
+    refit(false);
+  }
+
+  function setPuzzle({ type = 'cube3', moves = [], finish = 'gold', skin: sk, mat: mt } = {}) {
     finishQueue();
+    if (celebAnim) celebAnim.cancelled = true;
+    resultMode = false; resultK = 0; orientAnim = null; yawK = 0;
+    timerFade = timerFadeTo = 1; heroAcc = 0;
+    if (sk != null) { skin = resolveSkin(sk); useSkin(skin); skin.colours.forEach((c, i) => confColours[i].set(c)); }
+    if (mt != null) { mat = resolveMat(mt); useMat(mat); }
     if (judderAnim) { const r = judderAnim.resolve; judderAnim = null; r(); }
     endCelebration(true);
     for (const c of confData) c.life = 0;
     if (rig) spinner.remove(rig.group);
     rig = rigs[type] || (rigs[type] = makeRig(type));
     spinner.add(rig.group);
-    if (rig.spec.mirror) { rig.finish = MIRROR_FINISH[finish] ? finish : 'gold'; mirrorMat.color.set(MIRROR_FINISH[rig.finish]); }
+    if (rig.spec.mirror) { rig.finish = MIRROR_FINISH[finish] ? finish : 'gold'; rig.mat.color.copy(mirrorColour(skin, rig.finish)); }
     logic = createCube(rig.spec.size);
     apply(logic, moves);
     logicAhead = cloneCube(logic);
@@ -1391,6 +1730,7 @@ export async function createStage(canvas, opts = {}) {
     if (!rig) return Promise.reject(new Error('setPuzzle first'));
     const info = parseMove(move, rig.spec.size);   // throws on a bad move
     apply(logicAhead, move);
+    if (resultMode) { resultMode = false; if (orientAnim) settleOrient(); }
     touch();
     return new Promise((resolve) => {
       queue.push({ move, info, ms: o.ms, chain: o.chain, resolve });
@@ -1578,6 +1918,9 @@ export async function createStage(canvas, opts = {}) {
         });
       }
       celebAnim = a;
+      timerFadeTo = 0;
+      // while it turns as a trophy the cube is also brought upright (white up, green front)
+      if (rig && !reduced) orientAnim = { t: 0, dur: a.dur - 0.7, from: rig.inner.quaternion.clone() };
       if (!running) requestRender();
     });
   }
@@ -1672,6 +2015,40 @@ export async function createStage(canvas, opts = {}) {
       if (now - timer.lastDraw >= 100) drawTimer();
     }
     timer.flash = Math.max(0, timer.flash - dt * 2.2);
+    if (timerGroup) {
+      timerFade += clamp(timerFadeTo - timerFade, -dt / 0.3, dt / 0.3);
+      const on = timerFits && timerFade > 0.01;
+      timerGroup.visible = on;
+      timerBodyMat.opacity = timerFace.material.opacity = timerFade;
+      const pu = floorUniforms.uProps.value[3];
+      if (on && timer.shadow) pu.set(timer.shadow[0], timer.shadow[1], timer.shadow[2], 0.6 * timerFade); else pu.set(99, 99, 1, 0);
+    }
+    fx.uFxTime.value = still ? 0 : time;
+
+    // first-run hero: the cube makes a slow turn by itself every 1.6 s
+    if (hero && rig && !still && !celebAnim) {
+      heroAcc += dt;
+      if (heroAcc >= 1.6 && !current && !queue.length) {
+        heroAcc = 0;
+        const faces = ['U', 'R', 'F'].filter((f) => f !== heroLast);
+        heroLast = faces[Math.floor(rnd() * faces.length)];
+        turn(heroLast + (rnd() < 0.5 ? "'" : ''), { ms: 620, chain: 0 }).catch(() => {});
+      }
+    }
+
+    // bringing the whole cube upright (during the celebration)
+    if (orientAnim && rig) {
+      const o = orientAnim;
+      o.t += dt;
+      if (o.t >= o.dur) settleOrient();
+      else { qA.identity(); rig.inner.quaternion.copy(o.from).slerp(qA, easeInOutCubic(sat(o.t / o.dur))); }
+    }
+    resultK = clamp(resultK + (resultMode ? dt : -dt) / 0.4, 0, 1);
+    // the camera eases back while the cube is turned as a whole, so it stays inside its box
+    {
+      const want = still ? 0 : inspectAnim || celebAnim || celOut || (spinRate !== 0 && !resultMode) || spinStop ? 1 : resultMode ? 0.2 : 0;
+      yawK += clamp(want - yawK, -dt / 0.5, dt / 0.35);
+    }
 
     // fit: follow the puzzle's real outline (the mirror cube changes shape as it is solved)
     {
@@ -1687,6 +2064,8 @@ export async function createStage(canvas, opts = {}) {
     let az = HOME_AZ + 0.035 * swayAmp * Math.sin(time * TAU / 7);
     let el = HOME_EL + 0.012 * swayAmp * Math.sin(time * TAU / 9.3 + 1);
     let zoom = 1, lift = 0;
+    // result on a wide screen: the trophy sits a little smaller (it would crowd the panel)
+    if (resultK > 0 && cssW > cssH && boxH > cssH * 0.5) zoom *= 1 + 0.2 * easeInOutSine(resultK);
     let yaw = 0, tiltCam = 0, tiltX = 0, tiltZ = 0, offX = 0;
     let liftY = still ? 0 : 0.010 * swayAmp * (1 + Math.sin(time * 1.15));
     let scale = 1 + pop * 0.035;
@@ -1749,13 +2128,16 @@ export async function createStage(canvas, opts = {}) {
     }
 
     // turntable spin (result screen)
-    if (spinRate !== 0 && !still) spinYaw += spinRate * dt * swayAmp;
+    if (resultMode) spinYaw = 0;
+    else if (spinRate !== 0 && !still) spinYaw += spinRate * dt * swayAmp;
     else if (spinStop || (still && spinYaw !== 0)) {
       const target = Math.round(spinYaw / (Math.PI / 2)) * (Math.PI / 2);
       spinYaw += (target - spinYaw) * Math.min(1, dt * 6);
       if (Math.abs(target - spinYaw) < 0.002) { spinYaw = target; spinStop = false; }
     }
     yaw += spinYaw;
+    // result: a gentle sway that never passes face-on
+    if (resultK > 0 && !still) yaw += 0.175 * easeInOutSine(resultK) * Math.sin(time * TAU / 6);
 
     // ── the solved moment: the colour wave
     burstLevel = Math.max(0, burstLevel - dt * 1.6);
@@ -1893,13 +2275,15 @@ export async function createStage(canvas, opts = {}) {
     // energy: light in the seams, a glow behind, never on the stickers
     turnGlow = Math.max(0, turnGlow - dt * 3.2);
     pulse = Math.max(0, pulse - dt * 2.4);
-    let seamK = ch >= 0.15 ? Math.pow(ch, 1.1) * (0.85 + 0.15 * Math.sin(time * 5)) * 2.6 + turnGlow * ch * 1.2 : 0;
-    if (chainFlicker > 0) seamK = (Math.sin(chainFlicker * 140) > 0 ? 0.5 : 0.05);
+    // seam light only from chain 5, and gentle: the body stays black, the mat carries the heat
+    const quiet = hero ? 0 : 1 - resultK;
+    let seamK = ch >= 0.5 ? (Math.pow((ch - 0.4) / 0.6, 1.2) * (0.85 + 0.15 * Math.sin(time * 5)) * 1.2 + turnGlow * ch * 0.5) * quiet : 0;
+    if (chainFlicker > 0) seamK = (Math.sin(chainFlicker * 140) > 0 ? 0.3 : 0.03) * quiet;
     fx.uSeam.value.copy(seamAmber).multiplyScalar(seamK);
     if (flashLevel > 0) fx.uSeam.value.lerp(tmpCol.copy(seamRed).multiplyScalar(1.6), sat(flashLevel * 1.5));
     v1.copy(celebAnim ? celebAnim.origin : lastDir).applyQuaternion(spinner.quaternion).add(lifter.position);
     fx.uWave.value.set(v1.x, v1.y, v1.z, waveR);
-    const haloOp = clamp(Math.pow(ch, 0.9) * 0.55 + turnGlow * 0.10 * (0.3 + ch) + burstLevel * 0.45, 0, 1);
+    const haloOp = clamp((Math.pow(ch, 0.9) * 0.55 + turnGlow * 0.10 * (0.3 + ch)) * quiet + burstLevel * 0.45, 0, 1);
     halo.visible = haloOp > 0.004;
     if (halo.visible) {
       halo.material.opacity = haloOp;
@@ -2030,6 +2414,7 @@ export async function createStage(canvas, opts = {}) {
   // is anything actually moving? (decides how often the loop draws)
   function busyDrawing() {
     return !!(current || queue.length || celebAnim || celOut || judderAnim || inspectAnim || sparks.visible || confettiOn || ripple
+      || orientAnim || (hero && !reduced) || (resultK > 0 && resultK < 1) || timerFade !== timerFadeTo || (yawK > 0 && yawK < 1)
       || chainVis !== chainTarget || chainVis > 0 || chainFlicker > 0 || turnGlow > 0 || burstLevel > 0 || pulse > 0 || timer.flash > 0
       || Math.abs(pop) > 1e-3 || kick.lengthSq() > 1e-6 || spinStop || fitC.rxz !== fitT.rxz || fitC.gy !== fitT.gy);
   }
@@ -2066,7 +2451,7 @@ export async function createStage(canvas, opts = {}) {
       return;
     }
     // nothing is moving but the slow sway: half rate. Reduced motion or asleep: only when asked.
-    const swaying = swayAmp > 0 || (!reduced && time - lastTouch <= 45) || (spinRate !== 0 && !reduced);
+    const swaying = swayAmp > 0 || (!reduced && time - lastTouch <= 45) || ((spinRate !== 0 || resultMode) && !reduced);
     idleAcc += dt;
     if (swaying) {
       loopMode = 'idle';
@@ -2109,7 +2494,7 @@ export async function createStage(canvas, opts = {}) {
   const tmpSize = new THREE.Vector2();
   const savedSeam = new THREE.Color();
   // Draw one puzzle into a 2D canvas context (top-left `size` square), see-through background.
-  function renderThumb(ctx2d, { type = 'cube3', moves = [], size = 160, finish = 'gold', el = HOME_EL, shadow = false } = {}) {
+  function renderThumb(ctx2d, { type = 'cube3', moves = [], size = 160, finish = 'gold', el = HOME_EL, shadow = false, skin: sk, mat: mt } = {}) {
     const spec = getSpec(type);
     const tr = thumbRigs[type] || (thumbRigs[type] = makeRig(type));
     const st = apply(createCube(spec.size), moves);
@@ -2127,9 +2512,25 @@ export async function createStage(canvas, opts = {}) {
     }
     tr.group.position.copy(v2).multiplyScalar(-1);
     thumbScene.add(tr.group);
-    const dist = rad * 0.93 / Math.sin(THREE.MathUtils.degToRad(FOV / 2));
+    let dist = rad * (mt != null ? 1.25 : 0.93) / Math.sin(THREE.MathUtils.degToRad(FOV / 2));
     const az = HOME_AZ;
     el = clamp(Number(el) || HOME_EL, 0.05, 1.4);
+    if (spec.mirror) {
+      // the mirror cube is a jagged thing: fit its real outline (not a sphere round it) and look
+      // down a little more, so its steps read at shelf size
+      el = clamp(el + 0.10, 0.05, 1.4);
+      const ce = Math.cos(el), se = Math.sin(el), sa = Math.sin(az), ca = Math.cos(az), f = 1 / tanHalf / 0.90;
+      let d = 0;
+      for (const m of tr.meshes) {
+        const [lo, hi] = m.geometry.userData.corners;
+        for (let k = 0; k < 8; k++) {
+          v1.set(k & 1 ? hi[0] : lo[0], k & 2 ? hi[1] : lo[1], k & 4 ? hi[2] : lo[2]).applyQuaternion(m.quaternion).sub(v2);
+          const px = v1.x * ca - v1.z * sa, py = -v1.x * sa * se + v1.y * ce - v1.z * ca * se, pz = v1.x * sa * ce + v1.y * se + v1.z * ca * ce;
+          d = Math.max(d, pz + f * Math.abs(px), pz + f * Math.abs(py));
+        }
+      }
+      dist = Math.min(dist, d);
+    }
     thumbCam.position.set(Math.sin(az) * Math.cos(el) * dist, Math.sin(el) * dist, Math.cos(az) * Math.cos(el) * dist);
     thumbCam.lookAt(0, 0, 0);
     thumbCam.near = Math.max(0.5, dist - 8); thumbCam.far = dist + 8;
@@ -2138,8 +2539,10 @@ export async function createStage(canvas, opts = {}) {
     // the stage's live light effects stay out of thumbnails
     savedSeam.copy(fx.uSeam.value); const savedAmp = fx.uWaveAmp.value;
     fx.uSeam.value.setRGB(0, 0, 0); fx.uWaveAmp.value = 0;
-    const savedFinish = mirrorMat.color.getHex();
-    if (spec.mirror) mirrorMat.color.set(MIRROR_FINISH[finish] || MIRROR_FINISH.gold);
+    const tsk = sk != null ? resolveSkin(sk) : skin;
+    useSkin(tsk);
+    const savedTime = fx.uFxTime.value; fx.uFxTime.value = 0;
+    if (spec.mirror) tr.mat.color.copy(mirrorColour(tsk, finish));
 
     renderer.getDrawingBufferSize(tmpSize);
     let restoreSize = false;
@@ -2158,6 +2561,25 @@ export async function createStage(canvas, opts = {}) {
     renderer.render(thumbScene, thumbCam);
     thumbScene.remove(tr.group);
 
+    if (mt != null) {
+      // standing on a round patch of a mat (for the Cube Bag's mat tiles)
+      const m = resolveMat(mt);
+      const px = size / (2 * tanHalf * dist);                      // pixels per unit at the puzzle
+      const cyM = size * 0.5 + (b.y1 - b.y0) / 2 * Math.cos(el) * px, rx = Math.min(size * 0.49, rad * 1.6 * px), ry = rx * Math.sin(el);
+      const css = (c, k) => `rgb(${c.map((x) => Math.round(clamp(x * k, 0, 1) * 255)).join(',')})`;
+      ctx2d.save();
+      ctx2d.translate(size / 2, Math.min(cyM, size - ry - 1)); ctx2d.scale(1, ry / rx);
+      const g = ctx2d.createRadialGradient(0, 0, 0, 0, 0, rx);
+      g.addColorStop(0, css(m.cloth, 2.6)); g.addColorStop(0.7, css(m.cloth, 1.7)); g.addColorStop(1, css(m.cloth, 1.0));
+      ctx2d.fillStyle = g; ctx2d.beginPath(); ctx2d.arc(0, 0, rx, 0, TAU); ctx2d.fill();
+      ctx2d.strokeStyle = css(m.accentRGB, 0.9); ctx2d.lineWidth = Math.max(1.5, size * 0.016);
+      ctx2d.beginPath(); ctx2d.arc(0, 0, rx * 0.86, 0, TAU); ctx2d.stroke();
+      ctx2d.globalAlpha = 0.45; ctx2d.lineWidth = Math.max(1, size * 0.008);
+      ctx2d.beginPath(); ctx2d.arc(0, 0, rx * 0.96, 0, TAU); ctx2d.stroke();
+      ctx2d.globalAlpha = 0.55; ctx2d.fillStyle = 'rgba(0,0,0,0.6)';
+      ctx2d.beginPath(); ctx2d.arc(0, 0, rx * 0.52, 0, TAU); ctx2d.fill();
+      ctx2d.restore();
+    }
     if (shadow) {
       // a soft contact shadow under the puzzle, baked in
       const cy = size * (0.5 + 0.5 * ((b.y1 - b.y0) / 2 * Math.cos(el)) / (rad * 0.93)) + size * 0.035;
@@ -2170,7 +2592,7 @@ export async function createStage(canvas, opts = {}) {
     ctx2d.drawImage(canvas, 0, tmpSize.y - size, size, size, 0, 0, size, size);
 
     fx.uSeam.value.copy(savedSeam); fx.uWaveAmp.value = savedAmp;
-    mirrorMat.color.setHex(savedFinish);
+    useSkin(skin); fx.uFxTime.value = savedTime;
     renderer.setScissorTest(false);
     renderer.setClearColor(0x04060a, useBackdrop ? 1 : 0);
     if (restoreSize) { renderer.setPixelRatio(pixelRatio); renderer.setSize(cssW, cssH, false); }
@@ -2258,8 +2680,8 @@ export async function createStage(canvas, opts = {}) {
     canvas.removeEventListener('webglcontextrestored', onRestored, false);
     if (typeof window !== 'undefined') window.removeEventListener('resize', onWinResize);
     if (mql) { if (mql.removeEventListener) mql.removeEventListener('change', onMotionPref); else if (mql.removeListener) mql.removeListener(onMotionPref); }
-    for (const t of Object.keys(geoCache)) geoCache[t].forEach((g) => g.dispose());
-    for (const m of [plasticMat, mirrorMat, coreMat, halo.material, bloom.material, streak.material, sparks.material, confetti.material]) m.dispose();
+    for (const t of Object.keys(geoCache)) geoCache[t].merged.dispose();
+    for (const m of [...cubeMats, coreMat, halo.material, bloom.material, streak.material, sparks.material, confetti.material]) m.dispose();
     for (const t of [brushedTex, fabricTex, glowTex, bloomTex, sparkTex, atlasTex, timerTex]) if (t) t.dispose();
     coreGeo.dispose(); coreBall.dispose(); streakGeo.dispose(); sparkGeo.dispose(); confettiGeo.dispose(); confetti.dispose();
     if (floor) { floor.geometry.dispose(); floor.material.dispose(); }
@@ -2289,7 +2711,7 @@ export async function createStage(canvas, opts = {}) {
         const facing = v2.dot(v3);
         v1.project(camera);
         const side = Math.abs(v2.y) > 0.7 ? (v2.y > 0 ? 'top' : 'bottom') : Math.abs(v2.x) > Math.abs(v2.z) ? (v2.x > 0 ? 'right' : 'left') : (v2.z > 0 ? 'front' : 'back');
-        out.push({ face: letter, colour: COLOURS[letter], x: (v1.x + 1) / 2 * cssW, y: (1 - v1.y) / 2 * cssH, facing, side });
+        out.push({ face: letter, colour: skin.colours[FACE_LETTERS.indexOf(letter)], x: (v1.x + 1) / 2 * cssW, y: (1 - v1.y) / 2 * cssH, facing, side });
       }
     });
     return out;
@@ -2313,7 +2735,8 @@ export async function createStage(canvas, opts = {}) {
 
   Object.assign(api, {
     setPuzzle, turn, judder, celebrate, skipCelebration, inspect, setChain, setLayout, resize,
-    setTimer, setReducedMotion, setActive, setSpin,
+    setTimer, setReducedMotion, setActive, setSpin, setSkin, setMat, setHero,
+    skins: () => ((REWARDS && REWARDS.skins) || []).map((x) => x.id), mats: () => ((REWARDS && REWARDS.mats) || []).map((x) => x.id),
     start, stop, renderOnce, thumbnail, dispose, debugStep, debugStickers, debugBounds,
     state: () => (logicAhead ? cloneCube(logicAhead) : null),
     isSolved: () => !!logicAhead && cubeIsSolved(logicAhead),
@@ -2325,12 +2748,14 @@ export async function createStage(canvas, opts = {}) {
       canvas: [cssW, cssH], active, mode: running ? loopMode : 'stopped', reducedMotion: reduced, frames: framesDrawn,
       box: { left: layout.x * cssW - boxW / 2, top: layout.y * cssH - boxH / 2, width: boxW, height: boxH },
       timer: { text: timer.text, state: timer.state, drawn: timer.drawnText, draws: timer.draws },
+      skin: skin.id, mat: mat.id, hero, result: resultMode, timerShown: !!(timerGroup && timerGroup.visible),
       pose: rig ? rig.meshes.map((m) => [m.quaternion.x, m.quaternion.y, m.quaternion.z, m.quaternion.w].map((v) => Math.round(v * 1000)).join(',')).join(';') + '|' + [orient.x, orient.y, orient.z, orient.w].map((v) => Math.round(v * 1000)).join(',') : '',
     }),
     onContextChange: null,
     renderer, // for the curious; the app should not need it
   });
 
+  useSkin(skin); useMat(mat);
   resize();
   setPuzzle({ type: 'cube3', moves: [] });
   tick(0);

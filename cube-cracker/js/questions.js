@@ -3,7 +3,7 @@
 // Randomness always comes from the caller: rng() returns a float in [0, 1).
 
 import {
-  PACE, TURNS, CHECK, MIX_OTHER, RARE_ONES, AVOID_RECENT, DAILY, CROWN_FACTOR, CHAIN_MIN_MS, FIX,
+  PACE, TURNS, CHECK, MIX_OTHER, RARE_ONES, AVOID_RECENT, DAILY, CROWN_FACTOR, CHAIN_MIN_MS, FIX, FIRST,
 } from "./config.js";
 
 // ------------------------------------------------------------------------------------------------
@@ -67,7 +67,8 @@ export const PUZZLES = [
   def("tens", 5, "10 100 1000", "Times and divide by 10, 100 and 1000.", "mirror", "tens", "tens", { maxChars: 14 }),
 
   // Year 6: 4 × 4 cubes
-  def("order", 6, "BODMAS", "Brackets first. Then × and ÷. Then + and −.", "cube4", "order", "order", { maxChars: 13 }),
+  // (BODMAS is the first thing a Year 6 player meets on the shelf: 16 turns, not the full 28.)
+  def("order", 6, "BODMAS", "Brackets first. Then × and ÷. Then + and −.", "cube4", "order", "order", { turns: 16, maxChars: 13 }),
   def("hcflcm", 6, "HCF and LCM", "Highest common factor. Lowest common multiple.", "cube4", "hcflcm", "hcflcm",
     { turns: 24, maxChars: 13 }),
   def("mean", 6, "Find the mean", "Add them up. Divide by how many.", "cube4", "mean", "mean", { turns: 20, maxChars: 16 }),
@@ -99,6 +100,22 @@ function dailyDef(year) {
 }
 
 for (const y of [3, 4, 5, 6]) BY_ID.set("daily-" + y, dailyDef(y));
+
+/**
+ * The First cube: a new player's very first solve, whatever their year. A friendly 12 turn 2 × 2,
+ * a × b only, easy facts first. Year 3: twos, fives and tens. Year 4 and up: easy facts from every table.
+ * It is not on the shelf. Give it to solve.start().
+ */
+export function firstPuzzle(year) {
+  const y3 = !(Number(year) >= 4);
+  return {
+    id: FIRST.id, first: true, shelf: 0, title: "First cube", short: "Your very first cube. Every right answer turns it!",
+    type: FIRST.type, turns: FIRST.turns, mode: "solve", input: "keypad",
+    stars: starTargets(FIRST.pace, FIRST.turns), crown: null, chainMs: chainWindow(FIRST.pace),   // no crown: it is played once
+    pace: FIRST.pace, maxChars: 12, pack: y3 ? FIRST.packYear3 : FIRST.pack, year: y3 ? 3 : Math.min(6, Number(year)),
+  };
+}
+BY_ID.set(FIRST.id, firstPuzzle(3));
 
 export function getPuzzle(id) {
   if (id && typeof id === "object") return BY_ID.get(id.id) || null;
@@ -584,9 +601,11 @@ function pooled(name) {
  * Deal `n` facts from a pool. Every fact comes once before any comes twice; spare turns go to the
  * facts the learning engine weighs most; the same fact is kept at least four turns apart.
  */
-function dealFacts(rng, def, learn, n, { intro = false, noBig = false } = {}) {
+function dealFacts(rng, def, learn, n, { intro = false, noBig = false, easy = false } = {}) {
   let pool = def.pool;
   if (noBig && def.big) pool = pool.filter((f) => !def.big(f));
+  // easy: only the gentlest facts of the pack (the First cube), still at least 1.5 times as many as turns
+  if (easy) pool = pool.filter((f) => !f.rare).map((f) => [def.ease(f), f]).sort((x, y) => x[0] - y[0]).slice(0, Math.max(n, Math.ceil(n * 1.5))).map((x) => x[1]);
   const normal = pool.filter((f) => !f.rare), rare = pool.filter((f) => f.rare);
   const weight = (f) => (def.flat ? 1 : f.base) * learnWeight(learn, f.key) * (intro ? 1 / (1 + def.ease(f) / 4) : 1);
   const sample = (items, k) => {
@@ -659,16 +678,18 @@ export function nextQuestion(puzzleId, rng, learn, recentKeys, flags = {}) {
 
 /**
  * All the questions for one solve, made up front.
- * opts: a number (how many), or { count, intro, noBig, plainFirst }.
+ * opts: a number (how many), or { count, intro, noBig, plainFirst, easy }.
+ *   easy: only the gentlest facts of the pack (the First cube).
  *   intro: the puzzle's first ever solve. Plain a × b only, gentle facts first.
  *   noBig: tables packs leave out × 11 and × 12 (the warm-up, until it has two stars).
  *   plainFirst: how many opening turns are always plain a × b (default 3).
  */
 export function buildQuestions(puzzleId, rng, learn, opts) {
-  const puzzle = puzzleId && puzzleId.fix ? puzzleId : getPuzzle(puzzleId);
+  const puzzle = puzzleId && (puzzleId.fix || puzzleId.first) ? puzzleId : getPuzzle(puzzleId);
   if (!puzzle) throw new Error("Unknown puzzle: " + puzzleId);
   if (puzzle.fix) return buildFix(puzzle.keys, rng);
-  const o = typeof opts === "number" ? { count: opts } : opts || {};
+  let o = typeof opts === "number" ? { count: opts } : opts || {};
+  if (puzzle.first) o = { ...o, intro: true, easy: true, noBig: puzzle.year === 3 };
   const n = o.count || puzzle.turns;
   if (puzzle.mode === "check" && n === CHECK.questions) return buildCheck(rng);
   const plainFirst = o.plainFirst == null ? 3 : o.plainFirst;
