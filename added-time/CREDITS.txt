@@ -1,0 +1,20 @@
+Player model: Microsoft Rocketbox Avatar Library (Sports_Male_02),
+Copyright (c) 2020 Microsoft, MIT License. https://github.com/microsoft/Microsoft-Rocketbox
+Goalkeeper, wall players and the standing move (m_idle_neutral_02) also come from the Rocketbox library, repainted for this game.
+Kit and hair textures repainted for this game.
+Player animations (dribble, sprint, jump, slide tackle, trip, penalty kick, victory, dance): Adobe Mixamo,
+https://www.mixamo.com, refitted to the Rocketbox skeleton for this game.
+Grass surface relief: "Leafy Grass" from Poly Haven, CC0. https://polyhaven.com/a/leafy_grass
+Stadium light panorama: "Stadium 01" by Sergej Majboroda, Poly Haven, CC0. https://polyhaven.com/a/stadium_01
+Fans in the stands: pictures of twelve Microsoft Rocketbox avatars (MIT License, as above) with shirts recoloured.
+Sound recordings, all CC0, from freesound.org (made from the public preview MP3s, then trimmed and levelled):
+  crowd hum: "stadium.wav" by cognito perceptu (31150); goal roar: "19 Football Crowd - Reaction To Goal" by D.jones (528799);
+  cheer: "Crowd Cheer" by FoolBoyMedia (397434); groan: "crowd oh - disappointed" by mrrap4food (619007);
+  kick: "Soccer Kick" by musita182 (261267); touches: "Soccer Ball Kick Dribble in Grass" by amsaenz03 (788268);
+  whistle: "Referee whistle sound" by Rosa-Orenes256 (538422).
+three.js: Copyright (c) three.js authors, MIT License.
+Lettering: Barlow and Barlow Condensed by Jeremy Tribby, SIL Open Font License 1.1. https://github.com/jpt/barlow
+Celebrations (moonwalk, backflip, cartwheel, chicken dance, cossack kicks, breakdance, charleston): Carnegie Mellon University
+  Graphics Lab Motion Capture Database, refitted to the player for this game. The data used in this project was obtained
+  from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.
+Celebrations (silly dance, disco, stomp, groove, cheer): Microsoft Rocketbox Avatar Library animations, MIT License, as above.

@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Added Time</title>
+<meta name="description" content="A football maths game for Years 3 to 6. Every answer counts.">
+<meta name="robots" content="noindex">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Added Time">
+<meta property="og:description" content="A football maths game for Years 3 to 6. Every answer counts.">
+<meta property="og:url" content="https://aldertonsmc.github.io/classmate/added-time/">
+<meta property="og:image" content="https://aldertonsmc.github.io/classmate/added-time/icons/share.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#050816">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Added Time">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="stylesheet" href="fonts.css">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="season.css">
+</head>
+<body>
+<canvas id="gl"></canvas>
+<canvas id="cv"></canvas>
+
+<div id="hud" class="hidden">
+  <div class="topbar">
+    <button id="btnPause" class="iconbtn" aria-label="Pause">❚❚</button>
+    <div id="lives" class="pill"></div>
+    <div id="progress" class="pill hidden"></div>
+    <div class="spacer"></div>
+    <div id="streak" class="pill streak hidden"></div>
+    <div id="score" class="pill score">0</div>
+  </div>
+  <div id="qcard"><span id="qtext"></span></div>
+  <div id="sum" class="hidden"><div id="sumGrid"></div><p id="sumAsk"></p></div>
+  <div id="meter" class="hidden"><div id="meterFill"></div><span id="meterText"></span></div>
+  <div id="chips">
+    <button class="chip" data-lane="0"></button>
+    <button class="chip" data-lane="1"></button>
+    <button class="chip" data-lane="2"></button>
+  </div>
+  <div id="toast" class="hidden"></div>
+  <div id="added" class="hidden"><span class="ring"><b>90+</b></span><span class="w"><b>Added time</b><small id="addedText"></small></span></div>
+  <div id="call" class="hidden"><b id="callWord"></b><span id="callPts"></span><small id="callInfo"></small></div>
+  <div id="marks" class="hidden"></div>
+  <div id="controls">
+    <button id="btnLeft" class="ctl" aria-label="Move left">◀</button>
+    <button id="btnDash" class="ctl dash">SPRINT ⚡</button>
+    <button id="btnRight" class="ctl" aria-label="Move right">▶</button>
+  </div>
+</div>
+
+<div id="count" class="hidden"><div id="countNum">3</div></div>
+
+<div id="title" class="scr hidden">
+  <div class="bg a-hero"></div>
+  <div class="logohere big"></div>
+  <p class="tagl">Every answer counts</p>
+  <div id="titleWho" class="who"></div>
+  <button id="btnKick" class="cta" type="button">Kick off</button>
+</div>
+
+<div id="home" class="scr hidden">
+  <div id="menuBg" class="bg"></div>
+  <div class="bar">
+    <button id="btnName" class="me" type="button"></button>
+    <span class="sp"></span>
+    <span id="stars" class="st"></span>
+    <button id="btnMute" class="mute" type="button"></button>
+  </div>
+  <div id="menuBody" class="body"></div>
+  <nav id="nav" aria-label="Main">
+    <button type="button" data-tab="home">Home</button>
+    <button type="button" data-tab="fixtures">Fixtures</button>
+    <button type="button" data-tab="table">Table</button>
+    <button type="button" data-tab="player">Player</button>
+  </nav>
+</div>
+
+<div id="sheet" class="hidden"></div>
+
+<div id="pause" class="screen hidden">
+  <div class="panel narrow">
+    <h2>Paused</h2>
+    <button id="btnResume" class="btn" type="button">Carry on</button>
+    <button id="btnQuit" class="btn ghost" type="button">Leave the match</button>
+  </div>
+</div>
+
+<div id="result" class="scr staged hidden">
+  <div class="bg live a-win"></div>
+  <div class="cols">
+    <div class="col win"><div class="ft">Full time</div><div class="window"></div></div>
+    <div class="col">
+      <div class="res">
+        <h2 id="resTitle" class="t"></h2>
+        <p id="resSub" class="d"></p>
+        <div id="resRecord" class="record hidden">New record</div>
+        <div id="resStars"></div>
+        <p class="sc"><b id="resMain"></b><small id="resNext"></small></p>
+      </div>
+      <div id="resGain" class="gain"></div>
+      <div id="resStats" class="stats"></div>
+      <div id="resMissed" class="missed hidden"></div>
+      <button id="btnNext" class="cta" type="button">See the table</button>
+      <div class="duo">
+        <button id="btnAgain" class="cta ghost" type="button">Play it again</button>
+        <button id="btnHome" class="cta ghost" type="button">Home</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="promo" class="scr hidden"></div>
+
+<div id="nameDlg" class="screen hidden">
+  <form class="panel narrow setup" id="nameForm">
+    <h2>Your player</h2>
+    <canvas id="preview" width="440" height="500"></canvas>
+    <label for="nameInput">Name on shirt</label>
+    <input id="nameInput" type="text" maxlength="10" autocomplete="off" placeholder="Player name">
+    <div class="row2">
+      <div><label for="numInput">Number</label>
+        <input id="numInput" type="text" inputmode="numeric" maxlength="2" autocomplete="off"></div>
+      <div><label for="teamInput">Team</label>
+        <select id="teamInput"></select></div>
+    </div>
+    <label>Hair colour</label>
+    <div id="hairRow" class="swatches"></div>
+    <button class="btn" type="submit">Save player</button>
+    <button id="btnNameBack" class="btn ghost hidden" type="button">Back</button>
+  </form>
+</div>
+
+<script src="js/packs.js"></script>
+<script src="js/columns.js"></script>
+<script src="js/years.js"></script>
+<script src="js/lines.js"></script>
+<script src="js/quiz.js"></script>
+<script src="js/store.js"></script>
+<script src="js/goals.js"></script>
+<script src="js/teams.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/parties.js"></script>
+<script src="js/art.js"></script>
+<script src="js/season.js"></script>
+<script src="js/game.js"></script>
+<script src="js/flight.js"></script>
+<script src="js/shoot.js"></script>
+<script src="js/defend.js"></script>
+<script src="js/pass.js"></script>
+<script src="js/app.js"></script>
+<script type="module" src="js/render3d.js"></script>
+</body>
+</html>
