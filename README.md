@@ -5,6 +5,7 @@ Learning games that run in the browser. Each game lives in its own folder and is
 | Game | Folder | Link |
 | --- | --- | --- |
 | Added Time: football maths for Years 3 to 6 | `added-time/` | https://aldertonsmc.github.io/Classmate/added-time/ |
+| Pin Drop: geography on a 3D globe for Years 3 to 6 | `pin-drop/` | https://aldertonsmc.github.io/Classmate/pin-drop/ |
 | Wild Track: wildlife science for Years 3 to 6 | `wild-track/` | https://aldertonsmc.github.io/Classmate/wild-track/ |
 
 There is no build step: the files here are the files that are served. To run a game locally, start `python3 -m http.server` in this folder and open `http://localhost:8000/added-time/`.
@@ -14,6 +15,7 @@ There is no build step: the files here are the files that are served. To run a g
 - All games share one web address, so start each game's storage keys and cache names with something of its own. Added Time uses the save key `wingrun.v1`; changing it would lose players' records.
 - When Added Time's files change, raise the number in `CACHE` in `added-time/sw.js`, and add any new file to `FILES` there so it works offline.
 - Wild Track uses the save key `wildtrack.v1` and keeps the player's photos in an IndexedDB database called `wildtrack`. It has no service worker yet, so it needs a connection to load.
+- Pin Drop uses the save key `pindrop.v1` and caches starting `pindrop-`. Its places are in `pin-drop/js/places.js`; star and stamp targets are at the top of `pin-drop/js/game.js`. When its files change, raise `CACHE` in `pin-drop/sw.js`.
 - Records are kept on each player's own device. Nothing is sent anywhere.
 
 ## Credits
