@@ -1,0 +1,623 @@
+{
+ "habitat": "woodland",
+ "title": "British woodland",
+ "generated": "2026-12-23",
+ "conventions": {
+  "yaw": "degrees; direction = (sin(yaw)*cos(el), sin(el), cos(yaw)*cos(el)) in three.js world space, with sky.jpg used unrotated as scene.background (EquirectangularReflectionMapping). yaw 0 = +Z, yaw 90 = +X.",
+  "units": "metres, Y up",
+  "props": "each GLB holds several variant nodes, every one centred on the origin in X/Z with its base near y=0; instance the meshes individually. Geometry is quantised (KHR_mesh_quantization, handled natively by GLTFLoader; no decoder needed)."
+ },
+ "sky": {
+  "file": "sky.jpg",
+  "env": "env.jpg",
+  "sourceId": "autumn_forest_04",
+  "sunYawDeg": 53.9,
+  "sunElevationDeg": 8.1,
+  "sunDir": [
+   0.8001,
+   0.1409,
+   0.5831
+  ],
+  "sunColor": "#ffd49a",
+  "sunColorMeasured": "#ffd49a",
+  "sunIntensity": 3.4,
+  "envIntensity": 1.3,
+  "fogColor": "#645144",
+  "fogColorAllRound": "#6d5747",
+  "fogDensityExp2": 0.012,
+  "bestViewYawDeg": 100,
+  "toneMapExposureUsed": 0.933
+ },
+ "ground": {
+  "color": "ground_color.jpg",
+  "normal": "ground_normal.jpg",
+  "roughness": "ground_roughness.jpg",
+  "sourceId": "leaves_forest_ground",
+  "tint": "#ffffff",
+  "tileSizeM": 2.5,
+  "discRadiusM": 20
+ },
+ "totalBytes": 3959132,
+ "totalMB": 3.78,
+ "files": [
+  {
+   "file": "sky.jpg",
+   "role": "equirectangular background (sRGB, already tone-mapped; do not tone-map again)",
+   "width": 3072,
+   "height": 1536,
+   "bytes": 854738,
+   "sourceId": "autumn_forest_04",
+   "sourceUrl": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/4k/autumn_forest_04_4k.hdr",
+   "sourcePage": "https://polyhaven.com/a/autumn_forest_04",
+   "licence": "CC0 1.0 (Poly Haven)"
+  },
+  {
+   "file": "env.jpg",
+   "role": "small blurred equirect for image-based lighting (sRGB, LDR)",
+   "width": 512,
+   "height": 256,
+   "bytes": 13814,
+   "sourceId": "autumn_forest_04",
+   "sourceUrl": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/4k/autumn_forest_04_4k.hdr",
+   "sourcePage": "https://polyhaven.com/a/autumn_forest_04",
+   "licence": "CC0 1.0 (Poly Haven)"
+  },
+  {
+   "file": "ground_color.jpg",
+   "role": "ground base colour (sRGB), tiling",
+   "width": 1024,
+   "height": 1024,
+   "bytes": 211801,
+   "sourceId": "leaves_forest_ground",
+   "sourceUrl": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/leaves_forest_ground/",
+   "sourcePage": "https://polyhaven.com/a/leaves_forest_ground",
+   "licence": "CC0 1.0 (Poly Haven)"
+  },
+  {
+   "file": "ground_normal.jpg",
+   "role": "ground normal map (OpenGL convention, linear), tiling",
+   "width": 1024,
+   "height": 1024,
+   "bytes": 244011,
+   "sourceId": "leaves_forest_ground",
+   "sourceUrl": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/leaves_forest_ground/",
+   "sourcePage": "https://polyhaven.com/a/leaves_forest_ground",
+   "licence": "CC0 1.0 (Poly Haven)"
+  },
+  {
+   "file": "ground_roughness.jpg",
+   "role": "ground roughness (linear, greyscale), tiling",
+   "width": 1024,
+   "height": 1024,
+   "bytes": 45408,
+   "sourceId": "leaves_forest_ground",
+   "sourceUrl": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/leaves_forest_ground/",
+   "sourcePage": "https://polyhaven.com/a/leaves_forest_ground",
+   "licence": "CC0 1.0 (Poly Haven)"
+  }
+ ],
+ "props": [
+  {
+   "file": "props/fern.glb",
+   "name": "fern.glb",
+   "sourceId": "fern_02",
+   "sourceUrl": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/fern_02/fern_02_1k.gltf",
+   "sourcePage": "https://polyhaven.com/a/fern_02",
+   "licence": "CC0 1.0 (Poly Haven)",
+   "bytes": 334996,
+   "triangles": 6232,
+   "trianglesSource": 6232,
+   "materials": [
+    {
+     "name": "fern_02",
+     "alphaMode": "MASK",
+     "alphaCutoff": 0.5,
+     "doubleSided": true,
+     "baseColor": "image/png"
+    }
+   ],
+   "needsAlphaTest": true,
+   "textureSize": 1024,
+   "variants": [
+    {
+     "node": "fern_02_b",
+     "triangles": 2384,
+     "sizeM": [
+      0.99,
+      0.428,
+      0.894
+     ],
+     "minY": -0.031
+    },
+    {
+     "node": "fern_02_c",
+     "triangles": 2248,
+     "sizeM": [
+      0.874,
+      0.349,
+      0.765
+     ],
+     "minY": -0.029
+    },
+    {
+     "node": "fern_02_a",
+     "triangles": 784,
+     "sizeM": [
+      0.552,
+      0.287,
+      0.613
+     ],
+     "minY": -0.029
+    },
+    {
+     "node": "fern_02_d",
+     "triangles": 816,
+     "sizeM": [
+      0.573,
+      0.213,
+      0.593
+     ],
+     "minY": -0.014
+    }
+   ],
+   "extensionsRequired": [
+    "KHR_mesh_quantization"
+   ],
+   "testScatter": {
+    "count": 26,
+    "scaleRange": [
+     1.1,
+     1.9
+    ],
+    "distanceRangeM": [
+     3,
+     19
+    ]
+   }
+  },
+  {
+   "file": "props/grass_tuft.glb",
+   "name": "grass_tuft.glb",
+   "sourceId": "grass_medium_02",
+   "sourceUrl": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/grass_medium_02/grass_medium_02_1k.gltf",
+   "sourcePage": "https://polyhaven.com/a/grass_medium_02",
+   "licence": "CC0 1.0 (Poly Haven)",
+   "bytes": 258212,
+   "triangles": 7842,
+   "trianglesSource": 7842,
+   "materials": [
+    {
+     "name": "grass_medium_02",
+     "alphaMode": "MASK",
+     "alphaCutoff": 0.5,
+     "doubleSided": true,
+     "baseColor": "image/png"
+    }
+   ],
+   "needsAlphaTest": true,
+   "textureSize": 512,
+   "variants": [
+    {
+     "node": "grass_medium_02_a",
+     "triangles": 714,
+     "sizeM": [
+      0.119,
+      0.157,
+      0.12
+     ],
+     "minY": -0.003
+    },
+    {
+     "node": "grass_medium_02_b",
+     "triangles": 1760,
+     "sizeM": [
+      0.179,
+      0.18,
+      0.199
+     ],
+     "minY": -0.004
+    },
+    {
+     "node": "grass_medium_02_c",
+     "triangles": 1215,
+     "sizeM": [
+      0.262,
+      0.232,
+      0.25
+     ],
+     "minY": -0.006
+    },
+    {
+     "node": "grass_medium_02_d",
+     "triangles": 2489,
+     "sizeM": [
+      0.317,
+      0.26,
+      0.362
+     ],
+     "minY": -0.005
+    },
+    {
+     "node": "grass_medium_02_e",
+     "triangles": 1664,
+     "sizeM": [
+      0.356,
+      0.403,
+      0.433
+     ],
+     "minY": -0.003
+    }
+   ],
+   "extensionsRequired": [
+    "KHR_mesh_quantization"
+   ],
+   "testScatter": {
+    "count": 40,
+    "scaleRange": [
+     1,
+     2.2
+    ],
+    "distanceRangeM": [
+     2,
+     19
+    ]
+   }
+  },
+  {
+   "file": "props/nettle.glb",
+   "name": "nettle.glb",
+   "sourceId": "nettle_plant",
+   "sourceUrl": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/nettle_plant/nettle_plant_1k.gltf",
+   "sourcePage": "https://polyhaven.com/a/nettle_plant",
+   "licence": "CC0 1.0 (Poly Haven)",
+   "bytes": 474668,
+   "triangles": 12493,
+   "trianglesSource": 31304,
+   "materials": [
+    {
+     "name": "nettle_plant",
+     "alphaMode": "MASK",
+     "alphaCutoff": 0.5,
+     "doubleSided": true,
+     "baseColor": "image/png"
+    }
+   ],
+   "needsAlphaTest": true,
+   "textureSize": 512,
+   "variants": [
+    {
+     "node": "nettle_plant_medium_a_LOD0",
+     "triangles": 2353,
+     "sizeM": [
+      0.077,
+      0.131,
+      0.089
+     ],
+     "minY": -0.002
+    },
+    {
+     "node": "nettle_plant_medium_b_LOD0",
+     "triangles": 2260,
+     "sizeM": [
+      0.065,
+      0.105,
+      0.066
+     ],
+     "minY": -0.002
+    },
+    {
+     "node": "nettle_plant_small_a_LOD0",
+     "triangles": 1434,
+     "sizeM": [
+      0.064,
+      0.063,
+      0.043
+     ],
+     "minY": -0.001
+    },
+    {
+     "node": "nettle_plant_small_b_LOD0",
+     "triangles": 433,
+     "sizeM": [
+      0.06,
+      0.022,
+      0.038
+     ],
+     "minY": -0.001
+    },
+    {
+     "node": "nettle_plant_tall_a_LOD0",
+     "triangles": 2787,
+     "sizeM": [
+      0.104,
+      0.217,
+      0.09
+     ],
+     "minY": -0.004
+    },
+    {
+     "node": "nettle_plant_tall_b_LOD0",
+     "triangles": 3226,
+     "sizeM": [
+      0.082,
+      0.193,
+      0.095
+     ],
+     "minY": -0.006
+    }
+   ],
+   "extensionsRequired": [
+    "KHR_mesh_quantization"
+   ],
+   "testScatter": {
+    "count": 14,
+    "scaleRange": [
+     2.2,
+     3.4
+    ],
+    "distanceRangeM": [
+     4,
+     18
+    ]
+   }
+  },
+  {
+   "file": "props/tree_stump.glb",
+   "name": "tree_stump.glb",
+   "sourceId": "tree_stump_01",
+   "sourceUrl": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/tree_stump_01/tree_stump_01_1k.gltf",
+   "sourcePage": "https://polyhaven.com/a/tree_stump_01",
+   "licence": "CC0 1.0 (Poly Haven)",
+   "bytes": 457148,
+   "triangles": 7000,
+   "trianglesSource": 41046,
+   "materials": [
+    {
+     "name": "tree_stump_01",
+     "alphaMode": "OPAQUE",
+     "doubleSided": true,
+     "baseColor": "image/jpeg"
+    }
+   ],
+   "needsAlphaTest": false,
+   "textureSize": 1024,
+   "variants": [
+    {
+     "node": "tree_stump_01",
+     "triangles": 7000,
+     "sizeM": [
+      1.426,
+      0.571,
+      1.59
+     ],
+     "minY": -0.193
+    }
+   ],
+   "extensionsRequired": [
+    "KHR_mesh_quantization"
+   ],
+   "testScatter": {
+    "count": 2,
+    "scaleRange": [
+     0.8,
+     1.1
+    ],
+    "distanceRangeM": [
+     9,
+     16
+    ]
+   }
+  },
+  {
+   "file": "props/mossy_rocks.glb",
+   "name": "mossy_rocks.glb",
+   "sourceId": "rock_moss_set_01",
+   "sourceUrl": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/rock_moss_set_01/rock_moss_set_01_1k.gltf",
+   "sourcePage": "https://polyhaven.com/a/rock_moss_set_01",
+   "licence": "CC0 1.0 (Poly Haven)",
+   "bytes": 397064,
+   "triangles": 11994,
+   "trianglesSource": 63127,
+   "materials": [
+    {
+     "name": "rock_moss_set_01",
+     "alphaMode": "OPAQUE",
+     "doubleSided": true,
+     "baseColor": "image/jpeg"
+    }
+   ],
+   "needsAlphaTest": false,
+   "textureSize": 1024,
+   "variants": [
+    {
+     "node": "rock_moss_set_01_rock01",
+     "triangles": 2090,
+     "sizeM": [
+      2.238,
+      1.472,
+      3.364
+     ],
+     "minY": -0.656
+    },
+    {
+     "node": "rock_moss_set_01_rock02",
+     "triangles": 2090,
+     "sizeM": [
+      2.648,
+      1.262,
+      3.238
+     ],
+     "minY": -0.466
+    },
+    {
+     "node": "rock_moss_set_01_rock03",
+     "triangles": 950,
+     "sizeM": [
+      2.108,
+      1.095,
+      2.078
+     ],
+     "minY": -0.406
+    },
+    {
+     "node": "rock_moss_set_01_rock04",
+     "triangles": 2012,
+     "sizeM": [
+      2.128,
+      1.763,
+      1.962
+     ],
+     "minY": -0.656
+    },
+    {
+     "node": "rock_moss_set_01_rock05",
+     "triangles": 3144,
+     "sizeM": [
+      1.814,
+      1.205,
+      2.998
+     ],
+     "minY": -0.573
+    },
+    {
+     "node": "rock_moss_set_01_rock06",
+     "triangles": 1708,
+     "sizeM": [
+      2.126,
+      1.259,
+      2.753
+     ],
+     "minY": -0.528
+    }
+   ],
+   "extensionsRequired": [
+    "KHR_mesh_quantization"
+   ],
+   "testScatter": {
+    "count": 5,
+    "scaleRange": [
+     0.35,
+     0.7
+    ],
+    "distanceRangeM": [
+     6,
+     18
+    ]
+   }
+  },
+  {
+   "file": "props/fallen_log.glb",
+   "name": "fallen_log.glb",
+   "sourceId": "dead_tree_trunk",
+   "sourceUrl": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/dead_tree_trunk/dead_tree_trunk_1k.gltf",
+   "sourcePage": "https://polyhaven.com/a/dead_tree_trunk",
+   "licence": "CC0 1.0 (Poly Haven)",
+   "bytes": 332796,
+   "triangles": 5996,
+   "trianglesSource": 101802,
+   "materials": [
+    {
+     "name": "dead_tree_trunk",
+     "alphaMode": "OPAQUE",
+     "doubleSided": true,
+     "baseColor": "image/jpeg"
+    }
+   ],
+   "needsAlphaTest": false,
+   "textureSize": 1024,
+   "variants": [
+    {
+     "node": "dead_tree_trunk",
+     "triangles": 5996,
+     "sizeM": [
+      3.051,
+      0.291,
+      0.277
+     ],
+     "minY": -0.028
+    }
+   ],
+   "extensionsRequired": [
+    "KHR_mesh_quantization"
+   ],
+   "testScatter": {
+    "count": 2,
+    "scaleRange": [
+     1.3,
+     1.8
+    ],
+    "distanceRangeM": [
+     8,
+     15
+    ]
+   }
+  },
+  {
+   "file": "props/dry_branches.glb",
+   "name": "dry_branches.glb",
+   "sourceId": "dry_branches_medium_01",
+   "sourceUrl": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/dry_branches_medium_01/dry_branches_medium_01_1k.gltf",
+   "sourcePage": "https://polyhaven.com/a/dry_branches_medium_01",
+   "licence": "CC0 1.0 (Poly Haven)",
+   "bytes": 334476,
+   "triangles": 7993,
+   "trianglesSource": 16803,
+   "materials": [
+    {
+     "name": "dry_branches_medium_01",
+     "alphaMode": "OPAQUE",
+     "doubleSided": true,
+     "baseColor": "image/jpeg"
+    }
+   ],
+   "needsAlphaTest": false,
+   "textureSize": 512,
+   "variants": [
+    {
+     "node": "dry_branches_medium_01_c",
+     "triangles": 2672,
+     "sizeM": [
+      0.131,
+      0.143,
+      0.777
+     ],
+     "minY": -0.005
+    },
+    {
+     "node": "dry_branches_medium_01_b",
+     "triangles": 2498,
+     "sizeM": [
+      0.151,
+      0.141,
+      1.039
+     ],
+     "minY": -0.002
+    },
+    {
+     "node": "dry_branches_medium_01_a",
+     "triangles": 2823,
+     "sizeM": [
+      0.323,
+      0.341,
+      1.299
+     ],
+     "minY": -0.017
+    }
+   ],
+   "extensionsRequired": [
+    "KHR_mesh_quantization"
+   ],
+   "testScatter": {
+    "count": 7,
+    "scaleRange": [
+     1,
+     1.8
+    ],
+    "distanceRangeM": [
+     3,
+     16
+    ]
+   }
+  }
+ ]
+}

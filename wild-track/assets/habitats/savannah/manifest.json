@@ -1,0 +1,513 @@
+{
+ "habitat": "savannah",
+ "title": "African savannah",
+ "generated": "2026-12-23",
+ "conventions": {
+  "yaw": "degrees; direction = (sin(yaw)*cos(el), sin(el), cos(yaw)*cos(el)) in three.js world space, with sky.jpg used unrotated as scene.background (EquirectangularReflectionMapping). yaw 0 = +Z, yaw 90 = +X.",
+  "units": "metres, Y up",
+  "props": "each GLB holds several variant nodes, every one centred on the origin in X/Z with its base near y=0; instance the meshes individually. Geometry is quantised (KHR_mesh_quantization, handled natively by GLTFLoader; no decoder needed)."
+ },
+ "sky": {
+  "file": "sky.jpg",
+  "env": "env.jpg",
+  "sourceId": "plains_sunset",
+  "sunYawDeg": 53.1,
+  "sunElevationDeg": 4,
+  "sunDir": [
+   0.7973,
+   0.0694,
+   0.5996
+  ],
+  "sunColor": "#ffc68c",
+  "sunColorMeasured": "#ff9676",
+  "sunIntensity": 3.4,
+  "envIntensity": 1.7,
+  "fogColor": "#564d44",
+  "fogColorAllRound": "#786453",
+  "fogDensityExp2": 0.008,
+  "bestViewYawDeg": 25,
+  "toneMapExposureUsed": 0.2749
+ },
+ "ground": {
+  "color": "ground_color.jpg",
+  "normal": "ground_normal.jpg",
+  "roughness": "ground_roughness.jpg",
+  "sourceId": "withered_grass",
+  "tint": "#d8c9a2",
+  "tileSizeM": 3,
+  "discRadiusM": 20
+ },
+ "totalBytes": 3287336,
+ "totalMB": 3.14,
+ "files": [
+  {
+   "file": "sky.jpg",
+   "role": "equirectangular background (sRGB, already tone-mapped; do not tone-map again)",
+   "width": 4096,
+   "height": 2048,
+   "bytes": 613613,
+   "sourceId": "plains_sunset",
+   "sourceUrl": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/4k/plains_sunset_4k.hdr",
+   "sourcePage": "https://polyhaven.com/a/plains_sunset",
+   "licence": "CC0 1.0 (Poly Haven)"
+  },
+  {
+   "file": "env.jpg",
+   "role": "small blurred equirect for image-based lighting (sRGB, LDR)",
+   "width": 512,
+   "height": 256,
+   "bytes": 6007,
+   "sourceId": "plains_sunset",
+   "sourceUrl": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/4k/plains_sunset_4k.hdr",
+   "sourcePage": "https://polyhaven.com/a/plains_sunset",
+   "licence": "CC0 1.0 (Poly Haven)"
+  },
+  {
+   "file": "ground_color.jpg",
+   "role": "ground base colour (sRGB), tiling",
+   "width": 1024,
+   "height": 1024,
+   "bytes": 214127,
+   "sourceId": "withered_grass",
+   "sourceUrl": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/withered_grass/",
+   "sourcePage": "https://polyhaven.com/a/withered_grass",
+   "licence": "CC0 1.0 (Poly Haven)"
+  },
+  {
+   "file": "ground_normal.jpg",
+   "role": "ground normal map (OpenGL convention, linear), tiling",
+   "width": 1024,
+   "height": 1024,
+   "bytes": 241202,
+   "sourceId": "withered_grass",
+   "sourceUrl": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/withered_grass/",
+   "sourcePage": "https://polyhaven.com/a/withered_grass",
+   "licence": "CC0 1.0 (Poly Haven)"
+  },
+  {
+   "file": "ground_roughness.jpg",
+   "role": "ground roughness (linear, greyscale), tiling",
+   "width": 1024,
+   "height": 1024,
+   "bytes": 117651,
+   "sourceId": "withered_grass",
+   "sourceUrl": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/withered_grass/",
+   "sourcePage": "https://polyhaven.com/a/withered_grass",
+   "licence": "CC0 1.0 (Poly Haven)"
+  }
+ ],
+ "props": [
+  {
+   "file": "props/dry_grass_tuft.glb",
+   "name": "dry_grass_tuft.glb",
+   "sourceId": "grass_medium_02",
+   "sourceUrl": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/grass_medium_02/grass_medium_02_1k.gltf",
+   "sourcePage": "https://polyhaven.com/a/grass_medium_02",
+   "licence": "CC0 1.0 (Poly Haven)",
+   "bytes": 252972,
+   "triangles": 7842,
+   "trianglesSource": 7842,
+   "materials": [
+    {
+     "name": "grass_medium_02",
+     "alphaMode": "MASK",
+     "alphaCutoff": 0.5,
+     "doubleSided": true,
+     "baseColor": "image/png"
+    }
+   ],
+   "needsAlphaTest": true,
+   "textureSize": 512,
+   "recolor": [
+    1.75,
+    1.35,
+    0.75
+   ],
+   "variants": [
+    {
+     "node": "grass_medium_02_a",
+     "triangles": 714,
+     "sizeM": [
+      0.119,
+      0.157,
+      0.12
+     ],
+     "minY": -0.003
+    },
+    {
+     "node": "grass_medium_02_b",
+     "triangles": 1760,
+     "sizeM": [
+      0.179,
+      0.18,
+      0.199
+     ],
+     "minY": -0.004
+    },
+    {
+     "node": "grass_medium_02_c",
+     "triangles": 1215,
+     "sizeM": [
+      0.262,
+      0.232,
+      0.25
+     ],
+     "minY": -0.006
+    },
+    {
+     "node": "grass_medium_02_d",
+     "triangles": 2489,
+     "sizeM": [
+      0.317,
+      0.26,
+      0.362
+     ],
+     "minY": -0.005
+    },
+    {
+     "node": "grass_medium_02_e",
+     "triangles": 1664,
+     "sizeM": [
+      0.356,
+      0.403,
+      0.433
+     ],
+     "minY": -0.003
+    }
+   ],
+   "extensionsRequired": [
+    "KHR_mesh_quantization"
+   ],
+   "notes": "grass_medium_02 with the colour texture regraded to dry gold",
+   "testScatter": {
+    "count": 240,
+    "scaleRange": [
+     1.6,
+     3.4
+    ],
+    "distanceRangeM": [
+     2,
+     20
+    ]
+   }
+  },
+  {
+   "file": "props/dry_bush.glb",
+   "name": "dry_bush.glb",
+   "sourceId": "wild_rooibos_bush",
+   "sourceUrl": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/wild_rooibos_bush/wild_rooibos_bush_1k.gltf",
+   "sourcePage": "https://polyhaven.com/a/wild_rooibos_bush",
+   "licence": "CC0 1.0 (Poly Haven)",
+   "bytes": 589260,
+   "triangles": 11029,
+   "trianglesSource": 27519,
+   "materials": [
+    {
+     "name": "wild_rooibos_bush_twigs",
+     "alphaMode": "MASK",
+     "alphaCutoff": 0.5,
+     "doubleSided": true,
+     "baseColor": "image/png"
+    },
+    {
+     "name": "wild_rooibos_bush",
+     "alphaMode": "OPAQUE",
+     "doubleSided": true,
+     "baseColor": "image/jpeg"
+    }
+   ],
+   "needsAlphaTest": true,
+   "textureSize": 512,
+   "recolor": [
+    1.7,
+    1.55,
+    1.25
+   ],
+   "variants": [
+    {
+     "node": "wild_rooibos_bush_a",
+     "triangles": 5252,
+     "sizeM": [
+      0.691,
+      0.539,
+      0.843
+     ],
+     "minY": -0.002
+    },
+    {
+     "node": "wild_rooibos_bush_b",
+     "triangles": 2511,
+     "sizeM": [
+      0.524,
+      0.54,
+      0.475
+     ],
+     "minY": -0.001
+    },
+    {
+     "node": "wild_rooibos_bush_c",
+     "triangles": 1679,
+     "sizeM": [
+      0.425,
+      0.448,
+      0.472
+     ],
+     "minY": -0.002
+    },
+    {
+     "node": "wild_rooibos_bush_d",
+     "triangles": 1070,
+     "sizeM": [
+      0.327,
+      0.419,
+      0.384
+     ],
+     "minY": -0.001
+    },
+    {
+     "node": "wild_rooibos_bush_e",
+     "triangles": 517,
+     "sizeM": [
+      0.278,
+      0.306,
+      0.166
+     ],
+     "minY": -0.001
+    }
+   ],
+   "extensionsRequired": [
+    "KHR_mesh_quantization"
+   ],
+   "notes": "colour texture brightened x1.5 (the original reads near-black when back-lit)",
+   "testScatter": {
+    "count": 9,
+    "scaleRange": [
+     1.2,
+     2.2
+    ],
+    "distanceRangeM": [
+     9,
+     19
+    ]
+   }
+  },
+  {
+   "file": "props/boulder_large.glb",
+   "name": "boulder_large.glb",
+   "sourceId": "namaqualand_boulder_03",
+   "sourceUrl": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/namaqualand_boulder_03/namaqualand_boulder_03_1k.gltf",
+   "sourcePage": "https://polyhaven.com/a/namaqualand_boulder_03",
+   "licence": "CC0 1.0 (Poly Haven)",
+   "bytes": 351708,
+   "triangles": 6000,
+   "trianglesSource": 64826,
+   "materials": [
+    {
+     "name": "boulder_03",
+     "alphaMode": "OPAQUE",
+     "doubleSided": true,
+     "baseColor": "image/jpeg"
+    }
+   ],
+   "needsAlphaTest": false,
+   "textureSize": 1024,
+   "variants": [
+    {
+     "node": "boulder_03_LOD0",
+     "triangles": 6000,
+     "sizeM": [
+      2.403,
+      1.473,
+      3.063
+     ],
+     "minY": -0.015
+    }
+   ],
+   "extensionsRequired": [
+    "KHR_mesh_quantization"
+   ],
+   "testScatter": {
+    "count": 2,
+    "scaleRange": [
+     0.35,
+     0.6
+    ],
+    "distanceRangeM": [
+     12,
+     18
+    ]
+   }
+  },
+  {
+   "file": "props/boulders_small.glb",
+   "name": "boulders_small.glb",
+   "sourceId": "namaqualand_boulders_01",
+   "sourceUrl": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/namaqualand_boulders_01/namaqualand_boulders_01_1k.gltf",
+   "sourcePage": "https://polyhaven.com/a/namaqualand_boulders_01",
+   "licence": "CC0 1.0 (Poly Haven)",
+   "bytes": 233524,
+   "triangles": 4996,
+   "trianglesSource": 40850,
+   "materials": [
+    {
+     "name": "namaqualand_rocks_01",
+     "alphaMode": "OPAQUE",
+     "doubleSided": true,
+     "baseColor": "image/jpeg"
+    }
+   ],
+   "needsAlphaTest": false,
+   "textureSize": 512,
+   "variants": [
+    {
+     "node": "namaqualand_rocks_01_a",
+     "triangles": 1962,
+     "sizeM": [
+      0.363,
+      0.251,
+      0.551
+     ],
+     "minY": -0.002
+    },
+    {
+     "node": "namaqualand_rocks_01_b",
+     "triangles": 3034,
+     "sizeM": [
+      0.339,
+      0.209,
+      0.584
+     ],
+     "minY": -0.002
+    }
+   ],
+   "extensionsRequired": [
+    "KHR_mesh_quantization"
+   ],
+   "testScatter": {
+    "count": 6,
+    "scaleRange": [
+     1,
+     3
+    ],
+    "distanceRangeM": [
+     5,
+     18
+    ]
+   }
+  },
+  {
+   "file": "props/fallen_log.glb",
+   "name": "fallen_log.glb",
+   "sourceId": "dead_tree_trunk",
+   "sourceUrl": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/dead_tree_trunk/dead_tree_trunk_1k.gltf",
+   "sourcePage": "https://polyhaven.com/a/dead_tree_trunk",
+   "licence": "CC0 1.0 (Poly Haven)",
+   "bytes": 332796,
+   "triangles": 5996,
+   "trianglesSource": 101802,
+   "materials": [
+    {
+     "name": "dead_tree_trunk",
+     "alphaMode": "OPAQUE",
+     "doubleSided": true,
+     "baseColor": "image/jpeg"
+    }
+   ],
+   "needsAlphaTest": false,
+   "textureSize": 1024,
+   "variants": [
+    {
+     "node": "dead_tree_trunk",
+     "triangles": 5996,
+     "sizeM": [
+      3.051,
+      0.291,
+      0.277
+     ],
+     "minY": -0.028
+    }
+   ],
+   "extensionsRequired": [
+    "KHR_mesh_quantization"
+   ],
+   "testScatter": {
+    "count": 1,
+    "scaleRange": [
+     1.5,
+     1.8
+    ],
+    "distanceRangeM": [
+     10,
+     14
+    ]
+   }
+  },
+  {
+   "file": "props/dry_branches.glb",
+   "name": "dry_branches.glb",
+   "sourceId": "dry_branches_medium_01",
+   "sourceUrl": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/dry_branches_medium_01/dry_branches_medium_01_1k.gltf",
+   "sourcePage": "https://polyhaven.com/a/dry_branches_medium_01",
+   "licence": "CC0 1.0 (Poly Haven)",
+   "bytes": 334476,
+   "triangles": 7993,
+   "trianglesSource": 16803,
+   "materials": [
+    {
+     "name": "dry_branches_medium_01",
+     "alphaMode": "OPAQUE",
+     "doubleSided": true,
+     "baseColor": "image/jpeg"
+    }
+   ],
+   "needsAlphaTest": false,
+   "textureSize": 512,
+   "variants": [
+    {
+     "node": "dry_branches_medium_01_c",
+     "triangles": 2672,
+     "sizeM": [
+      0.131,
+      0.143,
+      0.777
+     ],
+     "minY": -0.005
+    },
+    {
+     "node": "dry_branches_medium_01_b",
+     "triangles": 2498,
+     "sizeM": [
+      0.151,
+      0.141,
+      1.039
+     ],
+     "minY": -0.002
+    },
+    {
+     "node": "dry_branches_medium_01_a",
+     "triangles": 2823,
+     "sizeM": [
+      0.323,
+      0.341,
+      1.299
+     ],
+     "minY": -0.017
+    }
+   ],
+   "extensionsRequired": [
+    "KHR_mesh_quantization"
+   ],
+   "testScatter": {
+    "count": 5,
+    "scaleRange": [
+     1.2,
+     2
+    ],
+    "distanceRangeM": [
+     4,
+     15
+    ]
+   }
+  }
+ ]
+}
