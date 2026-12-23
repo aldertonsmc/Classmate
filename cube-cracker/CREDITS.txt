@@ -1,0 +1,11 @@
+Cube Cracker: outside work used, with licences
+
+three.js r170 and two of its add-ons (vendor/three.module.min.js, vendor/RGBELoader.js, vendor/RoundedBoxGeometry.js), by the three.js authors. Unchanged copies from npm three@0.170.0. MIT licence. https://github.com/mrdoob/three.js
+
+Studio Small 08 (studio lighting picture), by Sergej Majboroda, Poly Haven. File: art/studio_small_08_512.hdr (the 1k original made smaller, 512 x 256). Source: https://polyhaven.com/a/studio_small_08 Licence: CC0 1.0 (public domain).
+
+Fonts: Chakra Petch and Outfit, SIL Open Font Licence 1.1, from the Fontsource packages (@fontsource/chakra-petch, @fontsource/outfit). https://fontsource.org
+
+Everything else is made by the game's own code: the cubes, the mat, the timer, the lights, the wood and brass of the shelf, the icons and the screens. Sounds are made in the browser with WebAudio. There are no sound files.
+
+Questions and puzzles were written for this game.
