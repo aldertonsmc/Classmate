@@ -72,12 +72,15 @@ export function createFx(scene, renderer, { tier = 2, hdr = true } = {}) {
     iAge[i] = k === 0 ? 0 : -1; kind[i] = k; life[i] = max[i] = lifeS; grow[i] = gr; alpha[i] = a; drag[i] = dr; rotv[i] = (rnd() - 0.5) * (k === 1 ? 14 : 0.7);
     if (stretch > 2) { iSR[i * 4 + 1] = 0; rotv[i] = 0; }
     if (k === 1) { iSR[i * 4 + 1] = Math.atan2(vy, vx); rotv[i] = 0; }
+    return i;
   }
   // sunlit dust is a warm peach, a little over 1.0 so the bloom catches the thick parts
   let DC = [1.2, 0.7, 0.4], CC = [0.82, 0.27, 0.09];
   const dustCol = () => { const j = (0.88 + rnd() * 0.24) * lum; return [DC[0] * j, DC[1] * j, DC[2] * j]; };
   const clodCol = () => { const j = 0.7 + rnd() * 0.7; return [CC[0] * j, CC[1] * j, CC[2] * j]; };
-  function dust(x, y, z, vx, vy, size, lifeS, a, gr, dr = 1.6, dark = 0) { const c = dustCol(); if (dark) { const j = lum * (0.8 + rnd() * 0.3); c[0] += (CC[0] * j - c[0]) * dark; c[1] += (CC[1] * j - c[1]) * dark; c[2] += (CC[2] * j - c[2]) * dark; } spawn(0, x + (rnd() - 0.5) * 0.3, y + rnd() * 0.15, z + (rnd() - 0.5) * 0.5, vx, vy, (rnd() - 0.5) * 0.7, size, lifeS, a, c[0], c[1], c[2], rnd() < 0.5 ? 0 : 1, gr, dr); }
+  let PX = null, lightFn = null;                                // the player's x (sight line) and the dusk floodlight pools
+  const rival = z => z < -0.7;
+  function dust(x, y, z, vx, vy, size, lifeS, a, gr, dr = 1.6, dark = 0) { const c = dustCol(); if (rival(z)) { a *= 0.5; size *= 0.74; lifeS *= 0.62; } if (lightFn) { const lf = lightFn(x); c[0] *= lf; c[1] *= lf * 0.96; c[2] *= lf * 0.86; } if (dark) { const j = lum * (0.8 + rnd() * 0.3); c[0] += (CC[0] * j - c[0]) * dark; c[1] += (CC[1] * j - c[1]) * dark; c[2] += (CC[2] * j - c[2]) * dark; } spawn(0, x + (rnd() - 0.5) * 0.3, y + rnd() * 0.15, z + (rnd() - 0.5) * 0.5, vx, vy, (rnd() - 0.5) * 0.7, size, lifeS, a, c[0], c[1], c[2], rnd() < 0.5 ? 0 : 1, gr, dr); }
   function clod(x, y, z, vx, vy, big = 1) { const c = clodCol(); spawn(1, x + (rnd() - 0.5) * 0.2, y + rnd() * 0.1, z + (rnd() - 0.5) * 0.35, vx, vy, (rnd() - 0.5) * 3.2, (0.045 + rnd() * rnd() * 0.11) * big, 1.6, 1, c[0], c[1], c[2], 2, 0, 0.25, 1.5 + rnd() * 1.1); }
 
   const lanes = new Map(); let lips = [], trackLen = 0;
@@ -86,7 +89,7 @@ export function createFx(scene, renderer, { tier = 2, hdr = true } = {}) {
   function emit(type, x, y, z, vx, vy, n = 1, power = 1) {
     if (type === 'dust') {
       if (n >= 4) {                                           // landing or crash: a ring of dust that rolls out along the ground
-        const m = Math.round(n * (tier >= 1 ? 1.5 : 0.8));
+        const m = Math.round(n * (tier >= 1 ? 1.5 : 0.8) * (rival(z) ? 0.5 : 1));
         for (let i = 0; i < m; i++) { const d = i % 2 ? 1 : -1, sp = (1.8 + rnd() * 3.4) * power; dust(x + d * 0.3, y - 0.05, z, vx * 0.4 + d * sp, 0.25 + rnd() * 0.9 * power, 0.5 + rnd() * 0.4, 1.0 + rnd() * 0.9, 0.34, 1.5 + rnd(), 2.6); }
         for (let i = 0; i < 3; i++) dust(x, y + 0.2, z, vx * 0.5 + (rnd() - 0.5) * 1.5, 1.2 + rnd() * 1.6 * power, 0.8 * power, 1.6 + rnd(), 0.3, 1.4, 1.5);
         for (let i = 0; i < m * clodMul / 2; i++) clod(x, y, z, vx * 0.5 + (rnd() - 0.5) * 7, 2 + rnd() * 4.5 * power);
@@ -97,7 +100,7 @@ export function createFx(scene, renderer, { tier = 2, hdr = true } = {}) {
       if (!fresh) { l.tx = x; l.ty = y; l.acc = gap; }
       l.acc = (l.acc || 0) + dist; 
       while (l.acc >= gap) { l.acc -= gap; const f = dist > 1e-3 ? 1 - Math.min(1, Math.max(0, l.acc / dist)) : 1, px = (l.tx ?? x) + dx * f, py = (l.ty ?? y) + dy * f;
-        dust(px + (rnd() - 0.5) * 0.25, py + 0.18 + rnd() * 0.22, z, vx + 0.3 + (rnd() - 0.5) * 0.9, 0.35 + rnd() * 0.7, (1.0 + rnd() * 0.45) * Math.min(1.5, power), TRAIL_LIFE * (0.8 + rnd() * 0.5), 0.17 + rnd() * 0.06, 1.0 + rnd() * 0.7, 1.2); }
+        dust(px + (rnd() - 0.5) * 0.25, py + (rival(z) ? 0.06 : 0.18) + rnd() * 0.22, z, vx + 0.3 + (rnd() - 0.5) * 0.9, 0.35 + rnd() * 0.7, (1.0 + rnd() * 0.45) * Math.min(1.5, power), TRAIL_LIFE * (0.8 + rnd() * 0.5), 0.17 + rnd() * 0.06, 1.0 + rnd() * 0.7, 1.2); }
       l.tx = x; l.ty = y;
     } else if (type === 'roost') {
       const l = lane(z); l.t = time; l.x = x; l.y = y; l.vx = vx; l.vy = vy; l.live = true;
@@ -148,9 +151,16 @@ export function createFx(scene, renderer, { tier = 2, hdr = true } = {}) {
       } else if (k === 2) {
         vel[i3] *= d; vel[i3 + 1] *= d; iSR[i4] = Math.max(0.02, iSR[i4] + grow[i] * dt); iCol[i4 + 3] = alpha[i] * u * u;
         if (iCol[i4 + 2] > 0.6) { iCol[i4] += dt * 7; iCol[i4 + 2] -= dt * 9; }          // blue core cools towards orange
-      } else {
+      } else if (k === 0) {
         vel[i3] *= d; vel[i3 + 1] = vel[i3 + 1] * d + 0.22 * dt; vel[i3 + 2] *= d; iSR[i4] += grow[i] * dt * (0.35 + 0.65 * u); iAge[i] = 1 - u;
-        iCol[i4 + 3] = alpha[i] * Math.min(1, (1 - u) * 7) * Math.min(1, u * 1.6);
+        let al = alpha[i] * Math.min(1, (1 - u) * 7) * Math.min(1, u * 1.6);
+        if (PX !== null) {                                    // keep the race readable: thin anything level with or ahead of the player, and anything drifting towards the lens
+          const ax = iPos[i3] - PX; if (ax > -1.0) al *= 1 - 0.66 * Math.min(1, (ax + 1.0) / 1.6);
+          const zc = iPos[i3 + 2]; if (zc > 0.3) al *= Math.max(0.2, 1 - (zc - 0.3) * 1.5);
+        }
+        iCol[i4 + 3] = Math.min(al, 0.3);
+      } else if (k === 3) {                                   // confetti: light, draggy, tumbling
+        vel[i3] = vel[i3] * d + Math.sin(time * 5 + i) * 2.2 * dt; vel[i3 + 1] = vel[i3 + 1] * d - 4.2 * dt; vel[i3 + 2] *= d; iSR[i4 + 3] = 0.35 + 0.65 * Math.abs(Math.sin(time * 9 + i * 1.7)); iCol[i4 + 3] = Math.min(1, u * 5);
       }
     }
     aPos.needsUpdate = true; aSR.needsUpdate = true; aCol.needsUpdate = true; aAge.needsUpdate = true;
@@ -164,6 +174,7 @@ export function createFx(scene, renderer, { tier = 2, hdr = true } = {}) {
   }
   // one-shot bursts for race events (perfect landing, big trick, nitro hit, finish, hard landing, crash)
   function glints(x, y, z, n, speed, r, g, b) { for (let i = 0; i < n; i++) { const a = rnd() * 6.283, sp = speed * (0.3 + rnd()); spawn(2, x + (rnd() - 0.5) * 0.6, y + (rnd() - 0.5) * 0.6, z + (rnd() - 0.5) * 0.8, Math.cos(a) * sp, Math.sin(a) * sp + 1.5, (rnd() - 0.5) * 2, 0.1 + rnd() * 0.16, 0.5 + rnd() * 0.6, 1, r, g, b, 7, -0.1, 1.6); } }
+  const FW = [[3.2, 1.2, 0.3], [0.5, 2.2, 3.2], [3.0, 2.6, 0.8], [3.2, 0.6, 1.6], [0.8, 3.0, 1.4]], CF = [[1.3, 0.45, 0.12], [1.2, 1.2, 1.1], [0.1, 0.75, 0.75], [1.3, 1.0, 0.15], [0.2, 0.5, 1.3]]; let fwi = 0;
   function event(kind, x, y, z, k = 1) {
     const m = tier >= 2 ? 1 : tier === 1 ? 0.7 : 0.4;
     if (kind === 'perfect') glints(x, y + 0.5, z, 16 * m, 4, 3.2, 2.3, 0.7);
@@ -171,10 +182,12 @@ export function createFx(scene, renderer, { tier = 2, hdr = true } = {}) {
     else if (kind === 'finish') { glints(x, y + 1, z, 40 * m * k, 8, 3.2, 2.4, 0.9); glints(x, y + 1, z, 20 * m * k, 6, 3.0, 0.9, 0.3); }
     else if (kind === 'nitro' || kind === 'boost') { for (let i = 0; i < 12 * m; i++) spawn(2, x - 0.8, y - 0.1, z, -5 - rnd() * 9, (rnd() - 0.5) * 3, (rnd() - 0.5) * 2, 0.4, 0.2 + rnd() * 0.2, 0.8, 0.4, 0.8, 1.9, 7, -0.5, 3, 2.6); for (let i = 0; i < 5 * m; i++) dust(x - 0.9, y - 0.5, z, -2 - rnd() * 3, 0.4 + rnd(), 0.6, 1 + rnd(), 0.28, 1.8, 2); }
     else if (kind === 'land') { for (let i = 0; i < (4 + 8 * k) * m; i++) { const d = i % 2 ? 1 : -1; const c = dustCol(); spawn(0, x + d * 0.4, y + 0.12, z + (rnd() - 0.5) * 0.8, d * (3 + rnd() * 5) * (0.5 + k), 0.15 + rnd() * 0.3, (rnd() - 0.5), 0.45, 0.6 + rnd() * 0.5, 0.26, c[0], c[1], c[2], rnd() < 0.5 ? 0 : 1, 1.6, 3.2, 2.2); } }
+    else if (kind === 'firework') { const n = Math.round((40 + 40 * k) * m); for (let i = 0; i < n; i++) { const a = rnd() * 6.283, el = (rnd() - 0.5) * 3.1, sp = (5 + 5 * k) * (0.75 + rnd() * 0.3) * Math.cos(el); spawn(2, x, y, z, Math.cos(a) * sp, Math.sin(a) * sp + 1.2, Math.sin(el) * 3, 0.3 + rnd() * 0.24, 0.9 + rnd() * 0.7, 1, FW[fwi % FW.length][0], FW[fwi % FW.length][1], FW[fwi % FW.length][2], 7, -0.06, 1.9); } spawn(2, x, y, z, 0, 0, 0, 3.2, 0.28, 0.9, 2.4, 2.0, 1.5, 7, 4, 0); fwi++; }
+    else if (kind === 'confetti') { const n = Math.round((26 + 30 * k) * m); for (let i = 0; i < n; i++) { const c = CF[(rnd() * CF.length) | 0], j = spawn(3, x + (rnd() - 0.5) * 0.4, y, z + (rnd() - 0.5) * 2.5, (rnd() - 0.5) * 9, 5 + rnd() * 8, (rnd() - 0.5) * 2, 0.17 + rnd() * 0.12, 2.6 + rnd() * 1.6, 1, c[0] * lum, c[1] * lum, c[2] * lum, 2, 0, 1.5, 1); rotv[j] = (rnd() - 0.5) * 16; } }
     else if (kind === 'crash') { for (let i = 0; i < 14 * m; i++) clod(x, y - 0.3, z, (rnd() - 0.5) * 9, 2 + rnd() * 6, 1.3); }
   }
-  function clear() { life.fill(0); iCol.fill(0); iSR.fill(0); lanes.clear(); aPos.needsUpdate = aSR.needsUpdate = aCol.needsUpdate = true; }
-  return { emit, event, update, clear, setColours(d, c) { DC = d; CC = c; }, count: N, dispose() { scene.remove(mesh, streaks); geo.dispose(); mat.dispose(); atlas.dispose(); streaks.geometry.dispose(); sMat.dispose(); sTex.dispose(); } };
+  function clear() { PX = null; life.fill(0); iCol.fill(0); iSR.fill(0); lanes.clear(); aPos.needsUpdate = aSR.needsUpdate = aCol.needsUpdate = true; }
+  return { emit, event, update, clear, setPlayer(x) { PX = x; }, setLight(f) { lightFn = f; }, setColours(d, c) { DC = d; CC = c; }, count: N, dispose() { scene.remove(mesh, streaks); geo.dispose(); mat.dispose(); atlas.dispose(); streaks.geometry.dispose(); sMat.dispose(); sTex.dispose(); } };
 }
 
 // ---------------------------------------------------------------------------------------------------------------

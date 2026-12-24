@@ -8,7 +8,7 @@ import sys, os, math, json, struct, subprocess
 HERE = os.path.dirname(os.path.abspath(globals().get('__file__', 'export.py'))); OUT = os.environ.get('RDR_OUT') or os.path.normpath(os.path.join(HERE, '..', '..', 'models')); ART = os.path.normpath(os.path.join(HERE, '..', '..', 'art'))
 POSES = {'mx': ['attack', 'jump', 'seated', 'whip', 'superman', 'nohander'], 'bmx': ['attack', 'jump', 'nohander', 'tailwhip', 'superman'],
          'scooter': ['attack', 'jump', 'nohander', 'tailwhip', 'superman']}
-VEH_TRIS = {'mx': 30000, 'bmx': 24000, 'scooter': 14000}
+VEH_TRIS = {'mx': 33500, 'bmx': 24000, 'scooter': 14000}
 LOD = bool(os.environ.get('RDR_LOD')); SUF = '_lod' if LOD else ''      # RDR_LOD=1: rival level of detail (about 6k vehicle / 4k rider, at most 6 materials)
 if LOD: VEH_TRIS = {'mx': 6500, 'bmx': 6000, 'scooter': 4500}
 LODV = {'main_metal': 'main', 'accent_metal': 'accent', 'metal_dark': 'dark', 'rubber': 'dark', 'plate': 'metal'}
@@ -79,18 +79,21 @@ def bake_colours(targets, occluders, fixed, table, wheel=None, strength=.8, dust
         if wheel: r = np.hypot(Pw[:, 0] - wheel[0][0], Pw[:, 2] - wheel[0][2]) / wheel[1]; a = np.clip((r - .45) / .5, 0, 1) ** 1.5 * .36
         else: a = np.clip((.66 - Pw[:, 2]) / .6, 0, 1) ** 1.3 * .42
         a = a * dust * (.72 + .28 * np.sin(Pw[:, 0] * 37.) * np.sin(Pw[:, 2] * 29. + Pw[:, 1] * 41.))
-        col = np.ones((nv, 4), np.float32); mats = [m.get('final', m.name) for m in me.materials]
-        vm = np.zeros(nv, np.int32); cls = np.zeros(nv, np.int32)
+        mats = [m.get('final', m.name) for m in me.materials]; nl = len(me.loops); npy = len(me.polygons)
+        vi = np.zeros(nl, np.int32); me.loops.foreach_get('vertex_index', vi); lt = np.zeros(npy, np.int32); me.polygons.foreach_get('loop_total', lt); lp = np.repeat(np.arange(npy), lt)
+        pm = np.zeros(npy, np.int32); me.polygons.foreach_get('material_index', pm); lm = pm[lp]; cls = np.zeros(nv, np.int32)
         if 'cls' in me.attributes: me.attributes['cls'].data.foreach_get('value', cls); me.attributes.remove(me.attributes['cls'])
-        for p in me.polygons: vm[list(p.vertices)] = p.material_index
+        lcls = cls[vi]
+        if 'fcls' in me.attributes:      # round 5: class per FACE, so a vertex shared across a colour border gets each side's albedo on its own corner
+            fc = np.zeros(npy, np.int32); me.attributes['fcls'].data.foreach_get('value', fc); me.attributes.remove(me.attributes['fcls']); lcls = fc[lp]
+        col = np.ones((nl, 4), np.float32); al = a[vi]; aol = ao[vi]
         for mi, mn in enumerate(mats):
-            sel = vm == mi
-            if mn not in fixed: c = (1 - a[sel, None]) + a[sel, None] * np.array([.95, .56, .36])[None]
-            else: c = np.array(table)[np.maximum(cls[sel] - 1, 0)] * (1 - a[sel, None]) + a[sel, None] * np.array(DUST)[None]
-            col[sel, :3] = c * ao[sel, None]
-        vi = np.zeros(len(me.loops), np.int32); me.loops.foreach_get('vertex_index', vi)
+            sel = lm == mi
+            if mn not in fixed: c = (1 - al[sel, None]) + al[sel, None] * np.array([.95, .56, .36])[None]
+            else: c = np.array(table)[np.maximum(lcls[sel] - 1, 0)] * (1 - al[sel, None]) + al[sel, None] * np.array(DUST)[None]
+            col[sel, :3] = c * aol[sel, None]
         for ca in list(me.color_attributes): me.color_attributes.remove(ca)
-        ca = me.color_attributes.new('Col', 'FLOAT_COLOR', 'CORNER'); ca.data.foreach_set('color', col[vi].ravel()); me.color_attributes.active_color = ca; me.color_attributes.render_color_index = 0
+        ca = me.color_attributes.new('Col', 'FLOAT_COLOR', 'CORNER'); ca.data.foreach_set('color', col.ravel()); me.color_attributes.active_color = ca; me.color_attributes.render_color_index = 0
 PAL = dict(dark=('#16181b', .5, 0.), metal=('#b0b2b5', .32, .6), metal_dark=('#2a2c30', .42, .5), rubber=('#0e0e0f', .85, 0.), plate=('#eceae4', .35, 0.), chrome=('#d8d9dc', .2, .7), gold=('#c9a04a', .3, .6), seat=('#101114', .7, 0.))
 def palette_material(name):
     """One white material for every fixed-colour part: albedo lives in the vertex colours, roughness (G) / metalness (B) in a tiny palette texture."""
@@ -175,7 +178,7 @@ def vehicle(kind):
     MAP = dict(main='main', accent='accent', white='plate', graphic='graphic', dark='dark', blackplastic='dark', rubber='rubber', grip='dark', seat='dark', alloy='metal', cast='metal',
                steel='metal', darkmetal='metal_dark', chrome='metal', pipe='metal', anod='accent_metal', anod_main='main_metal', rim='rim', gold='metal', spring='accent', paint='main',
                griptape='rubber', lens='dark', pu='accent')
-    RATIO = dict(graphic=.14, steel=.07, alloy=.08, seat=.05, rubber=.22, rim=.3, grip=.05, pipe=.1, white=.12, spring=.12)
+    RATIO = dict(graphic=.14, steel=.07, alloy=.08, seat=.05, rubber=.34, rim=.3, grip=.05, pipe=.34, white=.12, spring=.12)
     if LOD: MAP = {k: LODV.get(v_, v_) for k, v_ in MAP.items()}
     else: MAP.update(anod='accent', anod_main='main', chrome='chrome', gold='gold', seat='seat')
     GMAP = dict(wheel_f=dict(anod='rim', anod_main='metal_dark'), wheel_r=dict(anod='rim', anod_main='metal_dark'), swingarm=dict(anod='metal', accent='metal', main='metal'), fork_lower=dict(main='accent', anod_main='accent')) if not LOD else {}
@@ -223,7 +226,7 @@ def vehicle(kind):
             me.materials.clear(); me.materials.append(FIX)
         else: me.materials.clear(); me.materials.append(M[fm])
         me.polygons.foreach_set('use_smooth', np.ones(len(me.polygons), bool))
-        try: me.set_sharp_from_angle(angle=math.radians(60 if 'smooth' in o.name else 38))
+        try: me.set_sharp_from_angle(angle=math.radians(80 if mk in ('pipe', 'chrome') else 60 if 'smooth' in o.name else 46 if mk == 'rubber' else 38))
         except Exception as e: print('sharp', e)
         n = bpy.data.objects.new('tmp', me); S.collection.objects.link(n); n.parent = par[gname]; made.setdefault((gname, MAP[mk] == 'graphic'), []).append(n)
     for o in src: bpy.data.objects.remove(o)
@@ -250,6 +253,105 @@ RIDER = {  # part prefix -> (base class, layers in shader order, target triangle
     'liner': ('black', [], 250), 'trim': ('black', [], 160), 'face': ('black', [], 100), 'grille': ('black', [], 200), 'frame': ('dark', [], 350), 'strap': ('accent', [], 200),
     'lens': ('lens', [], 200), 'bolts': ('white', [], 80)}
 
+def deci(ob, ratio, group=None):
+    md = ob.modifiers.new('d', 'DECIMATE'); md.ratio = min(1, max(ratio, .0005))
+    if group: md.vertex_group = group; md.invert_vertex_group = GINV; md.vertex_group_factor = GFAC
+    dg = bpy.context.evaluated_depsgraph_get(); me = bpy.data.meshes.new_from_object(ob.evaluated_get(dg)); ob.modifiers.remove(md); return me
+GINV = os.environ.get('RDR_GINV', '1') == '1'; GFAC = float(os.environ.get('RDR_GFAC', '1')); INTER = float(os.environ.get('RDR_INTER', '5')); BFRAC = float(os.environ.get('RDR_BFRAC', '5'))
+def chain_simplify(bm, budget):
+    """Thin the vertices along colour borders (edges between faces of different material): Douglas-Peucker per chain, removed vertices welded onto the
+    nearest kept one along the chain, so the border stays a clean shared polyline."""
+    import bmesh
+    be = [e for e in bm.edges if len(e.link_faces) == 2 and e.link_faces[0].material_index != e.link_faces[1].material_index]
+    adj = {}
+    for e in be:
+        for x, y in ((e.verts[0], e.verts[1]), (e.verts[1], e.verts[0])): adj.setdefault(x, []).append(y)
+    chains = []; seen = set()
+    def walk(v0, v1):
+        ch = [v0, v1]; seen.add(frozenset((v0.index, v1.index)))
+        while len(adj[ch[-1]]) == 2 and ch[-1] is not v0:
+            n = adj[ch[-1]][0] if adj[ch[-1]][0] is not ch[-2] else adj[ch[-1]][1]
+            if frozenset((ch[-1].index, n.index)) in seen: break
+            seen.add(frozenset((ch[-1].index, n.index))); ch.append(n)
+        return ch
+    for v in [v for v in adj if len(adj[v]) != 2]:
+        for n in adj[v]:
+            if frozenset((v.index, n.index)) not in seen: chains.append(walk(v, n))
+    for v in adj:
+        if len(adj[v]) == 2 and frozenset((v.index, adj[v][0].index)) not in seen: chains.append(walk(v, adj[v][0]))
+    def dp(P, eps):
+        n = len(P); keep = np.zeros(n, bool); keep[0] = keep[-1] = True; st = [(0, n - 1)]
+        if np.linalg.norm(P[0] - P[-1]) < 1e-9 and n > 3: m = n // 2; keep[m] = True; st = [(0, m), (m, n - 1)]
+        while st:
+            i, j = st.pop()
+            if j - i < 2: continue
+            d = P[j] - P[i]; L = np.linalg.norm(d); Q = P[i + 1:j] - P[i]
+            dist = np.linalg.norm(Q - np.outer(Q @ d / (L * L), d), axis=1) if L > 1e-9 else np.linalg.norm(Q, axis=1)
+            k = int(dist.argmax())
+            if dist[k] > eps or L > (.2 if LOD else .05): k = k if dist[k] > eps else (j - i - 2) // 2; keep[i + 1 + k] = True; st += [(i, i + 1 + k), (i + 1 + k, j)]
+        return keep
+    PP = [np.array([v.co for v in ch]) for ch in chains]
+    for eps in ((.004, .007, .011, .016) if LOD else (.0006, .0009, .0013, .0019, .0027, .0038)):
+        K = [dp(P, eps) for P in PP]
+        if sum(int(k.sum()) for k in K) <= budget: break
+    tm = {}
+    for ch, P, k in zip(chains, PP, K):
+        idx = np.flatnonzero(k); arc = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=1))])
+        for i in range(1, len(ch) - 1):
+            if k[i] or len(adj[ch[i]]) != 2: continue
+            j = np.searchsorted(idx, i); a_, b_ = idx[j - 1], idx[j]; t = ch[a_] if arc[i] - arc[a_] <= arc[b_] - arc[i] else ch[b_]
+            if ch[i] is not t and ch[i] not in tm: tm[ch[i]] = t
+    tm = {k_: v_ for k_, v_ in tm.items() if v_ not in tm}
+    if tm: bmesh.ops.weld_verts(bm, targetmap=tm)
+    return len(adj), len(adj) - len(tm), eps
+def border_verts(me):
+    n = len(me.polygons); pm = np.zeros(n, np.int32); me.polygons.foreach_get('material_index', pm); lt = np.zeros(n, np.int32); me.polygons.foreach_get('loop_total', lt)
+    vi = np.zeros(len(me.loops), np.int32); me.loops.foreach_get('vertex_index', vi); lm = np.repeat(pm, lt); lo = np.full(len(me.vertices), 99); hi = np.full(len(me.vertices), -1)
+    np.minimum.at(lo, vi, lm); np.maximum.at(hi, vi, lm); return np.flatnonzero(hi > lo)
+def cut_part(o, me, nf, base, layers, order, tgt, mw, M):
+    import bmesh
+    names = [(attr, order.index(c)) for attr, c in layers if attr in me.attributes]
+    bm = bmesh.new(); bm.from_mesh(me); bmesh.ops.triangulate(bm, faces=bm.faces); lays = [bm.verts.layers.float[a] for a, c in names]
+    for l in lays:
+        for v in bm.verts:
+            if abs(v[l]) < 1e-7: v[l] = 1e-7
+        newv = []
+        for e in [e for e in bm.edges if e.verts[0][l] * e.verts[1][l] < 0]:
+            v0, v1 = e.verts; t = min(.9, max(.1, v0[l] / (v0[l] - v1[l]))); vals = [v0[k] * (1 - t) + v1[k] * t for k in lays]
+            ne, nv = bmesh.utils.edge_split(e, v0, t)
+            for k, x in zip(lays, vals): nv[k] = x
+            nv[l] = 0.; newv.append(nv)
+        if newv: bmesh.ops.connect_verts(bm, verts=newv); bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 3])
+    m2 = bpy.data.meshes.new('cut'); bm.to_mesh(m2); bm.free(); n2 = len(m2.polygons)
+    vi = np.zeros(n2 * 3, np.int32); m2.loops.foreach_get('vertex_index', vi); F = vi.reshape(n2, 3); cls = np.full(n2, order.index(base), np.int32)
+    for a, c in names:
+        f_ = np.zeros(len(m2.vertices), np.float32); m2.attributes[a].data.foreach_get('value', f_); cls[f_[F].sum(1) < 0] = c
+    m2.polygons.foreach_set('material_index', cls); m2.polygons.foreach_set('use_smooth', np.ones(n2, bool))
+    for a in [a.name for a in m2.attributes if a.name.startswith('g_') or a.name == 'grime']: m2.attributes.remove(m2.attributes[a])
+    for k_ in order: m2.materials.append(M[k_])
+    o2 = bpy.data.objects.new('src', m2); S.collection.objects.link(o2); o2.matrix_world = mw
+    def protected(ob):
+        b = border_verts(ob.data)
+        for g in list(ob.vertex_groups): ob.vertex_groups.remove(g)
+        if len(b): ob.vertex_groups.new(name='keep').add(b.tolist(), 1., 'REPLACE')
+        bpy.context.view_layer.update(); return len(b)
+    nb0 = protected(o2); stat = None
+    if nb0:
+        m_mid = deci(o2, tgt * INTER / max(1, tris(m2)), 'keep'); bm = bmesh.new(); bm.from_mesh(m_mid); stat = chain_simplify(bm, tgt / BFRAC)
+        bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 3]); bm.to_mesh(m_mid); bm.free(); old = o2.data; o2.data = m_mid; bpy.data.meshes.remove(old); nb = protected(o2)
+    m3 = deci(o2, tgt / max(1, tris(o2.data)), 'keep' if nb0 else None) if tris(o2.data) > tgt else o2.data.copy()
+    print('PART', o.name, 'border', nb0, stat, 'tris', tris(m3), 'target', int(tgt))
+    bpy.data.objects.remove(o2)
+    pm = np.zeros(len(m3.polygons), np.int32); m3.polygons.foreach_get('material_index', pm); m3.materials.clear(); fin = []; fc = np.zeros(len(pm), np.int32); out = np.zeros(len(pm), np.int32)
+    for ci in np.unique(pm):
+        cn = order[ci]; f_ = LODR.get(cn, cn) if LOD else 'main' if cn == 'glove' else 'boot' if cn in RFIX else cn
+        if f_ not in fin: fin.append(f_); m3.materials.append(M[f_])
+        sel = pm == ci; out[sel] = fin.index(f_)
+        if not LOD and cn in RFIX: fc[sel] = RFIX.index(cn) + 1
+    m3.polygons.foreach_set('material_index', out); a_ = m3.attributes.new('fcls', 'INT', 'FACE'); a_.data.foreach_set('value', fc)
+    m3.polygons.foreach_set('use_smooth', np.ones(len(m3.polygons), bool)); m3.update()
+    n = bpy.data.objects.new('p', m3); S.collection.objects.link(n); n.matrix_world = mw; return n
+
 def rider_pose(kind, pose):
     import rider
     r = rider.make_rider(pose, dict(main=COL['main'], accent=COL['accent'], dark=COL['rider_dark'], helmet=COL['helmet'], lens=COL['lens'], number='8'), vehicle=kind)
@@ -263,6 +365,7 @@ def rider_pose(kind, pose):
     made = []; root = r['root']
     for o in [o for o in root.children if o.type == 'MESH']:
         part = o.name[len('rider_'):].split('.')[0]; key = part[:-2] if part[-2:] in ('_L', '_R') else part
+        if LOD and key in ('grille', 'bolts', 'trim', 'liner'): continue      # round 5: tiny loose-piece parts that cannot be decimated (the grille alone was 3.9k triangles)
         base, layers, target = RIDER[key]; me = o.data; nf = len(me.polygons)
         vi = np.zeros(len(me.loops), np.int32); me.loops.foreach_get('vertex_index', vi); F = vi.reshape(nf, -1)
         cls = np.full(nf, order.index(base), np.int32)
@@ -284,23 +387,16 @@ def rider_pose(kind, pose):
                 bpy.data.objects.remove(o2)
             me.uv_layers.remove(me.uv_layers['print'])
         while me.uv_layers: me.uv_layers.remove(me.uv_layers[0])
-        # split by colour class BEFORE decimating, so the graphic borders stay clean lines instead of being chewed up
-        P = np.zeros(len(me.vertices) * 3, np.float32); me.vertices.foreach_get('co', P); P = P.reshape(-1, 3); mw = o.matrix_world.copy()
-        for ci in np.unique(cls):
-            sel = cls == ci; used = np.unique(F[sel]); rem = np.full(len(P), -1); rem[used] = np.arange(len(used))
-            m2 = bpy.data.meshes.new('piece'); m2.from_pydata(P[used].tolist(), [], rem[F[sel]].tolist()); m2.update()
-            m2.polygons.foreach_set('use_smooth', np.ones(len(m2.polygons), bool)); cn = order[ci]; fin = LODR.get(cn, cn) if LOD else 'main' if cn == 'glove' else 'boot' if cn in RFIX else cn; m2.materials.append(M[fin])
-            o2 = bpy.data.objects.new('src', m2); S.collection.objects.link(o2); o2.matrix_world = mw; bpy.context.view_layer.update()
-            tgt = max(10, target * sel.sum() / nf * .1) if LOD else max(24, target * sel.sum() / nf)
-            m3 = decimated(o2, min(1, tgt / max(1, tris(m2)))); bpy.data.objects.remove(o2)
-            if not LOD and cn in RFIX: a_ = m3.attributes.new('cls', 'INT', 'POINT'); a_.data.foreach_set('value', np.full(len(m3.vertices), RFIX.index(cn) + 1, np.int32))
-            n = bpy.data.objects.new('p', m3); S.collection.objects.link(n); n.matrix_world = mw; made.append(n)
+        # round 5: the part stays ONE welded mesh. Decimate to an intermediate density, cut the mesh exactly along each graphic border (the zero line of
+        # the layer fields), then decimate to the target with every border vertex locked: clean lines and no cracks, because both sides share vertices.
+        mw = o.matrix_world.copy(); tgt = max(30, target * .16) if LOD else target
+        made.append(cut_part(o, me, nf, base, layers, order, tgt, mw, M))
     for o in list(root.children): bpy.data.objects.remove(o)
     bpy.data.objects.remove(root); bpy.context.view_layer.update()
     # number patch last so it is its own primitive; uv-less parts joined first
     nums = [o for o in made if o.name.startswith('n')]
     body = join([o for o in made if o.name.startswith('p')], 'rider'); body.data.validate()
-    if LOD and tris(body.data) > 4000:      # round 4: weld the colour pieces back together, then decimate the whole body as one mesh to about 3.9k
+    if LOD and tris(body.data) > 6000:      # round 5: parts are already welded and cut cleanly, this whole-body pass (which wrecked the mesh) is now only a safety net. round 4: weld the colour pieces back together, then decimate the whole body as one mesh to about 3.9k
         import bmesh
         bm = bmesh.new(); bm.from_mesh(body.data); bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=.0004); bm.to_mesh(body.data); bm.free()
         for _ in range(3):
@@ -315,6 +411,7 @@ def rider_pose(kind, pose):
     if not LOD: M['boot'].node_tree.nodes['Principled BSDF'].inputs['Base Color'].default_value = (1, 1, 1, 1); M['boot'].node_tree.nodes['Principled BSDF'].inputs['Roughness'].default_value = .5
     used = set(p.material_index for p in body.data.polygons)
     print('TRIS', kind, pose, total)
+    if os.environ.get('RDR_DBG'): pm_ = np.zeros(len(body.data.polygons), np.int32); body.data.polygons.foreach_get('material_index', pm_); print('DBG', [m_.name for m_ in body.data.materials], np.bincount(pm_).tolist(), len(body.data.vertices))
     def post(j):
         for m in j.get('materials', []):
             if m['name'] == 'number': m['alphaMode'] = 'MASK'; m['alphaCutoff'] = .5

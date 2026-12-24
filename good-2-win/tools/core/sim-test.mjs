@@ -1,8 +1,8 @@
 // Headless physics checks: node tools/core/sim-test.mjs   (add --calibrate to rewrite js/tracks/pars.js from the simulation)
 import { writeFileSync } from 'node:fs';
 import { buildTrack } from '../../js/track.js';
-import { TRACK_DEFS } from '../../js/tracks/index.js';
-import { DT, makeParams, createBike, stepBike, aiControl } from '../../js/physics.js';
+import { TRACK_DEFS, rivalPlan, refTimes } from '../../js/tracks/index.js';
+import { RIVAL_STATS, DT, makeParams, createBike, stepBike, aiControl, makeRivalAI, playerParams, launchBike } from '../../js/physics.js';
 const CAL = process.argv.includes('--calibrate'), VERBOSE = process.argv.includes('-v');
 const BASE = { mx: { power: 0.7, grip: 0.6, suspension: 0.8, nitro: 0.5 }, bmx: { power: 0.45, grip: 0.55, suspension: 0.4, nitro: 0.7 }, scooter: { power: 0.4, grip: 0.45, suspension: 0.3, nitro: 0.8 } };
 let fails = 0; const ok = (c, m) => { if (!c || VERBOSE) console.log((c ? '  ok   ' : '  FAIL ') + m); if (!c) fails++; };
@@ -20,15 +20,20 @@ function run(track, script, { laps = 1, params = makeParams('mx', BASE.mx), maxT
   }
   st.time = T; st.bike = b; st.done = b.x >= track.length * laps + track.startX; return st;
 }
-// a skilled player: full gas, a nitro tank that refills from perfect landings, used on the flat; start boost
-const skilled = () => { let tank = 0.35, air = false; return (b, i, T) => { i.gas = 1; i.lean = 0; if (b.airborne) air = true; else if (air) { air = false; if (b.boostT > 0.7) tank = Math.min(1, tank + 0.2); }
-  if (T < DT * 1.5) b.wheelieT = 1.5; i.nitro = ((tank > 0 && !b.airborne && b.groundTime > 0.4 && Math.abs(b.track.slopeAt(b.x + 6)) < 0.08 && Math.abs(b.track.slopeAt(b.x + 12)) < 0.22)); if (i.nitro) tank -= DT * 0.22; }; };
+// a skilled player: full gas, a trick off every real jump (which is what fills the nitro tank and earns perfect landings), nitro on
+// open ground, a boosted start. Mirrors the game's nitro economy (game.js landPlayer).
+const skilled = (boost = 1) => { let tank = 0.35, air = false, did = false, at = 0; return (b, i, T) => { i.gas = 1; i.lean = 0;
+  if (T < DT * 1.5 && boost !== null) launchBike(b, boost);
+  if (b.airborne) { air = true; at = b.airTime; if (!did && b.airTime > 0.25 && b.landIn > 0.5) { did = true; b.airStyle = true; } }
+  else if (air) { air = false; if (did && at > 0.8 && !b.crashed) tank = Math.min(1, tank + 0.13 + (b.boostT > 0.7 ? 0.12 : 0)); did = false; }
+  i.nitro = ((tank > 0 && !b.airborne && b.groundTime > 0.4 && Math.abs(b.track.slopeAt(b.x + 6)) < 0.08 && Math.abs(b.track.slopeAt(b.x + 12)) < 0.22)); if (i.nitro) tank -= DT * 0.22; }; };
 const gasOnly = (b, i) => { i.gas = 1; };
 const pars = {};
 for (const def of TRACK_DEFS) {
   const tr = buildTrack(def); const easy = def.difficulty <= 2;
   const s = run(tr, gasOnly, { laps: def.laps });
   const sk = run(tr, skilled(), { laps: def.laps });
+  ok(s.lands.filter(l => l.quality === 'perfect').length <= 3, `gas-only race: at most 3 perfect landings (${s.lands.filter(l => l.quality === 'perfect').length})`);
   console.log(`${def.name} [${def.region} d${def.difficulty}]: ${tr.length.toFixed(0)} m x ${def.laps} | gas only ${s.time.toFixed(1)} s, crashes ${s.crashes} ${s.where.join(' ')}, max air ${s.maxAir.toFixed(2)} s, top ${(s.top * 3.6).toFixed(0)} km/h | skilled ${sk.time.toFixed(1)} s (crashes ${sk.crashes} ${sk.where.join(' ')})`);
   ok(!s.bad && !sk.bad, 'no NaN / runaway ' + (s.bad || sk.bad || ''));
   ok(s.crashes === 0, `mx holding gas never crashes (${s.crashes}: ${s.where.join(' ')})`);
@@ -42,10 +47,10 @@ for (const def of TRACK_DEFS) {
     const p = makeParams(v, BASE[v]);
     if (v !== 'mx') { const g = run(tr, gasOnly, { laps: def.laps, params: p }); ok(!g.bad && g.done && (easy ? g.crashes === 0 : g.crashes <= 2), `${v} gas only: ${g.time.toFixed(1)} s, crashes ${g.crashes} ${g.where.join(' ')}`); ok(g.time * 1000 < par.bronze, `${v} gas only beats bronze`);
       const k = run(tr, skilled(), { laps: def.laps, params: makeParams(v, BASE[v]) }); ok(k.time * 1000 < par.bronze, `${v} skilled ${k.time.toFixed(1)} s beats bronze` + (k.time * 1000 < par.silver ? ', silver' : '') + (k.time * 1000 < par.gold ? ', gold' : '')); }
-    for (const skill of [0.86, 1.0]) {
-      const ai = { skill, band: 0.5, seed: 1, flair: 0.3 }; const ap = makeParams(v, { power: 0.6, grip: 0.6, suspension: 0.7, nitro: 0.5 }, { assist: 1, landTol: 1.6 });
-      const r = run(tr, (b, i) => aiControl(b, ai, b.x, b.x, i), { laps: def.laps, params: ap });
-      ok(!r.bad && r.done && r.crashes <= 3, `AI ${v} skill ${skill} ${r.bad || ""} finishes in ${r.time.toFixed(1)} s, crashes ${r.crashes} ${r.where.join(' ')}`);
+    for (const skill of [0.9, 1.08]) {
+      const ai = makeRivalAI({ style: skill < 1 ? 'wild' : 'steady', targetS: s.time / skill, total: tr.length * def.laps, seed: 3 }); const ap = makeParams(v, RIVAL_STATS, { assist: 1, landTol: 2.2 });
+      const r = run(tr, (b, i) => aiControl(b, ai, b.x - tr.startX, b.x - tr.startX, i), { laps: def.laps, params: ap });
+      ok(!r.bad && r.done && r.crashes <= 3 && r.time - s.time / skill < 3.5 + 2.5 * r.crashes && r.time - s.time / skill > (skill < 1 ? -8 : -3.5), `AI ${v} pace ${skill} ${r.bad || ""} rides to its target ${(s.time / skill).toFixed(1)} s: ${r.time.toFixed(1)} s, crashes ${r.crashes} ${r.where.join(' ')}`);
     }
   }
   const n = run(tr, (b, i) => { i.gas = 1; i.nitro = true; }, { laps: 1 }); ok(!n.bad && n.done && n.crashes <= 4, `nitro held all lap survivable (crashes ${n.crashes})`);
@@ -59,14 +64,14 @@ for (const def of TRACK_DEFS) {
   const bad = run(tr, (b, i) => { i.gas = 1; i.lean = b.airborne && b.airTime < 0.45 && b.x > 300 && b.x < 380 ? -1 : 0; }, { params: makeParams('mx', {}, { assist: 0 }) });
   ok(bad.crashes >= 1, 'half a flip with no assist crashes: ' + bad.crashes); ok(!bad.bad && bad.done, 'and the race still finishes after respawn');
   const open = run(tr, (b, i) => { i.gas = 1; b.trickOpen = b.airborne; }, {}); ok(open.crashes >= 1 && open.where.some(w => w.endsWith('trick')), 'landing with a trick still held crashes');
-  const perfect = run(tr, gasOnly, {}); ok(perfect.lands.some(l => l.quality === 'perfect' && l.big), 'perfect landings happen on a gas-only lap');
+  const perfect = run(tr, skilled(), {}); const np = perfect.lands.filter(l => l.quality === 'perfect').length; ok(np >= 1, `a trick landed level earns a perfect landing (${np} of ${perfect.lands.filter(l => l.big).length} big jumps on a skilled lap)`);
   const lazy = run(tr, (b, i) => { i.gas = 0.5; }, {}); ok(!lazy.bad && lazy.crashes === 0, `half throttle completes (${lazy.time.toFixed(1)} s)`);
   const wheelie = run(tr, (b, i) => { i.gas = 1; i.lean = -1; }, { maxT: 120 }); ok(!wheelie.bad && wheelie.done, `holding lean back all lap still finishes (crashes ${wheelie.crashes})`);
-  const b1 = run(tr, (b, i, T) => { if (T < DT * 1.5) b.bogT = 1.1; i.gas = 1; }, { maxT: 2 }), b2 = run(tr, (b, i, T) => { if (T < DT * 1.5) b.wheelieT = 1.5; i.gas = 1; }, { maxT: 2 }), b0 = run(tr, gasOnly, { maxT: 2 });
+  const b1 = run(tr, (b, i, T) => { if (T < DT * 1.5) launchBike(b, 0); i.gas = 1; }, { maxT: 2 }), b2 = run(tr, (b, i, T) => { if (T < DT * 1.5) launchBike(b, 1); i.gas = 1; }, { maxT: 2 }), b0 = run(tr, gasOnly, { maxT: 2 });
   ok(b1.bike.x < b0.bike.x - 1.5 && b2.bike.x > b0.bike.x + 1, `start: bogged ${b1.bike.x.toFixed(1)} m < normal ${b0.bike.x.toFixed(1)} m < boosted ${b2.bike.x.toFixed(1)} m after 2 s`); ok(b2.crashes === 0, 'boosted wheelie start does not loop out');
 }
 { // backflips are learnable: "hold back from the lip of a big jump, let go when level" (and just holding on) must land for a beginner
-  const NEW = { assist: 0.775, flipAssist: 1, landTol: 1.165, perfectTol: 0.236 };       // what game.js gives a player at the default difficulty
+  const NEW = (({ assist, flipAssist, landTol, perfectTol }) => ({ assist, flipAssist, landTol, perfectTol }))(playerParams('mx', BASE.mx, 0.3));       // what game.js gives a player at the default difficulty
   for (const v of ['mx', 'bmx', 'scooter']) {
     let tracksOk = 0, tracksHold = 0; const notes = [];
     for (const def of TRACK_DEFS) {
@@ -89,5 +94,46 @@ for (const def of TRACK_DEFS) {
   }
   const tr = buildTrack(TRACK_DEFS[0]); const hop = run(tr, gasOnly, {}); ok(!hop.lands.some(l => l.quality === 'perfect' && l.airTime <= 0.6), 'no perfect landing from a hop under 0.6 s');
 }
-if (CAL) { writeFileSync(new URL('../../js/tracks/pars.js', import.meta.url), '// Generated by tools/core/sim-test.mjs --calibrate. gold = skilled run + 3.5%, silver = gas-only + 3%, bronze = gas-only + 20%.\nexport const PARS = ' + JSON.stringify(pars, null, 1) + ';\n'); console.log('wrote pars.js'); }
+// ---- the race: three player models against the real rivals on all 12 tracks ----
+const refs = {};
+const soloTime = (def, v, script, sb) => { const tr = buildTrack(def), p = playerParams(v, BASE[v], 0.3); const r = run(tr, (b, i, T) => { if (T < DT * 1.5 && sb !== null) launchBike(b, sb); script(b, i, T); }, { laps: def.laps, params: p }); return r; };
+if (CAL) for (const def of TRACK_DEFS) { refs[def.id] = {}; for (const v of ['mx', 'bmx', 'scooter']) { const g = soloTime(def, v, gasOnly, null), k = soloTime(def, v, skilled(1), null); refs[def.id][v] = [+g.time.toFixed(2), +Math.min(k.time, g.time - 1).toFixed(2)]; } }
+function simRace(def, v, diff, model, { handicap = null, boost = null, n = 3 } = {}) {
+  const tr = buildTrack(def), total = tr.length * def.laps, plan = rivalPlan(def, { vehicle: v, diff, n });
+  
+  const pp = playerParams(v, BASE[v], diff, handicap), pb = createBike(tr, pp, tr.startX), pin = { gas: 0, brake: 0, lean: 0, nitro: false };
+  if (handicap && handicap.startDelayMs) pb.holdT = handicap.startDelayMs / 1000;
+  const script = model === 'gas' ? gasOnly : skilled(null); if (boost !== null) launchBike(pb, boost);
+  const R = plan.map((pl, i) => ({ pl, b: createBike(tr, makeParams(pl.vehicle, RIVAL_STATS, { assist: 1, landTol: 2.2 }), tr.startX - 0.25 * (i + 1)), ai: makeRivalAI({ style: pl.style, targetS: pl.targetS, total, seed: def.seed + i * 7, cap: pl.cap }), inp: { gas: 0, brake: 0, lean: 0, nitro: false, top: 1 }, t: 0, crashes: 0 }));
+  let T = 0, pt = 0, perfect = 0, lead3 = 0, maxGap = 0, crashes = 0; const fin = tr.startX + total;
+  while (T < 400 && (!pt || R.some(r => !r.t))) { T += DT;
+    if (!pt) { script(pb, pin, T); stepBike(pb, pin, DT); for (const e of pb.events) { if (e.type === 'land' && e.quality === 'perfect') perfect++; if (e.type === 'crash') crashes++; } pb.events.length = 0; if (pb.x >= fin) pt = T; }
+    for (const r of R) if (!r.t) { aiControl(r.b, r.ai, pb.x - tr.startX, r.b.x - tr.startX, r.inp, DT); stepBike(r.b, r.inp, DT); for (const e of r.b.events) if (e.type === 'crash') r.crashes++; r.b.events.length = 0; if (r.b.x >= fin) r.t = T; }
+    if (Math.abs(T - 3) < DT / 2) lead3 = pb.x - Math.max(...R.map(r => r.b.x));
+    if (!pt && T > 8) maxGap = Math.max(maxGap, Math.min(...R.map(r => Math.abs(r.b.x - pb.x))) / 17);
+  }
+  const times = R.map(r => r.t || 999).sort((a, b) => a - b), pos = 1 + times.filter(t => t < pt).length;
+  return { pos, pt, times, margin: times[0] - pt, perfect, lead3, maxGap, crashes, mistakes: R.reduce((a, r) => a + r.ai.mistakes, 0), rc: R.reduce((a, r) => a + r.crashes, 0), names: R.map(r => `${r.pl.name.split(' ')[0]}/${r.pl.style} ${(r.t || 999).toFixed(1)}`) };
+}
+if (CAL) { const body = '// Generated by tools/core/sim-test.mjs --calibrate. gold = skilled run + 3.5%, silver = gas-only + 3%, bronze = gas-only + 20%.\nexport const PARS = ' + JSON.stringify(pars, null, 1) + ';\n// Race reference times in seconds per vehicle: [throttle only, a trick off every big jump with the nitro spent well]. Rival targets hang off these.\nexport const REF = ' + JSON.stringify(refs) + ';\n'; writeFileSync(new URL('../../js/tracks/pars.js', import.meta.url), body); console.log('wrote pars.js (run again without --calibrate to test against it)'); }
+TRACK_DEFS.forEach((def, idx) => {
+  const line = [];
+  for (const [v, diffs] of [['mx', [0.15, 0.3, 0.45]], ['bmx', [0.3]], ['scooter', [0.3]]]) for (const d of diffs) {
+    const g = simRace(def, v, d, 'gas'), k = simRace(def, v, d, 'skilled', { boost: 1 }), tag = `${def.id} ${v} d${d}`;
+    line.push(`${v} d${d}: gas P${g.pos} (${g.margin.toFixed(1)}), skilled P${k.pos} (+${k.margin.toFixed(1)}${k.crashes ? ' x' + k.crashes : ''})`);
+    if (idx < 2) ok(g.pos <= 3, `${tag}: a gas-only beginner podiums on the first two tracks (P${g.pos}, ${g.names.join(', ')} vs ${g.pt.toFixed(1)})`);
+    else ok(g.pos >= 3, `${tag}: gas only finishes 3rd or 4th (P${g.pos}, ${g.names.join(', ')} vs ${g.pt.toFixed(1)})`);
+    const { gas: rg, skilled: rs } = refTimes(def, v); ok((k.pos === 1 || (k.crashes > 0 && k.pos === 2 && k.margin > -1.5)) && k.margin < (idx < 2 ? 9 : d < 0.3 ? 2 + 0.4 * (rg - rs) : 5), `${tag}: tricks + nitro + good jumps wins by a small margin (P${k.pos}, ${k.margin.toFixed(2)} s; ${k.names.join(', ')} vs ${k.pt.toFixed(1)})`);
+    ok(g.perfect <= 3, `${tag}: gas-only race has at most 3 perfect landings (${g.perfect})`);
+    // a rookie is judged on the throttle-only rider (a skilled rider on the rookie setting is meant to ride away); pro on the skilled one
+    { const m = d < 0.3 ? g.maxGap : idx > 1 ? k.maxGap : Math.max(k.maxGap, g.maxGap); ok(m < (def.difficulty >= 5 ? 8 : 6.5), `${tag}: there is always a rival close by (never more than ${m.toFixed(1)} s to the nearest)`); }
+    ok(g.rc + k.rc <= 8, `${tag}: rivals mostly stay on (${g.rc + k.rc} crashes), mistakes ${g.mistakes}`);
+    if (v === 'mx' && d === 0.3) { ok(k.lead3 >= 3.6 && k.lead3 < 9.5 && g.lead3 < 3.5, `${tag}: full holeshot boost leads by two bike lengths at 3 s (${k.lead3.toFixed(1)} m; no boost ${g.lead3.toFixed(1)} m)`);
+      const bog = simRace(def, v, d, 'gas', { boost: 0 }); ok(bog.lead3 < g.lead3 - 1.5 && bog.lead3 > g.lead3 - 7, `${tag}: zero boost bogs (${bog.lead3.toFixed(1)} m vs ${g.lead3.toFixed(1)} m at 3 s)`);
+      const hc = simRace(def, v, d, 'skilled', { boost: 1, handicap: { startDelayMs: 3000, powerScale: 0.9 } }); ok(hc.pt > k.pt + 2.5, `${tag}: handicap (3 s delay, 90% power) costs time (${hc.pt.toFixed(1)} vs ${k.pt.toFixed(1)})`); }
+  }
+  if (def.regionId === 'high-country') { const tr = buildTrack(def), p = playerParams('scooter', BASE.scooter, 0.3); let slow = 0, tot = 0; const r = run(tr, (b, i, T) => { i.gas = 1; if (T > 4 && !b.crashed && b.respawnT <= 0) { tot++; if (b.speed < 6) slow++; } }, { laps: def.laps, params: p });
+    ok(r.done && r.crashes <= 1 && slow / tot < 0.04, `${def.id}: scooter climbs High Country (crashes ${r.crashes} ${r.where.join(' ')}, ${(100 * slow / tot).toFixed(1)}% of the race under 22 km/h, ${r.time.toFixed(1)} s)`); }
+  console.log(`race ${def.id}: ${line.join(' | ')}`);
+});
 console.log(fails ? `\n${fails} FAILED` : '\nall passed'); process.exit(fails ? 1 : 0);

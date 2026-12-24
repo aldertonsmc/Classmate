@@ -24,6 +24,10 @@ for (const [k, make] of Object.entries(KINDS)) for (let y = 2; y <= 6; y++) for 
   if (k === 'sprocket') { const { rack, ok } = z.test; let pairs = 0; for (let i = 0; i < rack.length; i++) for (let j = i + 1; j < rack.length; j++) if (ok(rack[i], rack[j])) pairs++;
     if (pairs !== 1) fail(k, y, pairs + ' right pairs on the rack (want exactly 1)', z); if (new Set(rack).size !== rack.length || rack.length < 5) fail(k, y, 'rack has repeats or too few sprockets', z);
     if (y === 2 && Math.max(...rack) > 10) fail(k, y, 'Year 2 sprocket above 10', z); }
+  // round 5: tyre jobs never add or share pressures between tyres; the answer is on the pump's scale and is not where the pump starts
+  if (k === 'tyres') { if (/altogether|to share|for both|in total|compressor has/i.test(z.story)) fail(k, y, 'tyre pressures do not add', z);
+    const t = z.test, mx = +/max="(\d+)"/.exec(z.html)[1]; if (!(t.target > t.start && t.target <= mx && Number.isInteger(t.target))) fail(k, y, `target ${t.target} is off the pump (${t.start} to ${mx})`, z);
+    if (y === 6 && !/\d\/\d of the rear/.test(z.story)) fail(k, y, 'Year 6 tyre job is a fraction of the rear pressure', z); }
   if (k === 'tyres') { const m = /(\d+) psi/.exec(z.story); if (y === 2 && +m[1] > 20) fail(k, y, 'Year 2 tyre sum above 20', z); }
 }
 console.log(bad ? `${bad} problems in ${n} jobs` : `all ${n} workshop jobs fine`); process.exit(bad ? 1 : 0);

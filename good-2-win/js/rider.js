@@ -99,7 +99,7 @@ function prep(root, colours, shadow, gtex) {
 const POSE_XF = { attack: [0, 0, 0, 0, 0], seated: [-0.08, 0.36, 0.06, -0.04, -0.05], jump: [-0.08, 0.36, 0.1, 0, 0.06], superman: [0.34, 1.02, -1.05, 0, 0.05], nohander: [-0.08, 0.36, 0.5, 0, 0.05], heelclicker: [0.34, 1.02, -0.35, 0, 0.22], whip: [-0.08, 0.36, 0.12, 0, 0.05], tailwhip: [0.3, 0.9, 0.1, 0, 0.35], crash: [0, 0.8, 0, 0, 0] };
 const FEET = { mx: [-0.08, 0.36], bmx: [-0.1, 0.29], scooter: [0, 0.12] };
 
-export function createRider(assets, { vehicle = 'mx', colours = {}, shadow = false, number = '', lod = false, ghost = false } = {}) {
+export function createRider(assets, { vehicle = 'mx', colours = {}, shadow = false, number = '', lod = false, ghost = false, tint = null } = {}) {
   const p = VEHICLE_PHYS[vehicle] || VEHICLE_PHYS.mx; let sag0 = 0.07;
   const col = { main: '#ff7a3d', accent: '#f4f1ea', dark: '#1b1d24', helmet: '#ff7a3d', ...colours }; if (!col.rim) col.rim = col.main;
   const group = new THREE.Group(), root = new THREE.Group(), tilt = new THREE.Group(), bikeSpin = new THREE.Group(); group.add(root); root.add(tilt); tilt.add(bikeSpin);
@@ -119,7 +119,8 @@ export function createRider(assets, { vehicle = 'mx', colours = {}, shadow = fal
   for (const k in set) { meshes[k] = prep(set[k].clone(true), col, shadow); if (ntex) setNumber(meshes[k], ntex); meshes[k].visible = false; riderHold.add(meshes[k]); }
   if (!meshes.attack) { meshes.attack = prep(placeholderRider(), col, shadow); riderHold.add(meshes.attack); }
   const fit = new THREE.Vector3(); if (vehicle !== 'mx' && !(assets.riders[vehicle] && assets.riders[vehicle].attack) && !useLod) fit.set(vehicle === 'scooter' ? 0.05 : 0.02, vehicle === 'scooter' ? -0.12 : -0.05, 0);
-  if (ghost) group.traverse(o => { if (!o.isMesh) return; const conv = m => { const c = m.clone(); c.transparent = true; c.opacity = 0.34; c.depthWrite = false; if (c.color) c.color.lerp(new THREE.Color('#bfe6ff'), 0.6); if (c.emissive) c.emissive.set('#3a6a8a'); return c; }; o.material = Array.isArray(o.material) ? o.material.map(conv) : conv(o.material); o.castShadow = false; o.renderOrder = 3; });
+  if (ghost) group.traverse(o => { if (!o.isMesh) return; const conv = m => { const c = m.clone(); c.transparent = true; c.opacity = tint ? 0.46 : 0.34; c.depthWrite = false; if (c.color) c.color.lerp(new THREE.Color(tint || '#bfe6ff'), tint ? 0.72 : 0.6); if (c.emissive) { c.emissive.set(tint || '#3a6a8a'); if (tint) c.emissive.multiplyScalar(0.35); } return c; }; o.material = Array.isArray(o.material) ? o.material.map(conv) : conv(o.material); o.castShadow = false; o.renderOrder = 3; });
+  const headP = new THREE.Vector3(); if (front) { bike.updateMatrixWorld(true); front.getWorldPosition(headP); }
   const feet = FEET[vehicle] || FEET.mx;
   const cur = { px: 0, py: 0, rz: 0, dx: 0, dy: 0 }; let shown = null, spinR = 0, spinF = 0, roll = 0, yaw = 0, whipSpin = 0, whipDir = 1, barA = 0, crankA = 0, wv = 0, clock = 0, lay = 0, susR = 0, susF = 0;
   let bob = 0, bobV = 0, airT = 0, wasAir = false, leanS = 0, popS = 0;
@@ -154,7 +155,10 @@ export function createRider(assets, { vehicle = 'mx', colours = {}, shadow = fal
     if (tw && !whipSpin) whipDir = kl ? -1 : 1;
     // tailwhip: the bike spins flat under the rider and always finishes the turn it is on
     if (tw) whipSpin += dt * 12.5; else if (whipSpin > 0) { const target = Math.ceil(whipSpin / (Math.PI * 2) - 0.05) * Math.PI * 2; whipSpin = Math.min(target, whipSpin + dt * 16); if (whipSpin >= target) whipSpin = 0; }
-    bikeSpin.rotation.y = whipSpin * whipDir; bikeSpin.position.y = whipSpin ? -0.12 * Math.sin(Math.min(1, whipSpin) * Math.PI * 0.5) : 0;
+    // (manifest round 5) the frame or deck swings about the steering axis while the bars stay in the rider's hands: the whole bike turns
+    // about the head tube and the `front` assembly is turned back by the same angle
+    { const th = whipSpin * whipDir, cs = Math.cos(th), sn2 = Math.sin(th); bikeSpin.rotation.y = th; bikeSpin.position.set(headP.x - (headP.x * cs + headP.z * sn2), 0, headP.z - (-headP.x * sn2 + headP.z * cs));
+      if (front0 && (barA || th)) front.quaternion.copy(front0).multiply(qY.setFromAxisAngle(AX_Y, barA - th)); }
     if (s.crashed && !meshes.crash) pose = meshes.superman ? 'superman' : 'attack';
     const mesh = meshes[pose] ? pose : 'attack';
     if (shown !== mesh) { for (const n in meshes) meshes[n].visible = n === mesh; if (shown) popS = 1; shown = mesh; }

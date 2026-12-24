@@ -11,33 +11,33 @@ export const STAT_LABEL = { power: 'Power', grip: 'Grip', suspension: 'Suspensio
 
 const tyreSvg = id => `<svg class="tyre" id="${id}" viewBox="0 0 120 120"><g class="tw"><circle cx="60" cy="60" r="46" fill="none" stroke="#17191d" stroke-width="20"/><circle cx="60" cy="60" r="46" fill="none" stroke="#2c3038" stroke-width="20" stroke-dasharray="5 7.04"/><circle cx="60" cy="60" r="33" fill="none" stroke="var(--c)" stroke-width="4"/><g stroke="#cfd6de" stroke-width="2">${Array.from({ length: 12 }, (_, i) => `<path d="M60 60L60 28" transform="rotate(${i * 30} 60 60)"/>`).join('')}</g><circle cx="60" cy="60" r="7" fill="#cfd6de"/></g></svg>`;
 
-// 1. tyre pressure: drag one slider to share the air
+// 1. tyre pressure: pump one tyre to the pressure it needs. Each tyre has its own pressure: pressures are never added together.
 function tyres(year) {
-  let total, front, step = 1, story, rule, working, fixedRear = null, topic;
+  let set = 'f', start = 0, other, target, max, story, working, topic;
   if (year <= 3) {
-    total = year === 2 ? R(14, 20) : R(26, 48); const rear = R(Math.ceil(total * 0.4), Math.floor(total * 0.65)); front = total - rear; fixedRear = rear; topic = 'Subtraction';
-    story = `The two tyres need ${total} psi altogether. The rear has ${rear} psi.`; rule = 'Pump the front tyre to the right amount.'; working = `${total} − ${rear} = ${front}, so the front needs ${front} psi`;
+    target = year === 2 ? R(12, 20) : R(26, 48); start = year === 2 ? R(4, target - 3) : R(9, target - 8); other = target + pick([2, 3, 4]); topic = year === 2 ? 'Subtraction' : 'Addition and subtraction';
+    story = `The front tyre needs ${target} psi. It has ${start} psi. Pump in what is missing.`; working = `${target} − ${start} = ${target - start}, so pump in ${target - start} more to reach ${target} psi`; max = target + 6;
   } else if (year === 4) {
-    front = R(8, 15); total = front * 3; topic = 'Multiplication';
-    story = `The compressor has ${total} psi to share between the tyres.`; rule = 'The rear needs exactly twice as much as the front.'; working = `${front} + ${front * 2} = ${total}, and ${front * 2} is twice ${front}`;
+    set = 'b'; other = R(8, 15); target = other * 2; start = 0; topic = 'Multiplication'; max = 36;
+    story = `The front tyre is at ${other} psi. The rear must be exactly twice that. Pump the rear.`; working = `2 × ${other} = ${target}, so the rear needs ${target} psi`;
   } else if (year === 5) {
-    front = R(9, 15); const more = pick([2, 4, 6]); total = front * 2 + more; topic = 'Two-step problems';
-    story = `The compressor has ${total} psi to share between the tyres.`; rule = `The rear needs ${more} psi more than the front.`; working = `${total} − ${more} = ${total - more}, half is ${front}: front ${front}, rear ${front + more}`;
+    other = R(11, 17) * 2; const add = pick([2, 3, 4]); target = other / 2 + add; topic = 'Two-step problems'; max = 30;
+    story = `The rear is at ${other} psi. For sand, the front needs half of that plus ${add} psi.`; working = `Half of ${other} is ${other / 2}, and ${other / 2} + ${add} = ${target} psi`;
   } else {
-    const k = R(4, 8), [a, b] = pick([[2, 3], [3, 4], [3, 5], [1, 3]]); front = a * k; total = (a + b) * k; topic = 'Fractions';
-    story = `The compressor has ${total} psi to share between the tyres.`; rule = `The front tyre gets ${a}/${a + b} of it.`; working = `1/${a + b} of ${total} is ${k}, so the front gets ${a} × ${k} = ${front} psi`;
+    const [a, b] = pick([[2, 5], [3, 5], [3, 4], [2, 3], [5, 6], [3, 8], [5, 8]]), k = R(Math.ceil(24 / b), Math.floor(40 / b)); other = b * k; target = a * k; topic = 'Fractions'; max = 40;
+    story = `The front runs at ${a}/${b} of the rear's ${other} psi. Pump the front.`; working = `1/${b} of ${other} is ${k}, so ${a}/${b} is ${a} × ${k} = ${target} psi`;
   }
-  const max = fixedRear != null ? total : total;
-  return { kind: 'tyres', stat: 'grip', title: 'Tyre pressure', topic, story: story + ' ' + rule,
-    html: `<div class="wz-tyres"><div class="ty"><div class="lab">Front</div>${tyreSvg('ty-f')}<b id="ty-fv">0</b><span>psi</span></div>
-      <div class="ty-mid"><div class="lab">${fixedRear != null ? 'Air pump' : 'Share the air'}</div><input type="range" class="rng" id="ty-r" min="0" max="${max}" step="${step}" value="0"><div class="ty-tot">${fixedRear != null ? 'Target for both: ' : 'In the compressor: '}<b>${total} psi</b></div></div>
-      <div class="ty"><div class="lab">Rear</div>${tyreSvg('ty-b')}<b id="ty-bv">${fixedRear ?? total}</b><span>psi</span></div></div>`,
+  const F = set === 'f';
+  return { kind: 'tyres', stat: 'grip', title: 'Tyre pressure', topic, story, test: { target, start, other },
+    html: `<div class="wz-tyres"><div class="ty ${F ? 'set' : ''}"><div class="lab">Front</div>${tyreSvg('ty-f')}<b id="ty-fv">${F ? start : other}</b><span>psi</span></div>
+      <div class="ty-mid"><div class="lab">Air pump: ${F ? 'front' : 'rear'} tyre</div><input type="range" class="rng" id="ty-r" min="${start}" max="${max}" step="1" value="${start}"><div class="ty-tot">${F ? 'Rear' : 'Front'} tyre: <b>${other} psi</b></div></div>
+      <div class="ty ${F ? '' : 'set'}"><div class="lab">Rear</div>${tyreSvg('ty-b')}<b id="ty-bv">${F ? other : start}</b><span>psi</span></div></div>`,
     mount(root, fx) {
       const r = root.querySelector('#ty-r'), fv = root.querySelector('#ty-fv'), bv = root.querySelector('#ty-bv'), tf = root.querySelector('#ty-f .tw'), tb = root.querySelector('#ty-b .tw');
-      const sync = () => { const v = +r.value, rear = fixedRear ?? fx2(total - v); fv.textContent = v; bv.textContent = rear;
-        tf.style.transform = `scale(${0.8 + 0.2 * v / max})`; tb.style.transform = `scale(${0.8 + 0.2 * rear / max})`; fx.sound.air(v / max); };
-      r.addEventListener('input', sync); tf.style.transform = 'scale(.8)'; tb.style.transform = `scale(${0.8 + 0.2 * (fixedRear ?? total) / max})`;
-      return { check: () => ({ right: Math.abs(+r.value - front) < 1e-6, working }) };
+      const sc = v => `scale(${0.8 + 0.2 * Math.min(1, v / max)})`, mine = F ? tf : tb, num = F ? fv : bv;
+      const sync = () => { const v = +r.value; num.textContent = v; mine.style.transform = sc(v); fx.sound.air(v / max); };
+      r.addEventListener('input', sync); tf.style.transform = sc(F ? start : other); tb.style.transform = sc(F ? other : start);
+      return { check: () => ({ right: +r.value === target && +r.value !== start, working }) };
     } };
 }
 

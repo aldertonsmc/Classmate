@@ -1,23 +1,30 @@
-// Keyboard: Right/Up/W gas, Left/Down/S brake, A/D or Left/Right lean (rotation in the air), Space nitro, 1-4 or Shift+arrows tricks.
+// Keyboard. Gas never leans: Up/W gas, Down/S brake, Left/A lean back, Right/D lean forward (rotation in the air), Space nitro,
+// tricks on I J K L (up, left, down, right) or Shift + an arrow. Keys 1-4 still work as tricks for old habits.
 // Sends to its own input source ('kb'), so touch buttons and the keyboard never wipe each other.
+export const KEYMAP = {
+  gas: ['ArrowUp', 'KeyW'], brake: ['ArrowDown', 'KeyS'], leanBack: ['ArrowLeft', 'KeyA'], leanForward: ['ArrowRight', 'KeyD'], nitro: ['Space', 'KeyN'],
+  trickUp: ['KeyI', 'Digit1'], trickDown: ['KeyK', 'Digit2'], trickLeft: ['KeyJ', 'Digit3'], trickRight: ['KeyL', 'Digit4'], trickShift: ['ShiftLeft', 'ShiftRight'],
+};
+// For help screens: [action, keys shown to the player]
+export const KEY_HELP = [
+  ['Gas', 'Up or W'], ['Brake', 'Down or S'], ['Lean back (backflip in the air)', 'Left or A'], ['Lean forward (frontflip in the air)', 'Right or D'], ['Nitro', 'Space'],
+  ['Tricks in the air', 'I J K L, or Shift + arrows'],
+];
 export function attachKeyboard(game, target = window) {
-  const k = new Set(); const TR = { Digit1: 'up', Digit2: 'down', Digit3: 'left', Digit4: 'right' }, AR = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' };
+  const k = new Set(), any = list => list.some(c => k.has(c));
+  const TR = { up: KEYMAP.trickUp, down: KEYMAP.trickDown, left: KEYMAP.trickLeft, right: KEYMAP.trickRight }, AR = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' };
   const push = () => {
-    const sh = k.has('ShiftLeft') || k.has('ShiftRight'); let trick = null;
-    for (const c in TR) if (k.has(c)) trick = TR[c];
+    const sh = any(KEYMAP.trickShift); let trick = null;
+    for (const d in TR) if (any(TR[d])) trick = d;
     if (sh) for (const c in AR) if (k.has(c)) trick = AR[c];
-    const air = game.state && game.state.airborne;
-    let gas = (k.has('ArrowUp') || k.has('KeyW') || (k.has('ArrowRight') && !air)) && !sh ? 1 : 0;
-    const brake = (k.has('ArrowDown') || k.has('KeyS') || (k.has('ArrowLeft') && !air && !k.has('ArrowRight'))) && !sh ? 1 : 0;
-    let lean = 0; if (k.has('KeyA')) lean -= 1; if (k.has('KeyD')) lean += 1;
-    if (air && !sh) { if (k.has('ArrowLeft')) lean -= 1; if (k.has('ArrowRight')) { lean += 1; gas = 1; } }
-    game.setInput({ gas, brake, lean: Math.max(-1, Math.min(1, lean)), trick, nitro: k.has('Space') || k.has('KeyN') }, 'kb');
+    const arrow = c => k.has(c) && !sh;                       // with Shift held the arrows are tricks only
+    const gas = arrow('ArrowUp') || k.has('KeyW') ? 1 : 0, brake = arrow('ArrowDown') || k.has('KeyS') ? 1 : 0;
+    let lean = 0; if (arrow('ArrowLeft') || k.has('KeyA')) lean -= 1; if (arrow('ArrowRight') || k.has('KeyD')) lean += 1;
+    game.setInput({ gas, brake, lean, trick, nitro: any(KEYMAP.nitro) }, 'kb');
   };
   const dn = e => { if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault(); if (e.repeat) return; k.add(e.code); push(); };
   const up = e => { k.delete(e.code); push(); };
   const blur = () => { k.clear(); push(); };
   target.addEventListener('keydown', dn); target.addEventListener('keyup', up); window.addEventListener('blur', blur);
-  // arrow keys change meaning when the bike leaves the ground: re-read on the game's own take-off / landing event (no polling)
-  const off = game.on ? game.on('air', push) : null;
-  return () => { target.removeEventListener('keydown', dn); target.removeEventListener('keyup', up); window.removeEventListener('blur', blur); if (typeof off === 'function') off(); };
+  return () => { target.removeEventListener('keydown', dn); target.removeEventListener('keyup', up); window.removeEventListener('blur', blur); };
 }

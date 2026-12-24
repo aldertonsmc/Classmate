@@ -26,7 +26,8 @@ export function createHud(root, cb = {}) {
     <div class="hp h-banner"><span></span></div>
     <div class="hp h-crash"><b></b><span>Back on the bike</span></div>
     <div class="h-coach" hidden><div class="cc"><small></small><b></b><span></span></div></div>
-    <div class="hp h-keys">Arrows or WASD ride and lean · Space nitro · 1 to 4 tricks in the air · P pause</div>
+    <div class="hp h-keys">Up or W gas · Down or S brake · Left or A lean back · Right or D lean forward · Space nitro · J K L I tricks in the air · P pause</div>
+    <div class="hp h-flip"><svg viewBox="0 0 60 60"><circle cx="30" cy="30" r="25"/><circle class="k" cx="30" cy="30" r="25" pathLength="100"/></svg><b>Flip</b></div>
     <button class="tc t-lb" data-k="back">${ICON.back}<em>Lean back</em></button>
     <button class="tc t-lf" data-k="fwd">${ICON.fwd}<em>Lean forward</em></button>
     <button class="tc t-brk" data-k="brake">Brake</button>
@@ -39,6 +40,7 @@ export function createHud(root, cb = {}) {
   const $ = s => root.querySelector(s);
   const el = { p: $('.h-pos .p'), o: $('.h-pos .o'), of: $('.h-pos .of'), posPill: $('.h-pos'), l: $('.h-lap .l'), t: $('.h-lap .t'), nb: $('.nbar'), ni: $('.nbar i'), prog: $('.h-prog'), spd: $('.h-spd b'), tach: [...root.querySelectorAll('.tach i')],
     trick: $('.h-trick'), msg: $('.h-msg'), pause: $('.pause'), trk: $('.t-trk'), nit: $('.t-nit'), keys: $('.h-keys'), score: $('.h-score'), scoreB: $('.h-score b'), combo: $('.h-combo'), comboB: $('.h-combo b'), comboK: $('.h-combo .k'), split: $('.h-split'), banner: $('.h-banner') };
+  const flipEl = $('.h-flip'), flipK = $('.h-flip .k'), flipB = $('.h-flip b');
   let game = null, paused = false, active = false, airborne = false, lastPos = 0, trickTimer = 0, msgTimer = 0, comboTimer = 0, mode = 'race', score = 0, shown = 0, bestLap = 0, laps = 0, tachLit = -1, lastLap = 1;
   const held = { gas: false, brake: false, back: false, fwd: false, nitro: false };
   const keys = { gas: false };
@@ -90,8 +92,8 @@ export function createHud(root, cb = {}) {
   }
   window.addEventListener('keydown', e => { if (!active) return;
     if (e.key === 'p' || e.key === 'P' || e.key === 'Escape') { setPaused(!paused); e.preventDefault(); }
-    if (['ArrowRight', 'ArrowUp', 'w', 'W'].includes(e.key)) keys.gas = true; });
-  window.addEventListener('keyup', e => { if (['ArrowRight', 'ArrowUp', 'w', 'W'].includes(e.key)) keys.gas = false; });
+    if (['ArrowUp', 'w', 'W'].includes(e.key)) keys.gas = true; });
+  window.addEventListener('keyup', e => { if (['ArrowUp', 'w', 'W'].includes(e.key)) keys.gas = false; });
   document.addEventListener('visibilitychange', () => { if (document.hidden && active && !paused) setPaused(true); });
   window.addEventListener('blur', () => { for (const k in held) held[k] = false; keys.gas = false; push(); });
 
@@ -109,6 +111,12 @@ export function createHud(root, cb = {}) {
     el.spd.textContent = Math.round(e.speedKmh);
     if (e.trickPoints != null && e.trickPoints !== score && !flying) setScore(e.trickPoints);
     airborne = !!e.airborne; el.trk.classList.toggle('air', airborne);
+    if (e.holdMs > 0) { el.msg.className = 'hp h-msg dn'; el.msg.textContent = 'Fair play: go in ' + (e.holdMs / 1000).toFixed(1); held0 = true; } else if (held0) { held0 = false; message('Go!', 900, 'up'); }
+    // flip cue, when the game sends one (`flip`: null, a number of turns, or { progress, turns, total, release }): the ring fills as the bike
+    // rotates and goes green when letting go will land it
+    if (e.flip != null) { const f = typeof e.flip === 'object' ? e.flip : { progress: e.flip }, turn = Math.abs(+(f.total ?? ((f.turns || 0) + (f.progress ?? f.turn ?? 0)))), part = turn % 1, ok = !!(f.release ?? f.ok ?? f.window ?? (turn > 0.25 && (part > 0.82 || part < 0.06)));
+      const on = airborne && turn > 0.06; flipEl.classList.toggle('show', on); if (on) { flipEl.classList.toggle('ok', ok); flipK.style.strokeDashoffset = 100 - Math.min(100, (ok && part < 0.06 ? 1 : part) * 100); flipB.textContent = ok ? 'Let go!' : turn >= 1 ? 'x' + (Math.floor(turn) + 1) : 'Flip'; } }
+    else if (flipEl.classList.contains('show')) flipEl.classList.remove('show');
     // progress strip
     const dots = [...(e.rivals || []).map(r => r.progress), e.progress];
     while (el.prog.children.length < dots.length) el.prog.appendChild(document.createElement('i'));
@@ -122,7 +130,7 @@ export function createHud(root, cb = {}) {
     if (lit !== tachLit) { tachLit = lit; el.tach.forEach((t, i) => t.classList.toggle('on', i < lit)); }
     audio.setEngine({ rpm0to1: rpm, load0to1: gas, airborne, speed0to1: s });
   }
-  let flying = false;
+  let flying = false, held0 = false;
   function flyPoints(pts) { // the points leave the trick name and land on the score
     const from = el.trick.querySelector('small') || el.trick, a = from.getBoundingClientRect(), b = el.scoreB.getBoundingClientRect();
     const f = document.createElement('div'); f.className = 'hp fly'; f.textContent = '+' + pts; root.appendChild(f);
@@ -167,7 +175,7 @@ export function createHud(root, cb = {}) {
     clearTimeout(crashTimer); crashTimer = setTimeout(() => crashEl.classList.remove('show'), 1500); }
   // first-race teaching: a freeze-frame card that waits for the one input it asks for (button or key)
   const coachEl = $('.h-coach'); let coachDone = null;
-  const COACH_KEYS = { gas: ['ArrowRight', 'ArrowUp', 'w', 'W'], back: ['a', 'A', 'ArrowLeft'], trick: ['1', '2', '3', '4'], nitro: [' '] };
+  const COACH_KEYS = { gas: ['ArrowUp', 'w', 'W'], back: ['a', 'A', 'ArrowLeft'], trick: ['j', 'k', 'l', 'i', 'J', 'K', 'L', 'I', '1', '2', '3', '4'], nitro: [' '] };
   function coach(o) {
     coachOff();
     return new Promise(res => {

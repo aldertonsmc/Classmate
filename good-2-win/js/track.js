@@ -26,7 +26,7 @@ export function buildTrack(def) {
     } else if (t === 'double') {
       add(f.up || 10, u => f.h * ramp(u)); marks.push({ type: 'lip', x: X() });
       const g = f.gap || 12; marks.push({ type: 'gap', x0: X(), x1: X() + g });
-      add(g, u => -f.h * 0.8 * Math.pow(Math.sin(Math.PI * Math.min(1, u * 1.08)), 0.8));
+      add(g, u => -f.h * 0.6 * Math.pow(Math.sin(Math.PI * Math.min(1, u * 1.08)), 0.8));
       add(f.down || 12, u => -y * 0 - f.h * smooth(u));
     } else if (t === 'stepup') {
       add(f.up || 9, u => f.h * 0.6 * ramp(u)); marks.push({ type: 'lip', x: X() });
@@ -40,7 +40,7 @@ export function buildTrack(def) {
     }
     else if (t === 'rhythm') { for (let i = 0; i < (f.n || 4); i++) { add((f.len || 10) * 0.5, u => (f.h || 1.2) * 0.5 * (1 - Math.cos(Math.PI * u))); marks.push({ type: 'lip', x: X() }); add((f.len || 10) * 0.5, u => -(f.h || 1.2) * 0.5 * (1 - Math.cos(Math.PI * u))); } }
     else if (t === 'triple') {
-      const g = f.gap || 9, d = f.h * 0.7;
+      const g = f.gap || 9, d = f.h * 0.5;
       add(f.up || 11, u => f.h * ramp(u)); marks.push({ type: 'lip', x: X() }); marks.push({ type: 'gap', x0: X(), x1: X() + g * 2 });
       add(g, u => -d * Math.pow(Math.sin(Math.PI * u), 0.8) - f.h * 0.12 * smooth(u));
       add(g, u => -d * Math.pow(Math.sin(Math.PI * u), 0.8) + f.h * 0.12 * smooth(u));

@@ -223,6 +223,9 @@ export const audio = {
   posUp() { tone(660, 0.08, { type: 'triangle', vol: 0.12 }); tone(990, 0.14, { type: 'triangle', vol: 0.12, delay: 0.07 }); },
   posDown() { tone(520, 0.12, { type: 'triangle', vol: 0.08, to: 390 }); },
   coin(i = 0) { tone(1200 + i * 40, 0.05, { type: 'square', vol: 0.04 }); },
+  // a crowd going up: layered band-passed noise that swells and falls, with a few whistles on top
+  cheer(k = 1) { for (let i = 0; i < 5; i++) noise(1.6 + i * 0.25, { vol: 0.1 * k, from: 700 + i * 260, to: 1500 + i * 380, q: 0.7, delay: i * 0.09 }); noise(2.4, { vol: 0.07 * k, from: 2600, to: 1800, q: 0.5, delay: 0.2 });
+    [0.35, 0.8, 1.25].forEach((d, i) => tone(1500 + i * 260, 0.22, { type: 'sine', vol: 0.035 * k, to: 2300 + i * 200, delay: d })); },
   medal(rank = 3) { // 3 gold, 2 silver, 1 bronze, 0 none
     const seq = rank >= 3 ? [392, 523, 659, 784, 1047, 1319] : rank === 2 ? [392, 523, 659, 784] : rank === 1 ? [392, 494, 587] : [330, 294];
     seq.forEach((f, i) => { tone(f, i === seq.length - 1 ? 0.9 : 0.16, { type: 'sawtooth', vol: 0.08, delay: i * 0.11 }); tone(f / 2, 0.2, { type: 'triangle', vol: 0.12, delay: i * 0.11 }); if (i === seq.length - 1 && rank) { tone(f * 1.26, 0.9, { type: 'sawtooth', vol: 0.05, delay: i * 0.11 }); tone(f * 1.5, 0.9, { type: 'sawtooth', vol: 0.05, delay: i * 0.11 }); } });

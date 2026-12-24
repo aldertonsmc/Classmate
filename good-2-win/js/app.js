@@ -1,5 +1,5 @@
 // Good 2 Win: screens and flow around the race.
-import { store, STATS, MAX_UPGRADE, UPGRADE_STEP, upgradeCost } from './store.js';
+import { store, STATS, MAX_UPGRADE, UPGRADE_STEP, upgradeCost, SHOP, shopItem, TIERS, TIER_COST, TIER_STEP } from './store.js';
 import { audio, buzz } from './audio.js';
 import { createShowcase } from './garage3d.js';
 import { makeQuestion, timeLimit, YEARS } from './questions.js';
@@ -36,6 +36,8 @@ async function loadGame() {
     const old = canvasHost(), c = document.createElement('canvas'); c.id = 'game'; old.replaceWith(c);   // a fresh canvas: the old one may hold a WebGL context
     G = await import('./game-stub.js'); game = await G.createGame(c, { onProgress: prog });
   }
+  // warm every vehicle now, under the loading bar and behind the title art, so the garage swap is instant later
+  if (typeof game.showcase === 'function' && !mod.IS_STUB && !Q.has('nowarm')) for (const v of ['scooter', 'bmx']) { try { await Promise.race([game.showcase({ vehicle: v, plain: true }), new Promise(r => setTimeout(r, 5000))]); } catch (e) {} prog(1); }
   prog(1);
   // touch (hud.js) and keyboard (core's input.js) both call setInput; merge them so neither wipes the other
   const src = { kb: {}, touch: {} };
@@ -48,6 +50,8 @@ async function loadGame() {
   game.on('finish', e => onFinish(e));
   game.on('countdownReady', () => readyCb && readyCb());
   game.on('hud', e => coachTick(e));
+  game.on('takeoff', () => { if (coach) coach.jump = performance.now(); });
+  game.on('air', e => { if (coach && e && !e.airborne) coach.jump = 0; });
   try { game.preload?.(); } catch (e) {}
   game.on('trick', e => { if (raceCtx && e.state === 'landed' && e.landed && e.landed !== 'crash' && e.name) store.recordTrick(e.name); });
   if (!G.IS_STUB) { try { const inp = await import('./input.js'); inp.attachKeyboard ? inp.attachKeyboard(kbGame) : stubKeys(kbGame); } catch (e) { stubKeys(kbGame); } } else stubKeys(kbGame);
@@ -56,12 +60,12 @@ async function loadGame() {
   if (current === 'title' && hero('title')) setBg('live');
 }
 function stubKeys(game) { // simple keyboard when core's input.js is absent
-  const k = {}; const send = () => game.setInput({ gas: k.ArrowRight || k.ArrowUp || k.w ? 1 : 0, brake: k.ArrowDown || k.s ? 1 : 0, lean: (k.d ? 1 : 0) - (k.a ? 1 : 0), nitro: !!k[' '], trick: k['1'] ? 'up' : k['2'] ? 'down' : k['3'] ? 'left' : k['4'] ? 'right' : null });
+  const k = {}; const send = () => game.setInput({ gas: k.ArrowUp || k.w ? 1 : 0, brake: k.ArrowDown || k.s ? 1 : 0, lean: (k.d || k.ArrowRight ? 1 : 0) - (k.a || k.ArrowLeft ? 1 : 0), nitro: !!k[' '], trick: k.i ? 'up' : k.k ? 'down' : k.j ? 'left' : k.l ? 'right' : null });
   addEventListener('keydown', e => { if (e.target.tagName === 'INPUT') return; k[e.key] = true; send(); }); addEventListener('keyup', e => { k[e.key] = false; send(); });
 }
 
 // ---------- screen plumbing ----------
-let current = '', state = { mode: 'race', trackId: null, garageVehicle: null };
+let current = '', state = { mode: 'race', trackId: null, garageVehicle: null, garTab: 'tune', shopCat: 'kit', vs: null };
 const screens = {};
 const setCur = n => { current = n; document.body.dataset.scr = n; };
 function toast(text, at) { document.querySelectorAll('.toast').forEach(x => x.remove()); const d = document.createElement('div'); d.className = 'toast'; d.textContent = text; document.body.appendChild(d); if (at) { const r = at.getBoundingClientRect(); d.style.left = Math.max(120, Math.min(innerWidth - 120, r.left + r.width / 2)) + 'px'; d.style.top = Math.max(8, r.top - 8) + 'px'; d.classList.add('at'); } setTimeout(() => d.remove(), 2200); }
@@ -78,7 +82,7 @@ function setBg(mode, art = 'key') { bg.className = mode === 'on' ? '' : mode; bg
 function hero(kind, vehicleId) {
   if (!game) return false;
   const p = store.current();
-  return sc.show(game, { vehicle: vehicleId || p?.vehicle || 'mx', colours: p ? { ...p.colours } : { main: '#ff7a3d', accent: '#ffffff', dark: '#15181d', helmet: '#ff7a3d' }, number: p?.number || '2', plain: kind !== 'garage', shift: kind === 'garage' ? -0.46 : kind === 'hub' ? 0.34 : 0.4, radius: kind === 'garage' ? ((vehicleId || p?.vehicle) === 'mx' ? 6.9 : 6.1) : undefined });
+  return sc.show(game, { vehicle: vehicleId || p?.vehicle || 'mx', colours: p ? store.coloursFor(p) : { main: '#ff7a3d', accent: '#ffffff', dark: '#15181d', helmet: '#ff7a3d' }, number: p?.number || '2', plain: kind !== 'garage', shift: kind === 'garage' ? -0.46 : kind === 'hub' ? 0.34 : 0.4, radius: kind === 'garage' ? ((vehicleId || p?.vehicle) === 'mx' ? 6.9 : 6.1) : undefined });
 }
 function topbar(title, back) {
   const p = store.current();
@@ -86,7 +90,7 @@ function topbar(title, back) {
     ${p ? `<span class="pill">${esc(p.name)}<b>Yr ${p.year}</b></span><span class="pill money">Prize money<b>$${p.money}</b></span>` : ''}
     <button class="ib" data-act="mute" aria-label="Sound">${audio.muted ? IC.mute : IC.snd}</button></div>`;
 }
-const plate = (p, cls = '') => `<div class="plate ${cls}" style="--m:${p.colours.main};--a:${p.colours.accent === p.colours.main ? '#fff' : lightOr(p.colours.accent)}">${esc(p.number)}</div>`;
+const plate = (p, cls = '') => `<div class="plate ${cls} ${p.style?.plate || ''}" style="--m:${p.colours.main};--a:${p.colours.accent === p.colours.main ? '#fff' : lightOr(p.colours.accent)}">${esc(p.number)}</div>`;
 const lightOr = c => (c === '#15181d' ? '#e9e6df' : c);
 const medalCount = p => { const c = [0, 0, 0, 0]; Object.values(p.best).forEach(b => { if (b.medal) c[b.medal]++; }); return c; };
 const vehicle = id => G.VEHICLES.find(v => v.id === id) || G.VEHICLES[0];
@@ -114,10 +118,15 @@ const actions = {
 const holdBtn = () => `<button class="hold" id="hold" aria-label="Grown-ups: hold for 2 seconds"><i></i><span>Grown-ups: hold 2 s</span></button>`;
 function wireHold() {
   const b = $('#hold'); if (!b) return; let tm = 0; const ms = Q.has('fast') ? 300 : 2000;
-  const stop = () => { clearTimeout(tm); b.classList.remove('on'); };
   b.style.setProperty('--ms', ms + 'ms');
-  b.addEventListener('pointerdown', e => { e.preventDefault(); b.classList.add('on'); tm = setTimeout(() => { stop(); audio.select(); go('grownups'); }, ms); });
-  ['pointerup', 'pointerleave', 'pointercancel'].forEach(n => b.addEventListener(n, stop));
+  // mouse, pen and touch: the press is captured, so a restyle or a small slip of the pointer does not cancel it; only letting go does
+  // Letting go after the full time also opens the door: on a busy device the browser can deliver the release before the timer.
+  let t0 = 0; const open = () => { clearTimeout(tm); tm = 0; b.classList.remove('on'); audio.select(); go('grownups'); };
+  const start = e => { if (tm) return; e.preventDefault?.(); try { b.setPointerCapture(e.pointerId); } catch (x) {} b.classList.add('on'); t0 = performance.now(); tm = setTimeout(open, ms); };
+  const end = () => { if (tm && performance.now() - t0 >= ms) return open(); clearTimeout(tm); tm = 0; b.classList.remove('on'); };
+  b.addEventListener('pointerdown', start); b.addEventListener('mousedown', start); b.addEventListener('keydown', e => { if (e.key === ' ' || e.key === 'Enter') start(e); });
+  ['pointerup', 'pointercancel', 'mouseup', 'keyup'].forEach(n => b.addEventListener(n, end));
+  b.addEventListener('click', e => e.stopPropagation());
 }
 const TREAD = `<svg class="tread" viewBox="0 0 600 26" preserveAspectRatio="none" aria-hidden="true"><defs><pattern id="tp" width="22" height="26" patternUnits="userSpaceOnUse"><path d="M2 2l9 6 9-6v5l-9 6-9-6zM2 15l9 6 9-6v5l-9 6-9-6z" fill="currentColor"/></pattern><linearGradient id="tf" x1="0" x2="1"><stop offset="0" stop-color="#fff"/><stop offset=".7" stop-color="#fff" stop-opacity=".7"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient><mask id="tm"><rect width="600" height="26" fill="url(#tf)"/></mask></defs><rect width="600" height="26" fill="url(#tp)" mask="url(#tm)"/></svg>`;
 const wordmark = (cls = '') => `<div class="wm ${cls}" role="img" aria-label="Good 2 Win"><span class="sl"></span><span class="g">Good</span><span class="two">2</span><span class="w">Win</span>${TREAD}</div>`;
@@ -129,7 +138,7 @@ screens.title = () => {
   screen.className = 'title';
   screen.innerHTML = `<div class="logo">${wordmark()}<div class="sub">${BADGE}<span class="tagline">Outback motocross · BMX · scooter</span></div></div>
     <div class="foot"><div><div class="tap ${game ? 'ready' : ''}">${game ? 'Tap to start' : 'Loading'}</div><div class="load ${game ? 'done' : ''}"><i style="width:${loadP * 100}%"></i></div></div><span style="flex:1"></span>
-    <button class="ib" data-act="mute" aria-label="Sound">${audio.muted ? IC.mute : IC.snd}</button></div>`;
+    <a class="cmhome link" href="../">Back to Classmate</a><button class="ib" data-act="mute" aria-label="Sound">${audio.muted ? IC.mute : IC.snd}</button></div>`;
   screen.onclick = async e => {
     if (e.target.closest('a,[data-act]')) return;
     audio.unlock(); audio.select(); audio.music('menu');
@@ -142,15 +151,16 @@ screens.title = () => {
 
 // ---------- profiles ----------
 // a little side-on rider in the profile's own colours (frame, trim, helmet, number)
-function riderArt(p) {
-  const c = p.colours, m = c.main, a = lightOr(c.accent === c.main ? '#ffffff' : c.accent), h = c.helmet || m, sc = p.vehicle === 'scooter', bmx = p.vehicle === 'bmx';
+function riderArt(p, o = {}) {
+  const c = p.colours, rim = shopItem(p.style?.wheel)?.c?.rim || '#cfd6de', m = c.main, a = lightOr(c.accent === c.main ? '#ffffff' : c.accent), h = c.helmet || m, sc = p.vehicle === 'scooter', bmx = p.vehicle === 'bmx';
   const wheels = sc ? '<circle cx="30" cy="78" r="8"/><circle cx="92" cy="78" r="8"/>' : `<circle cx="28" cy="70" r="${bmx ? 14 : 16}"/><circle cx="94" cy="70" r="${bmx ? 14 : 16}"/>`;
   const frame = sc ? `<path d="M30 76H88L84 40" fill="none" stroke="${m}" stroke-width="6" stroke-linecap="round"/><path d="M78 38h12" stroke="${a}" stroke-width="5" stroke-linecap="round"/>`
     : `<path d="M28 70L48 46H78L94 70M48 46L60 70H28M78 46L60 70" fill="none" stroke="${m}" stroke-width="${bmx ? 5 : 7}" stroke-linejoin="round" stroke-linecap="round"/><path d="M76 36l8 12" stroke="${a}" stroke-width="5" stroke-linecap="round"/>${bmx ? '' : `<path d="M40 42h26l-4 8H44z" fill="${a}"/><path d="M14 58l22-10 6 6-20 8z" fill="${m}"/>`}`;
-  return `<svg class="rart" viewBox="0 0 122 92" aria-hidden="true"><ellipse cx="61" cy="88" rx="48" ry="3.500" fill="#0006"/><g fill="none" stroke="#15181d" stroke-width="6">${wheels}</g><g fill="none" stroke="#cfd6de" stroke-width="1.500">${wheels}</g>${frame}
-    <path d="M52 ${sc ? 44 : 40}L58 20L74 24L80 ${sc ? 40 : 38}" fill="none" stroke="${m}" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/><path d="M54 ${sc ? 44 : 42}L${sc ? 56 : 60} ${sc ? 72 : 62}" stroke="#15181d" stroke-width="8" stroke-linecap="round"/>
+  return `<svg class="rart" viewBox="0 0 122 92" aria-hidden="true"><ellipse cx="61" cy="88" rx="48" ry="3.500" fill="#0006"/><g fill="none" stroke="#15181d" stroke-width="6">${wheels}</g><g fill="none" stroke="${rim}" stroke-width="${rim === '#cfd6de' ? 1.5 : 2.6}">${wheels}</g>${frame}${o.stand ? '<path d="M50 88l10-22 10 22M44 88h32" fill="none" stroke="#8b939e" stroke-width="3" stroke-linecap="round"/>' : ''}
+    ${o.hot ? `<circle class="hot" cx="${o.hot[0]}" cy="${o.hot[1]}" r="${o.hot[2] || 13}"/>` : ''}${o.rider === false ? '</svg>' : ''}`
+    + (o.rider === false ? '' : `<path d="M52 ${sc ? 44 : 40}L58 20L74 24L80 ${sc ? 40 : 38}" fill="none" stroke="${m}" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/><path d="M54 ${sc ? 44 : 42}L${sc ? 56 : 60} ${sc ? 72 : 62}" stroke="#15181d" stroke-width="8" stroke-linecap="round"/>
     <circle cx="62" cy="12" r="10.500" fill="${h}" stroke="#0b0d10" stroke-width="1.500"/><path d="M63 9h10v6H65z" fill="#0b0d10"/><path d="M53 10a9.500 9.500 0 0 1 9-8" stroke="${a}" stroke-width="2.500" fill="none"/>
-    <rect x="52" y="24" width="15" height="11" rx="2" fill="#fff" transform="rotate(12 60 30)"/><text x="59.500" y="33" text-anchor="middle" font-family="Barlow Condensed" font-weight="800" font-size="9" fill="#15181d" transform="rotate(12 60 30)">${esc(p.number)}</text></svg>`;
+    <rect x="52" y="24" width="15" height="11" rx="2" fill="#fff" transform="rotate(12 60 30)"/><text x="59.500" y="33" text-anchor="middle" font-family="Barlow Condensed" font-weight="800" font-size="9" fill="#15181d" transform="rotate(12 60 30)">${esc(p.number)}</text></svg>`);
 }
 screens.profiles = () => {
   setBg('dim');
@@ -160,13 +170,14 @@ screens.profiles = () => {
     if (!p) return i === ps.length ? `<button class="panel slot new" data-act="newRider"><div class="plus">+</div><div class="lab">New rider</div></button>` : '';
     const m = medalCount(p);
     return `<div class="panel slot" data-act="pick" data-id="${p.id}" role="button" tabindex="0" style="--m:${p.colours.main}">${riderArt(p)}<div class="nm">${esc(p.name)}</div><div class="lab">Year ${p.year} · $${p.money}</div>
-      <div class="medals"><i class="dot m3"></i>${m[3]} <i class="dot m2"></i>${m[2]} <i class="dot m1"></i>${m[1]}</div><button class="rm" data-act="rm" data-id="${p.id}">Remove</button></div>`;
+      <div class="medals"><i class="dot m3"></i>${m[3]} <i class="dot m2"></i>${m[2]} <i class="dot m1"></i>${m[1]}</div>${p.wins ? `<div class="wins">${p.wins} family ${p.wins === 1 ? 'win' : 'wins'}</div>` : ''}</div>`;
   }).join('');
   screen.innerHTML = `${topbar('Who is <b>riding?</b>', 'title')}<div class="slots in">${slots}</div><div class="foot">${store.persistent ? '' : '<div class="lab">Saving is switched off in this browser, so progress lasts until you close the tab</div>'}<span style="flex:1"></span>${holdBtn()}</div>`;
   wireHold();
 };
 actions.pick = t => { store.select(t.dataset.id); audio.select(); go('hub'); };
-actions.rm = t => { if (t.dataset.sure) { store.removeProfile(t.dataset.id); go('profiles'); } else { t.dataset.sure = 1; t.textContent = 'Tap again to remove'; t.style.color = '#ff5a4d'; } };
+// removing a rider lives on the grown-ups page (behind the hold) and asks twice
+actions.rm = t => { if (t.dataset.sure) { store.removeProfile(t.dataset.id); audio.back(); go(store.profiles().length ? 'grownups' : 'profiles'); } else { t.dataset.sure = 1; t.textContent = 'Sure? Tap again to remove ' + t.dataset.n + ' for good'; t.classList.add('sure'); setTimeout(() => { if (t.isConnected) { delete t.dataset.sure; t.textContent = 'Remove rider'; t.classList.remove('sure'); } }, 4000); } };
 let draft = null;
 actions.newRider = () => { draft = { name: '', year: 4, number: String(1 + Math.floor(Math.random() * 98)), main: PALETTE[store.profiles().length % 8], accent: '#ffffff' }; go('editor'); };
 screens.editor = () => {
@@ -202,14 +213,14 @@ screens.hub = () => {
     <div class="menu in">
       <button class="mi first" data-act="mode" data-v="race"><b>Championship</b><span>Red Dirt Rush · ${m[1] + m[2] + m[3]} of ${total} events medalled</span></button>
       <button class="mi" data-act="mode" data-v="timetrial"><b>Time trial</b><span>Just you and the clock. Beat your best</span></button>
+      <button class="mi fam" data-act="nav" data-to="versus"><b>Family race</b><span>${store.profiles().length > 1 ? 'Race another rider, with a fair head start' : 'Add a second rider to race each other'}</span></button>
       <button class="mi" data-act="nav" data-to="garage"><b>Garage</b><span>Bikes, colours, number and upgrades</span></button>
       <button class="mi" data-act="nav" data-to="tricks"><b>Trick book</b><span>${landed} of ${tl.length} tricks landed</span></button>
-      <button class="mi" data-act="nav" data-to="profiles"><b>Change rider</b><span>Up to four riders on this device</span></button>
     </div>
     <div class="panel card ${live ? 'slim' : ''}" style="animation:rise .5s .2s both">${live ? '' : `<div class="veh"><img src="art/${v.id}.webp" alt="" style="filter:${tint(p.colours.main)}"></div>`}
       <div class="row">${plate(p, 'sm')}<div><div class="nm">${esc(p.name)}</div><div class="lab">${esc(v.name)}</div></div><span style="flex:1"></span>
       <div class="medals"><i class="dot m3"></i>${m[3]} <i class="dot m2"></i>${m[2]} <i class="dot m1"></i>${m[1]}</div></div>
-      ${p.bonus ? `<div class="tune">Workshop tune ready: +${Math.round(p.bonus.amount * 100)}% ${STAT_LABEL[p.bonus.stat]}</div>` : ''}</div></div><div class="hubfoot">${holdBtn()}</div>`;
+      ${p.bonus ? `<div class="tune">Workshop tune ready: +${Math.round(p.bonus.amount * 100)}% ${STAT_LABEL[p.bonus.stat]}</div>` : ''}</div></div><div class="hubfoot"><button class="btn sm chg" data-act="nav" data-to="profiles">Change rider</button>${holdBtn()}</div>`;
   wireHold();
 };
 actions.mode = t => { state.mode = t.dataset.v; state.trackId = null; go('tracks'); };
@@ -226,14 +237,24 @@ screens.garage = (arg = {}) => {
       <button class="up-b ${p.money >= cost ? 'can' : ''}" data-act="buy" data-quiet="1" data-s="${s}" ${lvl >= MAX_UPGRADE ? 'disabled' : ''}>${lvl >= MAX_UPGRADE ? 'Maxed' : '+ $' + cost}</button></div>`;
   }).join('');
   const row = (label, key) => `<div class="crow"><span class="lab n">${label}</span><div class="chips">${PALETTE.map(c => `<button class="sw ${p.colours[key] === c ? 'on' : ''}" style="--k:${c}" data-act="col" data-quiet="1" data-k="${key}" data-v="${c}" aria-label="${label} colour"></button>`).join('')}</div></div>`;
+  const tab = state.garTab, tier = p.tier[v.id], names = TIERS[v.id] || TIERS.mx, tcost = TIER_COST[tier];
+  const tierRow = `<div class="tier ${arg.tiered ? 'bought' : ''}"><div class="tl"><span class="lab">Stage ${tier + 1} of 4</span><b>${esc(names[tier])}</b><div class="tpips">${names.map((n, i) => `<i class="${i <= tier ? 'on' : ''}" title="${esc(n)}"></i>`).join('')}</div></div>
+    ${tier >= 3 ? '<span class="lab ok">Top stage</span>' : `<div class="tn"><span class="lab">Next: ${esc(names[tier + 1])}</span><small>+${Math.round(TIER_STEP * 100)}% everything</small></div><button class="up-b ${p.money >= tcost ? 'can' : ''}" data-act="tier" data-quiet="1">$${tcost}</button>`}</div>`;
+  const CATS = [['kit', 'Jersey kits'], ['helmet', 'Helmets'], ['plate', 'Plates'], ['wheel', 'Wheels'], ['flame', 'Nitro flame']];
+  const item = it => { const own = store.owns(p, it.id), on = p.style[it.type] === it.id && (it.type !== 'kit' || (p.colours.main === it.c.main && p.colours.accent === it.c.accent)) && (it.type !== 'helmet' || p.colours.helmet === it.c.helmet);
+    const sw = it.type === 'kit' ? `<i class="swk" style="background:linear-gradient(115deg,${it.c.main} 0 55%,${it.c.accent} 55% 80%,${it.c.dark} 80%)"></i>` : it.type === 'helmet' ? `<i class="swh" style="--k:${it.c.helmet}"></i>` : it.type === 'plate' ? plate({ number: p.number, colours: p.colours, style: { plate: it.id } }, 'sm') : it.type === 'wheel' ? `<i class="sww" style="--k:${it.c.rim}"></i>` : `<i class="swf" style="--k:${it.c.flame}"></i>`;
+    return `<button class="it ${own ? 'own' : ''} ${on ? 'on' : ''} ${!own && p.money >= it.cost ? 'can' : ''} ${arg.got === it.id ? 'got' : ''}" data-act="shop" data-quiet="1" data-id="${it.id}">${sw}<b>${esc(it.name)}</b><span>${on ? 'Wearing' : own ? 'Wear it' : '$' + it.cost}</span></button>`; };
+  const pane = tab === 'tune' ? `${tierRow}${stats}${p.bonus ? `<div class="lab" style="color:var(--ok)">Workshop tune: +${Math.round(p.bonus.amount * 100)}% ${STAT_LABEL[p.bonus.stat]} next race</div>` : ''}`
+    : tab === 'paint' ? `${row('Frame', 'main')}${row('Trim', 'accent')}${row('Helmet', 'helmet')}<div class="crow"><span class="lab n">Number</span><div class="numpick"><button class="ib" data-act="num" data-d="-1" data-quiet="1" aria-label="Number down">${IC.back}</button>${plate(p, 'sm')}<button class="ib flip" data-act="num" data-d="1" data-quiet="1" aria-label="Number up">${IC.back}</button></div></div>`
+    : `<div class="cats">${CATS.map(([k, n]) => `<button class="chip ${state.shopCat === k ? 'on' : ''}" data-act="cat" data-v="${k}">${n}</button>`).join('')}</div><div class="items">${SHOP.filter(x => x.type === state.shopCat).map(item).join('')}</div>`;
+  const left = SHOP.filter(x => x.cost && !p.owned.includes(x.id)).length;
   screen.innerHTML = `${topbar('The <b>garage</b>', 'hub')}<div class="body ${arg.quiet ? '' : 'in'}">
     <div class="gar-l"><div class="tabs">${G.VEHICLES.map(x => `<button class="tab ${x.id === v.id ? 'on' : ''}" data-act="veh" data-v="${x.id}">${esc(x.name)}</button>`).join('')}</div>
       <div class="stage ${live ? 'live' : ''}">${live ? '' : `<img src="art/${v.id}.webp" alt="${esc(v.name)}" style="filter:${tint(p.colours.main)}">`}
-        <div class="cap"><b>${esc(v.name)}</b><span>${esc(v.blurb || '')}</span></div></div></div>
-    <div class="panel gar-r">${stats}${p.bonus ? `<div class="lab" style="color:var(--ok)">Workshop tune: +${Math.round(p.bonus.amount * 100)}% ${STAT_LABEL[p.bonus.stat]} next race</div>` : ''}<hr>
-      ${row('Frame', 'main')}${row('Trim', 'accent')}${row('Helmet', 'helmet')}
-      <div class="crow"><span class="lab n">Number</span><div class="numpick"><button class="ib" data-act="num" data-d="-1" data-quiet="1" aria-label="Number down">${IC.back}</button>${plate(p, 'sm')}<button class="ib flip" data-act="num" data-d="1" data-quiet="1" aria-label="Number up">${IC.back}</button></div><span style="flex:1"></span>
-        <button class="btn ${chosen ? '' : 'pri'}" data-act="ride" data-quiet="1" ${chosen ? 'disabled' : ''}>${chosen ? 'Your ride' : 'Ride this one'}</button></div></div></div>`;
+        <div class="cap"><b>${esc(v.name)} <em>${esc(names[tier])}</em></b><span>${esc(v.blurb || '')}</span></div></div></div>
+    <div class="panel gar-r g5"><div class="gtabs"><button class="g5t ${tab === 'tune' ? 'on' : ''}" data-act="gtab" data-v="tune">Tune</button><button class="g5t ${tab === 'paint' ? 'on' : ''}" data-act="gtab" data-v="paint">Paint</button><button class="g5t ${tab === 'shop' ? 'on' : ''}" data-act="gtab" data-v="shop">Shop<i>${left}</i></button><span style="flex:1"></span>
+        <button class="btn sm ${chosen ? '' : 'pri'}" data-act="ride" data-quiet="1" ${chosen ? 'disabled' : ''}>${chosen ? 'Your ride' : 'Ride this one'}</button></div><div class="gpane">${pane}</div></div></div>`;
+  if (arg.got || arg.tiered) { const el = arg.got ? $('.it.got') : $('.tier'); if (el) { const b = el.getBoundingClientRect(); burst(b.left + b.width / 2, b.top + b.height / 2, 16); } $('.money')?.animate([{ transform: 'scale(1.18)', filter: 'brightness(1.8)' }, { transform: 'none', filter: 'none' }], { duration: 500 }); }
   if (arg.bought) { // the bolt-on moment: sparks off the bar, the level pip pops, the price floats away
     const r = $(`.stat[data-s="${arg.bought}"]`), bar = r.querySelector('.sbar'), up = r.querySelector('.up');
     const w = parseFloat(up.style.width); up.style.width = Math.max(0, w - UPGRADE_STEP * 100) + '%'; requestAnimationFrame(() => requestAnimationFrame(() => { up.style.width = w + '%'; }));
@@ -245,13 +266,23 @@ screens.garage = (arg = {}) => {
     $('.money')?.animate([{ transform: 'scale(1.18)', filter: 'brightness(1.8)' }, { transform: 'none', filter: 'none' }], { duration: 500 });
   }
 };
+function burst(x, y, n = 14, cols) { for (let i = 0; i < n; i++) { const sp = document.createElement('i'); sp.className = 'spark'; sp.style.left = x + 'px'; sp.style.top = y + 'px'; if (cols) sp.style.background = cols[i % cols.length]; document.body.appendChild(sp); const a = Math.random() * 6.28, d = 30 + Math.random() * 80;
+  sp.animate([{ transform: 'translate(0,0) scale(1)', opacity: 1 }, { transform: `translate(${Math.cos(a) * d}px,${Math.sin(a) * d + 30}px) scale(0)`, opacity: 0 }], { duration: 450 + Math.random() * 350, easing: 'cubic-bezier(.1,.7,.3,1)' }).onfinish = () => sp.remove(); } }
+const poor = t => { audio.deny(); const m = $('.money'); m && m.animate([{ transform: 'scale(1.2)', background: '#ff5a4d' }, { transform: 'none' }], { duration: 400 }); shake(t); const p = store.current(), it = shopItem(t.dataset.id), need = (it ? it.cost : TIER_COST[p.tier[state.garageVehicle]]) - p.money; toast(`$${need} more to go. Race to earn it`, t); };
+actions.gtab = t => { state.garTab = t.dataset.v; screens.garage({ quiet: 1 }); };
+actions.cat = t => { state.shopCat = t.dataset.v; screens.garage({ quiet: 1 }); };
+actions.shop = t => { const p = store.current(), id = t.dataset.id;
+  if (store.owns(p, id)) { store.wear(id); audio.chink(3); screens.garage({ quiet: 1 }); }
+  else if (store.buyItem(id)) { audio.upgrade(); buzz([20, 40, 20, 40, 60]); screens.garage({ quiet: 1, got: id }); }
+  else poor(t); };
+actions.tier = t => { if (store.buyTier(state.garageVehicle)) { audio.upgrade(); audio.medal?.(1); buzz([30, 40, 30, 40, 90]); screens.garage({ quiet: 1, tiered: 1 }); toast('New stage: ' + (TIERS[state.garageVehicle] || TIERS.mx)[store.current().tier[state.garageVehicle]]); } else poor(t); };
 // swapping vehicles: the old model is hidden at once behind a dust curtain, and the new one drops in when it has loaded
 let swapN = 0;
 actions.veh = t => { if (t.dataset.v === state.garageVehicle) return; const n = ++swapN; document.body.classList.add('swapping'); state.garageVehicle = t.dataset.v; audio.whoosh?.();
   requestAnimationFrame(() => { screens.garage({ quiet: 1 }); const done = () => { if (n !== swapN) return; try { game.renderOnce?.(); } catch (e) {} requestAnimationFrame(() => requestAnimationFrame(() => { if (n !== swapN) return; document.body.classList.remove('swapping'); document.body.classList.add('swapped'); audio.thud?.(0.5); setTimeout(() => document.body.classList.remove('swapped'), 700); })); };
-    Promise.resolve(sc.pending).then(() => wait(120)).then(done, done); setTimeout(done, 6000); }); };
+    Promise.resolve(sc.pending).then(done, done); setTimeout(done, 3000); }); };
 actions.ride = () => { store.update(p => { p.vehicle = state.garageVehicle; }); audio.select(); screens.garage({ quiet: 1 }); };
-actions.col = t => { store.update(p => { p.colours[t.dataset.k] = t.dataset.v; }); audio.chink(PALETTE.indexOf(t.dataset.v)); screens.garage({ quiet: 1 }); };
+actions.col = t => { store.update(p => { p.colours[t.dataset.k] = t.dataset.v; if (t.dataset.k === 'helmet') p.style.helmet = ''; else p.style.kit = ''; }); audio.chink(PALETTE.indexOf(t.dataset.v)); screens.garage({ quiet: 1 }); };
 actions.num = t => { store.update(p => { const n = ((parseInt(p.number, 10) || 1) - 1 + (+t.dataset.d) + 99) % 99 + 1; p.number = String(n); }); audio.tick(); screens.garage({ quiet: 1 }); };
 actions.buy = t => { if (store.buyUpgrade(state.garageVehicle, t.dataset.s)) { audio.upgrade(); buzz([20, 40, 20, 40, 60]); screens.garage({ quiet: 1, bought: t.dataset.s }); } else { audio.deny(); const m = $('.money'); m && m.animate([{ transform: 'scale(1.2)', background: '#ff5a4d' }, { transform: 'none' }], { duration: 400 }); t.animate([{ transform: 'translateX(-.3rem)' }, { transform: 'translateX(.3rem)' }, { transform: 'none' }], { duration: 180 }); } };
 
@@ -279,6 +310,15 @@ function regionArt(i, ri, region = '') { // a painted postcard per region: red c
   return `${open}${sky(c[0], c[1], c[2])}<circle cx="${sx}" cy="62" r="13" fill="#fff3c8" opacity=".9"/><circle cx="${sx}" cy="62" r="24" fill="#fff3c8" opacity=".18"/>
     <path d="${ridge(72, 26)}" fill="${c[3]}" opacity=".55"/><path d="${ridge(84, 22)}" fill="${c[3]}"/><path d="M0 100V90C40 84 70 94 110 88S170 82 200 90V100Z" fill="${c[4]}"/></svg>`;
 }
+// each event gets its own card: the region's postcard with that track's own jump line, flags and a sun or floodlit dusk
+function trackArt(i, ri, t) {
+  let seed = i * 7919 + 101; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  let d = 'M0 100V93', x = 0; const flags = [];
+  while (x < 190) { const w = 14 + rnd() * 22, h = 5 + rnd() * (6 + (t.difficulty || 1) * 3.2); if (rnd() < 0.55) { d += `L${x + w * 0.55} ${93 - h}L${x + w * 0.7} ${93 - h}L${x + w} 93`; flags.push([x + w * 0.62, 93 - h]); } else d += `Q${x + w / 2} ${93 - h * 0.7} ${x + w} 93`; x += w + 4 + rnd() * 14; d += `L${x} 93`; }
+  const dusk = /final|showdown|finale|night|dusk/i.test(t.name + ' ' + (t.time || '')) ? '<rect width="200" height="100" fill="#1a1035" opacity=".5"/><path d="M30 20l-16 70h32zM170 20l-16 70h32z" fill="#fff6c8" opacity=".16"/><circle cx="30" cy="20" r="3" fill="#fff6c8"/><circle cx="170" cy="20" r="3" fill="#fff6c8"/>' : '';
+  const extra = `${dusk}<path d="${d}V100Z" fill="#1b0f0a" opacity=".82"/>${flags.slice(0, 3).map(([fx, fy], k) => `<path d="M${fx} ${fy}v-9" stroke="#fff" stroke-width=".8"/><path d="M${fx} ${fy - 9}l6 2-6 2z" fill="${k % 2 ? '#ffc83d' : '#ff7a3d'}"/>`).join('')}`;
+  return regionArt(i, ri, t.region || '').replace(/<\/svg>\s*$/, extra + '</svg>');
+}
 screens.tracks = () => {
   const p = store.current(); if (!p) return go('profiles');
   setBg('dim', 'play');
@@ -289,8 +329,8 @@ screens.tracks = () => {
     const b = p.best[t.id] || {}, open = unlocked(p, i), best = tt ? b.ttMs : b.raceMs, ri = regions.indexOf(t.region || ''), first = i === 0 || G.TRACKS[i - 1].region !== t.region;
     return `<div class="ev ${open ? '' : 'lock'} ${b.medal ? 'done' : ''}">${first ? `<div class="rgn"><i></i>${esc(t.region || 'Outback')}</div>` : '<div class="rgn none"></div>'}
       <button class="panel trk ${t.id === state.trackId ? 'sel' : ''}" data-act="trk" data-id="${t.id}" ${open ? '' : 'data-locked="1"'}>
-      ${regionArt(i, ri, t.region || '')}<div class="no">${String(i + 1).padStart(2, '0')}</div>${open ? `<div class="medal m${b.medal || 0}">${b.medal ? MEDAL[b.medal][0] : ''}</div>` : LOCK}
-      <div class="nm">${esc(t.name)}</div><div class="rg">${open ? `${t.laps} laps · ${t.lengthM} m` : 'Medal on ' + esc(G.TRACKS[i - 1].name)}</div>
+      ${trackArt(i, ri, t)}<div class="no">${String(i + 1).padStart(2, '0')}</div>${open ? (b.medal ? `<div class="medal m${b.medal}">${MEDAL[b.medal][0]}</div>` : '<svg class="medal-o" viewBox="0 0 24 24" aria-label="No medal yet"><path d="M8 2l4 7 4-7"/><circle cx="12" cy="15" r="6"/></svg>') : LOCK}
+      <div class="nm">${esc(t.name)}</div><div class="rg">${open ? `${t.laps} laps · ${t.lengthM} m` : 'Win a medal on ' + esc(G.TRACKS[i - 1].name) + ' to unlock'}</div>
       <div class="pips">${[1, 2, 3, 4, 5].map(n => `<i class="${n <= t.difficulty ? 'on' : ''}"></i>`).join('')}</div>
       <div class="meta"><span>${tt ? 'Best run' : 'Best race'}</span><b>${best ? fmtTime(best, 2) : '--'}</b></div></button>
       <div class="node"><i class="m${b.medal || 0}"></i></div></div>`;
@@ -311,15 +351,20 @@ let raceCtx = null;
 // Controls are taught inside the first race: the game freezes on the moment and waits for the one input it is asking for.
 let coach = null;
 const COACH = [
-  { when: (e, c) => performance.now() - c.t0 > 250, key: 'gas', title: 'Hold GAS', touch: 'Keep your right thumb on GAS to ride', keys: 'Hold the right arrow (or W) to ride' },
-  { when: (e, c) => e.progress > 0.012 && !e.airborne && performance.now() - c.t1 > 1800, key: 'back', title: 'Lean back', touch: 'Lean back up a jump to fly higher. Level out to land', keys: 'A leans back up a jump for more height. D leans forward' },
-  { when: (e, c) => e.airborne && performance.now() - c.t1 > 900, key: 'trick', title: 'Tap TRICK', touch: 'In the air, tap TRICK. Land it to bank the points', keys: 'In the air press 1, 2, 3 or 4. Land it to bank the points' },
+  { when: (e, c) => performance.now() - c.t0 > 250, key: 'gas', title: 'Hold GAS', touch: 'Keep your right thumb on GAS to ride', keys: 'Hold the up arrow (or W) to ride' },
+  // shown on the way up a jump face (the bike is climbing fast), never on the flat; the first take-off is the latest it can come
+  { when: (e, c) => !e.airborne && performance.now() - c.t1 > 600 && (c.climb > 0.4 || c.jump), key: 'back', title: 'Lean back', touch: 'Lean back up a jump to fly higher. Level out to land', keys: 'Left arrow (or A) leans back up a jump for more height. Right (or D) leans forward' },
+  // tied to the game's own take-off event: a real jump, a moment after the wheels leave the lip
+  { when: (e, c) => e.airborne && c.jump && performance.now() - c.jump > 120 && performance.now() - c.t1 > 500, key: 'trick', title: 'Tap TRICK', touch: 'In the air, tap TRICK. Land it to bank the points', keys: 'In the air press J, K, L or I. Land it to bank the points' },
   { when: e => e.nitro > 0.2 && !e.airborne, key: 'nitro', title: 'Hit NITRO', touch: 'Tricks fill NITRO. Use it on a straight', keys: 'Tricks fill nitro. Space bar on a straight' },
 ];
 async function coachTick(e) {
   const c = coach; if (!c || c.busy || current !== 'race' || !raceCtx || raceCtx.token !== c.token || hud.paused) return;
   const st = COACH[c.step]; if (!st) { coach = null; return; }
   if (c.t1 == null) c.t1 = performance.now();
+  // how fast the bike is climbing, from the game's own state (metres gained over the last half second while on the ground)
+  try { const y = game.state?.y; if (y != null) { (c.ys ||= []).push(y); if (c.ys.length > 6) c.ys.shift(); c.climb = e.airborne || e.speedKmh < 15 ? 0 : y - c.ys[0]; } } catch (x) {}
+  if (c.step === 1 && c.jump && e.airborne) { c.step = 2; }   // already flying: the lean tip has missed its moment, go straight to the trick tip
   if (!st.when(e, c)) return;
   c.busy = true; try { game.pause(); } catch (x) {}
   await hud.coach({ title: st.title, text: hud.isTouch ? st.touch : st.keys, key: st.key, step: c.step + 1, of: COACH.length, auto: Q.has('fast') || Q.has('auto') ? 700 : 9000 });
@@ -370,10 +415,22 @@ function askQuestion(q, t, alive) {
 screens.gate = async () => {
   const p = store.current(), t = G.TRACKS.find(x => x.id === state.trackId), v = vehicle(p.vehicle), q = makeQuestion(Q.get('year') || p.year);
   const token = Math.random(), alive = () => raceCtx?.token === token;
-  raceCtx = { track: t, mode: state.mode, startBoost: 0, token };
+  raceCtx = { track: t, mode: state.mode, startBoost: 0, token, vs: state.vs && state.vs.live ? state.vs : null };
   screen.className = 'gate'; screen.innerHTML = ''; hud.hide(); audio.music(null); sc.off();
-  const opts = boost => ({ trackId: t.id, mode: state.mode, laps: t.laps, player: { vehicle: v.id, colours: { ...p.colours }, number: p.number, name: p.name, stats: store.statsFor(p, v) },
-    rivals: state.mode === 'race' ? 3 : 0, difficulty: Math.min(1, 0.1 + (t.difficulty - 1) * 0.2), startBoost: boost, ghost: state.mode === 'timetrial' && store.settings.ghost !== false ? (p.best[t.id]?.ghost || null) : null });
+  const vs = state.vs && state.vs.live ? state.vs : null; if (!vs) state.vs = null;
+  // ghosts: your own best in a time trial; in a family race the other rider's run, in their colours, with the head start applied
+  let ghostBits = {};
+  if (vs && vs.ghost) { const opp = store.profiles().find(x => x.id === vs.ghostOf), delay = vs.forId === p.id ? vs.delayMs : -vs.delayMs;   // + = the ghost sets off later (the live rider's head start)
+    const src = String(game.startRace), native = /ghosts/.test(src) && /handicap/.test(src);   // feature-detect the round 5 game API
+    // The game's handicap holds the LIVE rider at the gate (its clock runs meanwhile). So: when the ghost's rider has the head start,
+    // the game holds this rider; when this rider has it, the ghost's run is shifted later instead. vs.holdMs is taken off the time afterwards.
+    vs.holdMs = native && delay < 0 ? -delay : 0;
+    const who = { name: opp?.name || 'Ghost', colours: opp ? store.coloursFor(opp) : {} };
+    ghostBits = native ? (delay >= 0 ? { ghosts: [{ ...who, data: shiftGhost(vs.ghost, delay) }], handicap: { startDelayMs: 0, powerScale: 1 } } : { ghosts: [{ ...who, data: vs.ghost }], handicap: { startDelayMs: -delay, powerScale: 1 } })
+      : { ghost: shiftGhost(vs.ghost, delay), ghosts: [{ name: opp?.name || 'Ghost', colours: opp ? store.coloursFor(opp) : {}, data: shiftGhost(vs.ghost, delay) }], handicap: { startDelayMs: 0, powerScale: 1 } }; }
+  else if (state.mode === 'timetrial' && store.settings.ghost !== false) { const g = store.ghostOf(p, t.id); if (g) ghostBits = { ghost: g }; }
+  const opts = boost => ({ trackId: t.id, mode: state.mode, laps: t.laps, player: { vehicle: v.id, colours: store.coloursFor(p), number: p.number, name: p.name, stats: store.statsFor(p, v), style: { ...p.style } },
+    rivals: state.mode === 'race' ? 3 : 0, difficulty: Math.min(1, 0.1 + (t.difficulty - 1) * 0.2), startBoost: boost, ...ghostBits });
   const ready = () => new Promise(r => { let fired = false; readyCb = () => { if (!fired) { fired = true; r(); } }; setTimeout(readyCb, Q.has('fast') ? 300 : 2500); });
   let rd = ready();
   await game.resume?.(); await game.startRace(opts(0));
@@ -395,11 +452,16 @@ screens.gate = async () => {
   screen.insertAdjacentHTML('beforeend', `<div class="gobig">Go!</div>`);
   setCur('race'); hud.show(state.mode, t.laps); game.go(); audio.music('race');
   if (!p.tutorial && !Q.has('notips')) coach = { step: 0, t0: performance.now(), busy: false, token };
-  if (boost > 0.5) hud.message(boost > 0.85 ? 'Holeshot boost' : 'Start boost', 1400, 'up');
+  // the gate answer pays off where everyone can see it: a stamp across the screen as the gate drops
+  // (stamped after the first race frames have drawn, so a slow first frame cannot swallow it)
+  const stamp = () => { if (!alive() || current !== 'race') return; if (boost > 0) { hud.banner(`${boost > 0.85 ? 'Holeshot!' : 'Boost start!'} Boost ${Math.round(boost * 100)}%`, 'holeshot', 2000); audio.nitro?.(); buzz([30, 30, 80]); } else hud.banner('Slow gate. No boost', 'slowgate', 1500); };
+  requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(stamp)));
   await wait(900); if (current === 'race' && alive()) screen.innerHTML = '';
 };
+// a ghost shifted in time: + ms waits on the line first, − ms has already gone
+function shiftGhost(g, ms) { const hz = g.hz || 10, n = Math.round(ms / 1000 * hz); if (!n) return g; const sh = a => n > 0 ? Array(n).fill(a[0]).concat(a) : a.slice(Math.min(a.length - 2, -n)); return { ...g, x: sh(g.x), y: sh(g.y), a: sh(g.a), timeMs: g.timeMs + ms }; }
 function restartRace() { coach = null; audio.stopEngine(); raceCtx = null; hud.hide(); go('gate'); }
-function quitRace() { coach = null; audio.stopEngine(); raceCtx = null; hud.hide(); try { game.resume(); } catch (e) {} hero('hub'); go('tracks'); }
+function quitRace() { coach = null; audio.stopEngine(); raceCtx = null; hud.hide(); try { game.resume(); } catch (e) {} hero('hub'); if (state.vs) { state.vs = null; go('versus'); } else go('tracks'); }
 
 // ---------- results ----------
 function medalFor(mode, track, e) {
@@ -409,68 +471,193 @@ function medalFor(mode, track, e) {
 }
 async function onFinish(e) {
   if (!raceCtx) return;
-  const { track, mode, startBoost } = raceCtx; raceCtx = null; coach = null; hud.coachOff?.();
+  const { track, mode, startBoost, vs } = raceCtx; raceCtx = null; coach = null; hud.coachOff?.();
+  const me = store.current(), fam = store.profiles().filter(x => x.id !== me.id).map(x => ({ name: x.name, ms: store.bestTime(x, track.id), p: x })).filter(x => x.ms).sort((a, b) => a.ms - b.ms), myOld = store.bestTime(me, track.id);
   const medal = medalFor(mode, track, e);
+  if (e.ghost && e.ghost.x) store.saveGhost(track.id, e.ghost);   // every rider's best run on every track is kept (as a ghost) for family races
+  if (vs) return vsFinish(vs, e, track, medal);
   const placePrize = mode === 'race' ? ([0, 400, 250, 150, 80][e.position] || 50) : 60 + medal * 60;
   const trickPrize = Math.min(300, Math.round((e.trickPoints || 0) / 50) * 5), perfectPrize = (e.perfectLandings || 0) * 10;
   const prize = placePrize + trickPrize + perfectPrize;
   const rec = store.recordResult(track.id, mode, { timeMs: e.timeMs, medal, trickPoints: e.trickPoints, prize });
-  if (mode === 'timetrial' && rec.newBest && e.ghost && e.ghost.x) store.update(pp => { pp.best[track.id].ghost = e.ghost; });   // the game's own recording of the run, replayed as the ghost next time
   hud.freeze(); hud.banner(mode === 'race' ? (e.position === 1 ? 'Winner' : 'Finished ' + e.position + ORD(e.position)) : 'Run complete', 'final', 1500);
   audio.setEngine({ rpm0to1: 0.1, load0to1: 0, speed0to1: 0.2 }); audio.music(null);
   await wait(1500);
   audio.stopEngine(); hud.hide();
-  go('results', { e, track, mode, medal, prize, rec, startBoost, parts: [[mode === 'race' ? 'Finish place' : 'Run', placePrize], ['Tricks', trickPrize], ['Perfect landings', perfectPrize]] });
+  go('results', { e, track, mode, medal, prize, rec, startBoost, fam, myOld, parts: [[mode === 'race' ? 'Finish place' : 'Run', placePrize], ['Tricks', trickPrize], ['Perfect landings', perfectPrize]] });
 }
 const RIBBON = m => `<div class="gong m${m}"><i class="rb"></i><div class="medal big m${m}">${m ? MEDAL[m][0] : ''}</div></div>`;
+// rivals have no saved colours: give each name its own from the palette, never the player's
+const rivalLook = (name, k, mine) => { let h = 0; for (const ch of String(name)) h = (h * 31 + ch.charCodeAt(0)) >>> 0; let c = PALETTE[h % 8]; if (c === mine) c = PALETTE[(h + 3) % 8]; return { name, number: String(10 + h % 89), vehicle: ['mx', 'bmx', 'scooter'][(h >> 3) % 3], colours: { main: c, accent: '#ffffff', helmet: PALETTE[(h + k + 5) % 8] }, style: {} }; };
+function confetti(n = 70) {
+  const host = document.createElement('div'); host.className = 'confetti'; screen.appendChild(host);
+  const cols = ['#ff7a3d', '#ffc83d', '#7ed321', '#3dd9ff', '#ff4fa3', '#ffffff'];
+  for (let i = 0; i < n; i++) { const c = document.createElement('i'); c.style.cssText = `left:${Math.random() * 100}%;background:${cols[i % cols.length]};width:${5 + Math.random() * 6}px;height:${8 + Math.random() * 8}px`; host.appendChild(c);
+    const x = (Math.random() - 0.5) * 240, r = (Math.random() - 0.5) * 1400, dur = 1900 + Math.random() * 2200;
+    c.animate([{ transform: 'translate(0,-10vh) rotate(0)', opacity: 1 }, { transform: `translate(${x * 0.6}px,55vh) rotate(${r * 0.6}deg)`, opacity: 1, offset: 0.6 }, { transform: `translate(${x}px,110vh) rotate(${r}deg)`, opacity: 0.9 }], { duration: dur, delay: Math.random() * 900, easing: 'cubic-bezier(.2,.5,.6,1)', fill: 'both' }); }
+  setTimeout(() => host.remove(), 5500);
+}
+const secs = ms => (Math.abs(ms) / 1000).toFixed(Math.abs(ms) < 10000 ? 2 : 1) + ' s';
 screens.results = r => {
   const p = store.current();
-  if (!r) { const tr = G.TRACKS[0]; r = { e: { position: 1, timeMs: 61230, bestLapMs: 29880, trickPoints: 4350, bestCombo: 4, perfectLandings: 5, results: [{ name: p.name, timeMs: 61230, isPlayer: true }, { name: 'Dusty', timeMs: 62900 }, { name: 'Bluey', timeMs: 64100 }, { name: 'Rocket', timeMs: 66000 }] }, track: tr, mode: 'race', medal: 3, prize: 885, rec: { newBest: true, prevBest: 62810 }, startBoost: 0.92, parts: [['Finish place', 400], ['Tricks', 435], ['Perfect landings', 50]] }; }   // demo data for ?screen=results
+  if (!r) { const tr = G.TRACKS[0], o = store.profiles().find(x => x.id !== p.id); r = { e: { position: 1, timeMs: 61230, bestLapMs: 29880, trickPoints: 4350, bestCombo: 4, perfectLandings: 5, results: [{ name: p.name, timeMs: 61230, isPlayer: true }, { name: 'Dusty', timeMs: 62900 }, { name: 'Bluey', timeMs: 64100 }, { name: 'Rocket', timeMs: 66000 }] }, track: tr, mode: 'race', medal: 3, prize: 885, rec: { newBest: true, prevBest: 62810 }, startBoost: 0.92, fam: o ? [{ name: o.name, ms: 61900, p: o }] : [], myOld: 62810, parts: [['Finish place', 400], ['Tricks', 435], ['Perfect landings', 50]] }; }   // demo data for ?screen=results
   setBg('livedim', 'play');
-  const { e, track, mode, medal, prize, rec } = r;
+  const { e, track, mode, medal, prize, rec } = r, fam = r.fam || [];
   const delta = rec.prevBest != null ? e.timeMs - rec.prevBest : null, beat = rec.newBest && rec.prevBest != null;
-  const res = (e.results || []).slice(0, 3), order = [1, 0, 2];
-  const podium = mode === 'race' && res.length ? `<div class="podium">${order.map(k => res[k] ? `<div class="pd p${k + 1} ${res[k].isPlayer ? 'me' : ''}"><span class="who">${esc(res[k].name)}</span><span class="tm">${fmtTime(res[k].timeMs, 1)}</span><div class="blk"><b>${k + 1}</b></div></div>` : '<div class="pd"></div>').join('')}</div>` : '';
+  // the podium: the real riders in their colours, on the steps, in finishing order (a time trial puts the rider up alone)
+  const res = mode === 'race' ? (e.results || []).slice(0, 3) : [{ name: p.name, timeMs: e.timeMs, isPlayer: true }], order = mode === 'race' ? [1, 0, 2] : [0];
+  const who = (x, k) => x.isPlayer ? p : rivalLook(x.name, k, p.colours.main);
+  const onPodium = mode !== 'race' || e.position <= 3;
+  const podium = `<div class="pod5 ${mode === 'race' ? '' : 'solo'}">${order.map(k => res[k] ? `<div class="pd p${k + 1} ${res[k].isPlayer ? 'me' : ''}" style="--d:${0.25 + [0.5, 0.95, 0.15][k]}s"><div class="rd">${riderArt(who(res[k], k))}</div><span class="who">${esc(res[k].name)}</span><div class="blk"><b>${mode === 'race' ? k + 1 : (medal ? MEDAL[medal][0] : '')}</b><span class="tm">${fmtTime(res[k].timeMs, 2)}</span></div></div>` : '<div class="pd"></div>').join('')}</div>`;
+  // one headline and one next goal
+  const par = track.parTimeMs, nextM = medal < 3 ? [['bronze', 'Bronze'], ['silver', 'Silver'], ['gold', 'Gold']][medal] : null;
+  const bro = fam.find(f => e.timeMs < f.ms && (r.myOld == null || r.myOld >= f.ms)), ahead = fam.filter(f => f.ms < e.timeMs).pop();
+  const lines = [];
+  if (bro) lines.push(`<div class="hl fam"><b>You beat ${esc(bro.name)}'s time!</b><span>${fmtTime(bro.ms, 2)} is beaten by ${secs(bro.ms - e.timeMs)}</span></div>`);
+  if (beat) lines.push(`<div class="hl nb"><b>New best</b><span>${secs(delta)} faster than your old ${fmtTime(rec.prevBest, 2)}</span></div>`);
+  if (lines.length > 1) lines.length = 1;   // one headline; a new best also shows on the time row
+  const goal = ahead ? `${esc(ahead.name)}'s best is ${fmtTime(ahead.ms, 2)}. You were ${secs(e.timeMs - ahead.ms)} off` : nextM ? `${nextM[1]} is ${fmtTime(par[nextM[0]], 1)}. ${e.timeMs > par[nextM[0]] ? 'You were ' + secs(e.timeMs - par[nextM[0]]) + ' off' : 'Finish on the podium to take it'}` : fam.length ? 'Fastest in the family on this track' : 'Gold. Nothing left to prove here';
+  const titleTxt = medal ? MEDAL[medal] + ' medal' : mode === 'race' ? 'Finished ' + e.position + ORD(e.position) : 'Run complete';
+  screen.className = 'res5';
   screen.innerHTML = `${topbar(esc(track.name) + ' <b>' + (mode === 'race' ? 'result' : 'time trial') + '</b>')}<div class="body">
-    <div class="res-l">${beat ? '<div class="nbflash"><span>New best</span></div>' : ''}
-      <div class="res-m">${RIBBON(medal)}<div><div class="d mt" style="color:${['var(--dim)', 'var(--bronze)', 'var(--silver)', 'var(--gold)'][medal]}">${medal ? MEDAL[medal] + ' medal' : 'No medal this time'}</div>
+    <div class="res-l5"><div class="res-h m${medal}">${medal ? `<div class="slam">${RIBBON(medal)}</div>` : ''}<div><div class="d mt">${titleTxt}</div>
       ${mode === 'race' ? `<div class="pos">${e.position}<small>${ORD(e.position)}</small><em>of ${Math.max(e.position, (e.results || []).length || 4)}</em></div>` : `<div class="pos tt">${fmtTime(e.timeMs, 2)}</div>`}</div></div>
-      ${podium || (medal ? '' : '<div class="lab">Bronze is ' + fmtTime(track.parTimeMs.bronze) + '. You can do it</div>')}</div>
-    <div class="panel res-r">
-      <div class="rrow"><span>Time</span><b>${fmtTime(e.timeMs, 2)}${rec.newBest ? ' <i class="newbest">New best</i>' : ''}${delta != null ? `<em class="${delta <= 0 ? 'ok' : 'no'}">${delta <= 0 ? '−' : '+'}${(Math.abs(delta) / 1000).toFixed(2)} s on your best</em>` : '<em>first time set</em>'}</b></div>
-      <div class="rrow"><span>Best lap</span><b>${fmtTime(e.bestLapMs, 2)}</b></div>
-      <div class="rrow"><span>Tricks</span><b>${(e.trickPoints || 0).toLocaleString('en-AU')}<em>best combo x${e.bestCombo || 0} · ${e.perfectLandings || 0} perfect</em></b></div>
-      <div class="rrow"><span>Gate start</span>${r.startBoost > 0 ? `<b>${Math.round(r.startBoost * 100)}%<em>holeshot boost</em></b>` : '<b class="soft">Missed<em>nail the question next time for a boost</em></b>'}</div>
+      ${podium}</div>
+    <div class="panel res-r r5">${lines.join('')}
+      <div class="rrow"><span>Time</span><b>${fmtTime(e.timeMs, 2)}${beat ? `<em class="ok">new best, ${secs(delta)} faster</em>` : rec.newBest ? '<em class="ok">first time set</em>' : ''}${!beat && delta != null ? `<em class="${delta <= 0 ? 'ok' : 'no'}">${delta <= 0 ? '−' : '+'}${secs(delta)} on your best</em>` : ''}</b></div>
+      ${lines.length ? '' : `<div class="rrow"><span>Best lap</span><b>${fmtTime(e.bestLapMs, 2)}</b></div>`}
+      <div class="rrow"><span>Tricks</span><b><i id="tp-n">0</i><em>${[(e.bestCombo || 0) > 1 ? 'best combo x' + e.bestCombo : '', e.perfectLandings ? e.perfectLandings + ' perfect' : ''].filter(Boolean).join(' · ')}</em></b></div>
+      <div class="rrow"><span>Gate start</span>${r.startBoost > 0 ? `<b>${r.startBoost > 0.85 ? 'Holeshot' : 'Boost'} ${Math.round(r.startBoost * 100)}%</b>` : '<b class="soft">Missed<em>nail the question for a boost</em></b>'}</div>
       <div class="rrow tot"><span>Prize money<small id="pz-n"></small></span><b id="prize">$0</b></div>
+      <div class="goal"><i></i>${goal}</div>
     </div></div>
     <div class="foot"><button class="btn" data-act="retry">Race again</button><button class="btn pri big" data-act="nav" data-to="workshop">To the workshop</button></div>`;
+  // the moment: medal slams down, the crowd goes up, confetti for any medal or a family record
   audio.medal(medal); if (medal) buzz([30, 60, 30, 60, 120]);
-  // prize money counts up part by part
-  const el = $('#prize'), note = $('#pz-n'), parts = (r.parts || [['', prize]]).filter(x => x[1] > 0), t0 = performance.now(); let n = 0;
-  const step = () => { if (current !== 'results' || !el.isConnected) return; const k = Math.min(1, (performance.now() - t0 - 900) / (Q.has('fast') ? 200 : 1700));
+  if (medal || bro) { setTimeout(() => { if (current === 'results') { audio.cheer?.(medal === 3 || bro ? 1 : 0.6); audio.thud?.(0.9); } }, Q.has('fast') ? 50 : 420); confetti(medal === 3 || bro ? 90 : 45); }
+  // tricks and prize money count up, part by part
+  const el = $('#prize'), note = $('#pz-n'), tp = $('#tp-n'), parts = (r.parts || [['', prize]]).filter(x => x[1] > 0), t0 = performance.now(); let n = 0;
+  const step = () => { if (current !== 'results' || !el.isConnected) return; const k = Math.min(1, (performance.now() - t0 - 900) / (Q.has('fast') ? 200 : 1700)), kt = Math.max(0, Math.min(1, (performance.now() - t0 - 300) / (Q.has('fast') ? 150 : 900)));
+    tp.textContent = Math.round((e.trickPoints || 0) * (1 - (1 - kt) ** 2)).toLocaleString('en-AU');
     if (k > 0) { const val = Math.round(prize * (1 - (1 - k) ** 2)); el.textContent = '$' + val; let acc = 0; const cur = parts.find(x => (acc += x[1]) >= val) || parts[parts.length - 1]; if (cur && cur[0]) note.textContent = k < 1 ? cur[0] + ' +$' + cur[1] : ''; if (++n % 4 === 0 && k < 1) audio.coin(n / 4); }
-    if (k < 1) requestAnimationFrame(step); else { el.animate([{ transform: 'scale(1.35)' }, { transform: 'none' }], { duration: 350 }); audio.chink(4); } };
+    if (k < 1) requestAnimationFrame(step); else { el.animate([{ transform: 'scale(1.35)' }, { transform: 'none' }], { duration: 350 }); audio.chink(4); const b = el.getBoundingClientRect(); burst(b.left + b.width / 2, b.top + b.height / 2, 10, ['#ffc83d', '#fff']); } };
   step();
 };
 actions.retry = () => go('gate');
+
+// ---------- family race: race another rider on this device, with a fair head start ----------
+// A fair head start for the slower of two riders on a track: from their best times there when both have one (four fifths of the gap),
+// otherwise two seconds for every school year between them. The slider can change it.
+function fairStart(a, b, trackId) {
+  const ta = store.bestTime(a, trackId), tb = store.bestTime(b, trackId);
+  if (ta && tb) { const d = Math.round(Math.abs(ta - tb) * 0.8 / 500) * 500; return { forId: ta > tb ? a.id : b.id, ms: Math.min(15000, d), why: 'from your best times here' }; }
+  const dy = a.year - b.year; return { forId: dy > 0 ? b.id : a.id, ms: Math.min(15000, Math.abs(dy) * 2000), why: dy ? `${Math.abs(dy)} school ${Math.abs(dy) === 1 ? 'year' : 'years'} apart` : 'same school year' };
+}
+let vsDraft = null;
+screens.versus = () => {
+  const p = store.current(); if (!p) return go('profiles');
+  setBg(sc.on ? 'livedim' : 'dim'); state.vs = null;
+  const others = store.profiles().filter(x => x.id !== p.id), all = store.profiles();
+  if (!vsDraft || vsDraft.me !== p.id || !others.find(x => x.id === vsDraft.opp)) vsDraft = { me: p.id, kind: 'h2h', opp: others[0]?.id || null, trackId: state.trackId || G.TRACKS[0].id, ms: null, forId: null, board: false };
+  const d = vsDraft, opp = others.find(x => x.id === d.opp), tracks = G.TRACKS.filter((t, i) => unlocked(p, i) || (opp && unlocked(opp, i)));
+  if (!tracks.find(t => t.id === d.trackId)) d.trackId = tracks[0].id;
+  const t = G.TRACKS.find(x => x.id === d.trackId), fair = opp ? fairStart(p, opp, t.id) : null;
+  if (opp && d.ms == null) { d.ms = fair.ms; d.forId = fair.forId; }
+  const oppGhost = opp ? store.ghostOf(opp, t.id) : null, signed = opp ? (d.forId === p.id ? d.ms : -d.ms) : 0, forP = all.find(x => x.id === d.forId);
+  const board = tr => all.map(x => ({ x, ms: store.bestTime(x, tr.id) })).sort((a, b) => (a.ms || 9e9) - (b.ms || 9e9));
+  const rows = board(t).map((r, i) => `<div class="fr ${r.x.id === p.id ? 'me' : ''}"><b class="rk">${r.ms ? i + 1 : ''}</b>${plate(r.x, 'sm')}<span>${esc(r.x.name)}<small>Year ${r.x.year}${r.x.wins ? ' · ' + r.x.wins + (r.x.wins === 1 ? ' win' : ' wins') : ''}</small></span><b class="tm">${r.ms ? fmtTime(r.ms, 2) : 'no time yet'}</b></div>`).join('');
+  const full = `<div class="fb-all">${G.TRACKS.map(tr => { const b = board(tr), top = b[0].ms ? b[0] : null; return `<div class="fbr"><span>${esc(tr.name)}</span>${all.map(x => { const ms = store.bestTime(x, tr.id); return `<b class="${top && top.x.id === x.id ? 'top' : ''}" style="--m:${x.colours.main}"><small>${esc(x.name)}</small>${ms ? fmtTime(ms, 2) : '--'}</b>`; }).join('')}</div>`; }).join('')}</div>`;
+  const can = !!opp && (d.kind === 'h2h' || !!oppGhost);
+  screen.className = 'vs5';
+  screen.innerHTML = `${topbar('Family <b>race</b>', 'hub')}<div class="body in">
+    <div class="panel vs-l">${!opp ? `<div class="vs-none"><b class="d">It takes two</b><span>Add another rider on this device, then race each other here.</span><button class="btn pri" data-act="nav" data-to="profiles">Add a rider</button></div>` : `
+      <div class="seg"><button class="${d.kind === 'h2h' ? 'on' : ''}" data-act="vsKind" data-v="h2h"><b>Head to head</b><span>Pass the phone: one runs, then the other</span></button><button class="${d.kind === 'ghost' ? 'on' : ''}" data-act="vsKind" data-v="ghost"><b>Race a rider</b><span>Chase the ghost of their best run</span></button></div>
+      <div class="vrow"><span class="lab">Against</span><div class="chips">${others.map(x => `<button class="chip who ${x.id === d.opp ? 'on' : ''}" data-act="vsOpp" data-v="${x.id}" style="--m:${x.colours.main}"><i></i>${esc(x.name)}<small>Yr ${x.year}</small></button>`).join('')}</div></div>
+      <div class="vrow"><span class="lab">Track</span><div class="chips trks">${tracks.map(x => `<button class="chip ${x.id === d.trackId ? 'on' : ''}" data-act="vsTrk" data-v="${x.id}">${esc(x.name)}</button>`).join('')}</div></div>
+      <div class="vrow hc"><span class="lab">Fair play</span><div class="hcb"><div class="hct"><b id="hc-t">${d.ms ? `Head start: ${(d.ms / 1000).toFixed(1).replace('.0', '')} s for ${esc(forP?.name || '')}` : 'Level start'}</b><button class="lnk" data-act="vsFair">Suggested: ${fair.ms ? (fair.ms / 1000).toFixed(1).replace('.0', '') + ' s for ' + esc(all.find(x => x.id === fair.forId).name) : 'level'} (${fair.why})</button></div>
+        <div class="hcs"><span style="--m:${opp.colours.main}">${esc(opp.name)}</span><input type="range" class="rng" id="hc" min="-15000" max="15000" step="500" value="${signed}" aria-label="Head start"><span style="--m:${p.colours.main}">${esc(p.name)}</span></div></div></div>`}</div>
+    <div class="panel vs-r"><div class="fb-h"><b class="d">${d.board ? 'Family records' : esc(t.name)}</b><button class="lnk" data-act="vsBoard">${d.board ? 'This track' : 'All tracks'}</button></div>${d.board ? full : `<div class="fb">${rows}</div>
+      <div class="vs-note">${!opp ? '' : d.kind === 'h2h' ? `${esc(p.name)} rides first, then ${esc(opp.name)} chases that run. Each rider gets a gate question from their own school year.` : oppGhost ? `You race ${esc(opp.name)}'s best run here (${fmtTime(oppGhost.timeMs, 2)}), shown as a ghost in their colours.` : `${esc(opp.name)} has not finished a run on this track yet, so there is no ghost to race. Try head to head.`}</div>`}
+      <button class="btn pri big" data-act="vsGo" data-quiet="1" ${can ? '' : 'disabled'}>${d.kind === 'h2h' ? `${esc(p.name)} to the gate` : 'Race the ghost'}</button></div></div>`;
+  const hc = $('#hc'); if (hc) hc.addEventListener('input', () => { const v = +hc.value; d.ms = Math.abs(v); d.forId = v >= 0 ? p.id : opp.id; $('#hc-t').textContent = d.ms ? `Head start: ${(d.ms / 1000).toFixed(1).replace('.0', '')} s for ${v >= 0 ? p.name : opp.name}` : 'Level start'; audio.tick(); });
+};
+const vsRe = fn => t => { fn(t); const x = $('.trks')?.scrollLeft; screens.versus(); if ($('.trks')) $('.trks').scrollLeft = x; $('.body').classList.remove('in'); };
+actions.vsKind = vsRe(t => { vsDraft.kind = t.dataset.v; });
+actions.vsOpp = vsRe(t => { vsDraft.opp = t.dataset.v; vsDraft.ms = null; });
+actions.vsTrk = vsRe(t => { vsDraft.trackId = t.dataset.v; vsDraft.ms = null; });
+actions.vsFair = vsRe(() => { vsDraft.ms = null; });
+actions.vsBoard = vsRe(() => { vsDraft.board = !vsDraft.board; });
+actions.vsGo = () => { const d = vsDraft, p = store.current(), opp = store.profiles().find(x => x.id === d.opp); if (!opp) return;
+  state.mode = 'timetrial'; state.trackId = d.trackId; audio.select();
+  state.vs = d.kind === 'h2h' ? { live: true, kind: 'h2h', stage: 1, a: p.id, b: opp.id, delayMs: d.ms || 0, forId: d.forId, ghost: null, ghostOf: null, trackId: d.trackId }
+    : { live: true, kind: 'ghost', stage: 2, a: opp.id, b: p.id, delayMs: d.ms || 0, forId: d.forId, ghost: store.ghostOf(opp, d.trackId), ghostOf: opp.id, aMs: store.ghostOf(opp, d.trackId).timeMs, trackId: d.trackId };
+  go('gate'); };
+async function vsFinish(vs, e, track, medal) {
+  const rec = store.recordResult(track.id, 'timetrial', { timeMs: e.timeMs, medal, trickPoints: e.trickPoints, prize: 0 });
+  hud.freeze(); hud.banner('Run complete', 'final', 1300); audio.setEngine({ rpm0to1: 0.1, load0to1: 0, speed0to1: 0.2 }); audio.music(null);
+  await wait(1300); audio.stopEngine(); hud.hide(); try { game.resume(); } catch (x) {} hero('hub');
+  if (vs.kind === 'h2h' && vs.stage === 1) { vs.aMs = e.timeMs; vs.ghost = e.ghost && e.ghost.x ? e.ghost : null; vs.ghostOf = vs.a; vs.live = false; state.vs = vs; return go('handover', vs); }
+  vs.bMs = e.timeMs - (vs.holdMs || 0); vs.live = false; state.vs = null; go('vsresult', vs);
+}
+// pass the phone: rider A is done, rider B takes over (and becomes the current rider, so the question is from B's year)
+screens.handover = vs => {
+  const a = store.profiles().find(x => x.id === vs.a), b = store.profiles().find(x => x.id === vs.b); if (!a || !b) return go('hub');
+  setBg(sc.on ? 'livedim' : 'dim'); screen.className = 'vs5 hand';
+  const forB = vs.forId === b.id;
+  screen.innerHTML = `<div class="hand-c"><div class="eyebrow">Head to head · ${esc(G.TRACKS.find(t => t.id === vs.trackId).name)}</div>
+    <div class="hand-a">${riderArt(a)}<div><span class="lab">${esc(a.name)} set</span><b class="d">${fmtTime(vs.aMs, 2)}</b></div></div>
+    <h2 class="d">Pass the phone to <em style="color:${lightOr(b.colours.main)}">${esc(b.name)}</em></h2>
+    <p>${vs.delayMs ? (forB ? `${esc(b.name)} gets a ${secs(vs.delayMs).replace('.00', '').replace('.0 ', ' ')} head start: ${esc(a.name)}'s ghost waits on the line.` : `${esc(a.name)}'s ghost sets off ${secs(vs.delayMs).replace('.00', '').replace('.0 ', ' ')} early. Chase it down.`) : 'Level start. First across the line wins.'}</p>
+    <button class="btn pri big" data-act="vsB" data-quiet="1">${esc(b.name)} is ready</button></div>`;
+  state.vs = vs;
+};
+actions.vsB = () => { const vs = state.vs; if (!vs) return go('hub'); store.select(vs.b); vs.stage = 2; vs.live = true; state.mode = 'timetrial'; state.trackId = vs.trackId; audio.select(); go('gate'); };
+screens.vsresult = vs => {
+  const ps = store.profiles();
+  if (!vs) { if (ps.length < 2) return go('versus'); vs = { kind: 'h2h', a: ps[0].id, b: ps[1].id, aMs: 63900, bMs: 66100, delayMs: 3000, forId: ps[1].id, trackId: G.TRACKS[0].id, demo: true }; }   // demo data for ?screen=vsresult
+  const a = ps.find(x => x.id === vs.a), b = ps.find(x => x.id === vs.b); if (!a || !b) return go('hub');
+  // the head start is taken off the time of the rider who was given it; the smaller adjusted time wins
+  const adjA = vs.aMs - (vs.forId === a.id ? vs.delayMs : 0), adjB = vs.bMs - (vs.forId === b.id ? vs.delayMs : 0), aWins = adjA < adjB, margin = Math.abs(adjA - adjB), dead = margin < 10;
+  const w = aWins ? a : b, l = aWins ? b : a, track = G.TRACKS.find(t => t.id === vs.trackId);
+  if (!vs.demo && !vs.counted && !dead) { vs.counted = true; store.addWin(w.id); const cur = store.current(); if (cur) store.update(pp => { pp.money += pp.id === w.id ? 250 : 100; }); }
+  setBg(sc.on ? 'livedim' : 'dim'); screen.className = 'vs5 vres';
+  const card = (x, ms, adj, win) => `<div class="vc ${win ? 'win' : ''}" style="--m:${x.colours.main}"><div class="rd">${riderArt(x)}</div><div class="blk"><b>${win ? 1 : 2}</b></div><span class="who">${esc(x.name)}</span><b class="tm">${fmtTime(ms, 2)}</b>${vs.delayMs && vs.forId === x.id ? `<small>${fmtTime(adj, 2)} with the ${secs(vs.delayMs).replace('.00', '').replace('.0 ', ' ')} head start</small>` : '<small>&nbsp;</small>'}</div>`;
+  screen.innerHTML = `${topbar('Family race <b>result</b>')}<div class="vres-b"><div class="vres-h"><span class="eyebrow">${esc(track.name)} · ${vs.kind === 'h2h' ? 'head to head' : 'ghost race'}</span>
+      <h2 class="d">${dead ? 'Dead heat!' : `<em style="color:${lightOr(w.colours.main)}">${esc(w.name)}</em> wins`}</h2><div class="mg">${dead ? 'Nothing in it. Go again' : `by ${secs(margin)}${vs.delayMs ? ' on fair-play time' : ''}`}</div></div>
+    <div class="vcs">${aWins ? card(a, vs.aMs, adjA, !dead) + card(b, vs.bMs, adjB, false) : card(b, vs.bMs, adjB, !dead) + card(a, vs.aMs, adjA, false)}</div></div>
+    <div class="foot"><button class="btn" data-act="nav" data-to="versus">Family records</button><button class="btn" data-act="nav" data-to="hub">Done</button><button class="btn pri big" data-act="vsAgain" data-quiet="1">${vs.kind === 'h2h' ? `Rematch: ${esc(l.name)} goes first` : 'Rematch'}</button></div>`;
+  state.vsLast = { vs, loser: l.id, winner: w.id };
+  audio.medal(3); setTimeout(() => { if (current === 'vsresult') audio.cheer?.(1); }, Q.has('fast') ? 50 : 400); confetti(90); buzz([30, 60, 30, 60, 120]);
+};
+actions.vsAgain = () => { const L = state.vsLast; if (!L) return go('versus'); const vs = L.vs, first = vs.kind === 'h2h' ? L.loser : vs.b, second = first === vs.a ? vs.b : vs.a;
+  store.select(first); state.mode = 'timetrial'; state.trackId = vs.trackId; audio.select();
+  if (vs.kind === 'h2h') state.vs = { live: true, kind: 'h2h', stage: 1, a: first, b: second, delayMs: vs.delayMs, forId: vs.forId, ghost: null, ghostOf: null, trackId: vs.trackId };
+  else { const opp = store.profiles().find(x => x.id === vs.a), g = store.ghostOf(opp, vs.trackId); if (!g) return go('versus'); state.vs = { ...vs, live: true, stage: 2, ghost: g, aMs: g.timeMs, counted: false, bMs: null }; }
+  go('gate'); };
 
 // ---------- workshop: one hands-on job ----------
 screens.workshop = () => {
   const p = store.current(); if (!p) return go('profiles'); setBg('dim');
   const z = makePuzzle(Q.get('year') || p.year, Q.get('puzzle'));
+  const v = vehicle(p.vehicle), base = store.statsFor(p, v, false)[z.stat], scv = p.vehicle === 'scooter';
+  const HOT = { tyres: scv ? [92, 78, 11] : [94, 70, 19], sprocket: scv ? [30, 78, 11] : [28, 70, 10], fuel: scv ? [60, 72, 10] : [53, 45, 11], bolts: scv ? [84, 44, 10] : [60, 60, 11], pay: scv ? [60, 74, 12] : [66, 58, 12] }[z.kind];
+  const PART = { tyres: 'Front tyre', sprocket: 'Rear sprocket', fuel: 'Nitro bottle', bolts: 'Cylinder head', pay: 'New part' }[z.kind];
+  screen.className = 'wk5';
   screen.innerHTML = `${topbar('Work<b>shop</b> · ' + esc(z.title))}<div class="body in">
+    <div class="panel wz-bike"><span class="lab">Job on ${esc(p.name)}'s ${esc(v.name.toLowerCase())}</span><div class="wb-art">${riderArt(p, { rider: false, stand: true, hot: HOT })}</div>
+      <b class="wb-part">${PART}</b><div class="wb-stat"><span>${STAT_LABEL[z.stat]}</span><div class="sbar"><i class="bo" style="width:${base * 100}%"></i><i style="width:${base * 100}%"></i></div><em id="wb-pc">+${Math.round(BONUS * 100)}% if you get it right</em></div></div>
     <div class="panel wz"><div class="story">${esc(z.story)}</div><div class="wz-w">${z.html}</div></div></div>
-    <div class="foot wz-f"><div class="reward"><svg viewBox="0 0 24 24"><path d="M14.5 3a5 5 0 0 0-4.6 6.9L3 16.8V21h4.2l6.9-6.9A5 5 0 0 0 21 9.5c0-.6-.1-1.200-.3-1.700L17.500 11 14 10l-1-3.500 3.200-3.200A5 5 0 0 0 14.500 3z"/></svg><span>Do the job right for</span><b>+${Math.round(BONUS * 100)}% ${STAT_LABEL[z.stat]}</b><span>next race</span></div>
-      <div class="verdict" id="wz-v"></div><span style="flex:1"></span>
+    <div class="foot wz-f"><div class="verdict" id="wz-v"></div><span style="flex:1"></span>
       <button class="btn sm" data-act="next" id="wz-skip">Skip</button><button class="btn pri big" id="wz-go" data-quiet="1">${z.kind === 'bolts' ? 'Tap the bolts' : 'Check it'}</button></div>`;
-  let tries = 0, over = false; const v = $('#wz-v'), goB = $('#wz-go');
+  const won = () => { const bk = $('.wz-bike'); bk.classList.add('won'); $('.wz-bike .bo').style.width = Math.min(100, (base + BONUS) * 100) + '%'; $('#wb-pc').textContent = `+${Math.round(BONUS * 100)}% ${STAT_LABEL[z.stat]} fitted for the next race`; const h = $('.wz-bike .hot'); if (h) { const b = h.getBoundingClientRect(); burst(b.left + b.width / 2, b.top + b.height / 2, 18, ['#5fe08a', '#ffc83d', '#fff']); } };
+  let tries = 0, over = false; const vEl = $('#wz-v'), goB = $('#wz-go');
   const finish = res => {
     if (over) return; tries++;
     if (tries === 1) store.recordAnswer('Workshop: ' + z.topic, res.right);
     if (res.right) { over = true; store.update(pp => { pp.bonus = { stat: z.stat, amount: BONUS }; }); audio.right(); audio.upgrade(); buzz([20, 40, 60]);
-      v.className = 'verdict ok'; v.innerHTML = `<span>Spot on. ${esc(res.working)}</span>`; $('.reward').classList.add('won'); $('.reward span').textContent = 'Tuned:'; $('.wz').classList.add('won'); }
-    else if (tries < 2 && z.kind !== 'bolts') { audio.wrong(); v.className = 'verdict no'; v.innerHTML = `<span>Not quite. Have one more go</span>`; $('.wz-w').animate([{ transform: 'translateX(-.4rem)' }, { transform: 'translateX(.4rem)' }, { transform: 'none' }], { duration: 220 }); return; }
-    else { over = true; audio.wrong(); v.className = 'verdict no'; v.innerHTML = `<span>Here is how: ${esc(res.working)}</span>`; $('.reward').classList.add('lost'); }
+      vEl.className = 'verdict ok'; vEl.innerHTML = `<span>Spot on. ${esc(res.working)}</span>`; won(); $('.wz').classList.add('won'); }
+    else if (tries < 2 && z.kind !== 'bolts') { audio.wrong(); vEl.className = 'verdict no'; vEl.innerHTML = `<span>Not quite. Have one more go</span>`; $('.wz-w').animate([{ transform: 'translateX(-.4rem)' }, { transform: 'translateX(.4rem)' }, { transform: 'none' }], { duration: 220 }); return; }
+    else { over = true; audio.wrong(); vEl.className = 'verdict no'; vEl.innerHTML = `<span>Here is how: ${esc(res.working)}</span>`; $('.wz-bike').classList.add('lost'); $('#wb-pc').textContent = 'No tune this time'; }
     $('.wz-w').classList.add('locked'); $('#wz-skip').hidden = true; goB.textContent = 'Next event'; goB.dataset.act = 'next'; goB.onclick = null;
   };
   const w = z.mount($('.wz-w'), { sound: audio, auto: finish });
@@ -494,7 +681,27 @@ function trickList(p) {
   return [...seen.values()].sort((a, b) => a.points - b.points);
 }
 const ARROW = { up: 'M12 19V5M5 12l7-7 7 7', down: 'M12 5v14M5 12l7 7 7-7', left: 'M19 12H5M12 5l-7 7 7 7', right: 'M5 12h14M12 5l7 7-7 7' };
-const KEYNUM = { up: 1, down: 2, left: 3, right: 4 };
+const KEYNUM = { up: 'I', down: 'K', left: 'J', right: 'L' };
+// a small pose picture per trick: the bike and a stick rider, bent to the trick's shape (drawn here; the game cannot render stills cheaply)
+function poseArt(t, veh) {
+  const n = (t.name + ' ' + t.id).toLowerCase(), flip = t.flip ? (/front/.test(n) ? 150 : -150) : 0, sc = veh === 'scooter';
+  let bike = 0, body = [[50, 38], [56, 20]], arm = [70, 30], leg = [52, 52], frame = 0, head = [58, 13];   // hips -> shoulders, hand, foot
+  if (/superman/.test(n)) { body = [[34, 22], [54, 24]]; arm = [70, 30]; leg = [14, 20]; head = [60, 20]; }
+  else if (/no.?hand|nohander/.test(n)) { arm = [66, 4]; }
+  else if (/tail ?whip|rewind/.test(n)) { frame = 55; body = [[52, 26], [58, 10]]; leg = [50, 40]; head = [60, 3]; }
+  else if (/whip|table/.test(n)) { bike = -38; }
+  else if (/can ?can|nac/.test(n)) { leg = [30, 30]; }
+  else if (/heel|click/.test(n)) { body = [[50, 30], [58, 14]]; leg = [74, 14]; head = [58, 7]; }
+  else if (/bar ?hop/.test(n)) { leg = [82, 24]; body = [[52, 32], [56, 15]]; head = [56, 8]; }
+  else if (/bar ?spin/.test(n)) { arm = [64, 8]; }
+  else if (/no ?foot/.test(n)) { leg = [34, 56]; }
+  else if (/seat|grab/.test(n)) { body = [[40, 24], [56, 22]]; leg = [22, 30]; arm = [44, 38]; head = [62, 18]; }
+  const wheels = sc ? '<circle cx="26" cy="62" r="6"/><circle cx="78" cy="62" r="6"/>' : '<circle cx="24" cy="56" r="12"/><circle cx="80" cy="56" r="12"/>';
+  const fr = sc ? '<path d="M26 60H74L71 30M65 29h12"/>' : '<path d="M24 56L42 38H68L80 56M42 38L52 56H24M68 38L52 56M66 28l7 12"/>';
+  return `<svg class="pose" viewBox="0 0 104 76" aria-hidden="true"><g transform="rotate(${flip + bike} 52 46)"><g class="pb" ${frame ? `transform="rotate(${frame} 76 40)"` : ''}>${wheels}${fr}</g>
+    <g class="pr"><path d="M${body[0]}L${body[1]}L${arm}M${body[0]}L${leg}"/><circle cx="${head[0]}" cy="${head[1]}" r="6.500"/></g></g>${flip ? `<path class="pa" d="M88 20a40 40 0 0 ${flip < 0 ? 0 : 1}-30-14" /><path class="pa" d="M${flip < 0 ? '58 6l8-3M58 6l5 7' : '58 6l8-3M58 6l5 7'}"/>` : ''}</svg>`;
+}
+let kbSeen = false; addEventListener('keydown', e => { if (!e.target.closest?.('input')) kbSeen = true; }, { passive: true });
 screens.tricks = () => {
   const p = store.current(); if (!p) return go('profiles');
   setBg(sc.on ? 'livedim' : 'dim');
@@ -502,8 +709,9 @@ screens.tricks = () => {
   const n = list.filter(t => t.count).length;
   screen.innerHTML = `${topbar('Trick <b>book</b>', 'hub')}<div class="tb-head"><div class="lab">${n} of ${list.length} landed</div><div class="tb-bar"><i style="width:${n / Math.max(1, list.length) * 100}%"></i></div></div>
     <div class="tbook in">${list.map(t => { const c = t.count, can = !t.vehicles || t.vehicles.includes(mine), dirs = String(t.input || '').split(/[+, ]+/).filter(d => ARROW[d]), spin = !dirs.length;
-      return `<div class="panel tk ${c ? 'got' : ''} ${can ? '' : 'cant'}"><div class="tk-in">${dirs.map(d => `<svg viewBox="0 0 24 24"><path d="${ARROW[d]}"/></svg>`).join('') || `<svg viewBox="0 0 24 24" ${/forward/.test(t.input) ? 'style="transform:scaleX(-1)"' : ''}><path d="M20 15a8 8 0 1 0-8 6"/><path d="M12 17v5l-4-2.500"/></svg>`}</div>
-        <div class="tk-b"><b>${esc(t.name)}</b><span>${dirs.length ? 'Swipe ' + dirs.join(' then ') + ' · key ' + dirs.map(d => KEYNUM[d]).join(' ') : /lean-(back|forward)/.test(t.input) ? 'Hold lean ' + (/back/.test(t.input) ? 'back' : 'forward') + ' in the air' + (/x2/.test(t.input) ? ', twice round' : ' for a full turn') : 'In the air'}</span><span class="vs">${t.holdName ? `<i class="${t.held ? 'hd' : ''}">Hold it: ${esc(t.holdName)}</i>` : (t.vehicles || []).map(x => esc(vehicle(x).name)).join(' · ')}</span></div>
+      const showKeys = kbSeen || !hud?.isTouch;
+      return `<div class="panel tk ${c ? 'got' : ''} ${can ? '' : 'cant'}">${poseArt(t, (t.vehicles || []).includes(mine) ? mine : (t.vehicles || ['mx'])[0])}<div class="tk-in">${dirs.map(d => `<svg viewBox="0 0 24 24"><path d="${ARROW[d]}"/></svg>`).join('') || `<svg viewBox="0 0 24 24" ${/forward/.test(t.input) ? 'style="transform:scaleX(-1)"' : ''}><path d="M20 15a8 8 0 1 0-8 6"/><path d="M12 17v5l-4-2.500"/></svg>`}</div>
+        <div class="tk-b"><b>${esc(t.name)}</b><span>${dirs.length ? (showKeys ? 'Press ' + dirs.map(d => KEYNUM[d]).join(' then ') + (hud?.isTouch ? ' or swipe ' + dirs.join(' then ') : '') : 'Swipe ' + dirs.join(' then ') + ' on TRICK') : /lean-(back|forward)/.test(t.input) ? 'Hold lean ' + (/back/.test(t.input) ? 'back' : 'forward') + ' in the air' + (/x2/.test(t.input) ? ', twice round' : ' for a full turn') : 'In the air'}</span><span class="vs">${t.holdName ? `<i class="${t.held ? 'hd' : ''}">Hold it: ${esc(t.holdName)}</i>` : (t.vehicles || []).map(x => esc(vehicle(x).name)).join(' · ')}</span></div>
         <div class="tk-p"><b>${t.points}</b><span>points</span><em>${c ? 'Landed ' + c + (c === 1 ? ' time' : ' times') : can ? 'Not landed yet' : (t.vehicles || []).map(x => esc(vehicle(x).name)).join(' and ') + ' only'}</em></div></div>`; }).join('')}</div>`;
 };
 
@@ -514,10 +722,10 @@ screens.grownups = () => {
   const col = p => { const tp = Object.entries(p.topics || {}).sort((a, b) => b[1].total - a[1].total), tot = tp.reduce((a, [, x]) => a + x.total, 0), rt = tp.reduce((a, [, x]) => a + x.right, 0);
     return `<div class="panel gu"><div class="gu-h">${plate(p, 'sm')}<div><b>${esc(p.name)}</b><span class="lab">${p.races} races · ${tot ? Math.round(rt / tot * 100) + '% right of ' + tot : 'no questions yet'}</span></div></div>
       <div class="gu-y"><span class="lab">School year</span><div class="chips">${YEARS.map(y => `<button class="chip ${y === p.year ? 'on' : ''}" data-act="guYear" data-id="${p.id}" data-v="${y}">${y}</button>`).join('')}</div></div>
-      <div class="gu-t">${tp.length ? tp.map(([name, x]) => { const k = x.right / Math.max(1, x.total); return `<div class="gt"><span>${esc(name)}</span><div class="gb"><i class="${k >= 0.8 ? 'hi' : k >= 0.5 ? 'mid' : 'lo'}" style="width:${Math.max(4, k * 100)}%"></i></div><b>${x.right}/${x.total}</b></div>`; }).join('') : '<div class="lab">Topics appear here after the first race</div>'}</div></div>`; };
+      <button class="rm-g" data-act="rm" data-quiet="1" data-id="${p.id}" data-n="${esc(p.name)}">Remove rider</button><div class="gu-t">${tp.length ? tp.map(([name, x]) => { const k = x.right / Math.max(1, x.total); return `<div class="gt"><span>${esc(name)}</span><div class="gb"><i class="${k >= 0.8 ? 'hi' : k >= 0.5 ? 'mid' : 'lo'}" style="width:${Math.max(4, k * 100)}%"></i></div><b>${x.right}/${x.total}</b></div>`; }).join('') : '<div class="lab">Topics appear here after the first race</div>'}</div></div>`; };
   screen.innerHTML = `${topbar('For the <b>grown-ups</b>', store.current() ? 'hub' : 'profiles')}<div class="body gu-body in">${ps.map(col).join('') || '<div class="panel gu"><div class="lab">No riders yet</div></div>'}
     <div class="panel gu set"><b class="d">Sound</b><label><span class="lab">Music</span><input type="range" class="rng" min="0" max="1" step="0.05" value="${vol.music}" data-vol="music"></label><label><span class="lab">Effects</span><input type="range" class="rng" min="0" max="1" step="0.05" value="${vol.sfx}" data-vol="sfx"></label>
-      <p>Each race starts with one question from the rider's school year (Australian Curriculum, Years 2 to 6). The workshop job after a race is a hands-on maths task. Bars show how many were right first go. Everything stays on this device.</p><a class="link" href="../">Back to Classmate</a></div></div>`;
+      <p>Each race starts with one question from the rider's school year (Australian Curriculum, Years 2 to 6). The workshop job after a race is a hands-on maths task. Bars show how many were right first go. Everything stays on this device.</p><a class="link cmhome" href="../">Back to Classmate</a></div></div>`;
   screen.querySelectorAll('[data-vol]').forEach(r => r.addEventListener('input', () => { audio.setVolume(r.dataset.vol, +r.value); if (r.dataset.vol === 'sfx') audio.tick(); }));
 };
 actions.guYear = t => { store.setYear(t.dataset.id, +t.dataset.v); const x = $('.gu-body').scrollLeft; screens.grownups(); $('.gu-body').scrollLeft = x; $('.gu-body').classList.remove('in'); };

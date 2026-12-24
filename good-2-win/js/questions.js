@@ -8,15 +8,21 @@
 //   Year 2  add and subtract one- and two-digit numbers (N04), facts to 20 (A02), twos facts by doubling and halving (A03),
 //           equal groups of 2, 5, 10 as repeated addition (N05), numbers to 1000 (N01, N02), halves and quarters of small
 //           collections (N03, M02), money (N06), clock to the hour, half and quarter hour (M04). No x or ÷ sign.
-//   Year 3  facts for 3, 4, 5, 10 and twos (A03), two- and three-digit addition and subtraction (N03), unit fractions (N02),
-//           dollars and cents (M06), hours, minutes, seconds (M03, M04).
+//   Year 3  facts for 3, 4, 5, 10 and twos (A03), two- and three-digit addition and subtraction (N03), naming fractions and
+//           unit fractions (halves, thirds, quarters, fifths) of small collections (N02), dollars and cents with change in
+//           whole dollars (M06), hours, minutes, seconds (M03, M04). No adding of fractions and no tenths of a quantity.
 //   Year 4  facts to 10 x 10 (A02), x and ÷ by 10 and 100 (N05), tenths and hundredths (N01), equivalent fractions (N03),
-//           rounding (N07), perimeter (M02), durations (M03).
+//           rounding (N07), perimeter (M02), durations (M03), fractions that make one whole and tenths of a quantity (N03, N04).
 //   Year 5  factors and multiples (N02), comparing decimals and fractions (N01, N03), 10%, 25%, 50% (N04), fractions with the
 //           same or related denominators (N05), remainders (N07), unknowns in x and ÷ (A02), area and perimeter (M02), 24-hour time (M03).
-//   Year 6  integers (N01), primes and squares (N02), decimals + and − (N04), decimals x and ÷ by 10, 100 (N06), percentages and
-//           discounts (N07), brackets and combined operations (A02), metric conversions (M01), rectangle area (M02), timetables (M03).
-//   Speed, ratio and averages are Year 7 and above in v9, so they are not asked here.
+//   Year 6  integers (N01), primes and squares (N02), decimals to thousandths: + and − (N04), x and ÷ by 10, 100, 1000 (N06),
+//           fractions with related denominators + and − and fractions of a quantity (N05), percentages of a quantity and
+//           discounts of 10%, 20%, 25%, 50% (N07), brackets and combined operations with three steps (A02), metric
+//           conversions (M01), rectangle area, also for shapes made of two rectangles (M02), timetables (M03).
+//           Year 6 is weighted evenly by topic and has no one-step facts; it never borrows easier items from Year 5.
+//   Speed, ratio and averages are Year 7 and above in v9, so they are not asked here. Triangle area is not asked either:
+//   the summary above (from the one document read, the QCAA sequence PDF) lists rectangle area only for Year 6.
+//   Every question has exactly four choices.
 //
 // Every generator returns { prompt, choices:[string], answerIndex, topic, working, slow?, pic? }.
 // makeQuestion adds { year, seconds } (the time limit: see timeLimit).
@@ -127,6 +133,14 @@ const Y2 = [
   () => { const h = R(1, 12); return str(`What time is half an hour after ${h} o'clock?`, clock(h, 30), [clock(h + 1, 0), clock(h + 1, 30), clock(h - 1, 30), clock(h, 15)], 'Time', { working: `Half an hour is 30 minutes, so it is ${clock(h, 30)}` }); },
   () => { const h = R(1, 12), past = Math.random() < 0.5; return str(`What time is quarter ${past ? 'past' : 'to'} ${h}?`, past ? clock(h, 15) : clock(h - 1, 45), past ? [clock(h, 45), clock(h, 30), clock(h + 1, 15), clock(h, 25)] : [clock(h, 45), clock(h, 15), clock(h - 1, 15), clock(h, 30)], 'Time', { working: past ? `Quarter past is 15 minutes after ${h} o'clock: ${clock(h, 15)}` : `Quarter to is 15 minutes before ${h} o'clock: ${clock(h - 1, 45)}` }); },
   () => { const h = R(1, 11), n = R(1, 3); return str(`It is ${h} o'clock. What time is it in ${n1(n, 'hour')}?`, clock(h + n, 0), [clock(h + n + 1, 0), clock(h + n - 1, 0), clock(h + n, 30), clock(h + n + 2, 0)].filter(x => x !== clock(h, 0)), 'Time', { working: `${h} + ${n} = ${h + n}, so it is ${clock(h + n, 0)}` }); },
+  () => { const n = pick([6, 10, 14, 16, 18]); return num(`One half of ${n}`, n / 2, [n / 2 + 1, n / 2 - 1, n / 2 + 2, 2], 'Fractions', { pic: dots(n, n / 2), working: `${n} shared into 2 equal groups is ${n / 2} in each` }); },
+  () => { const n = R(12, 88), up = Math.random() < 0.5; return num(`10 ${up ? 'more' : 'less'} than ${n}`, up ? n + 10 : n - 10, [up ? n + 1 : n - 1, up ? n - 10 : n + 10, up ? n + 20 : n - 20, n], 'Place value', { working: `${n} ${up ? '+' : '−'} 10 = ${up ? n + 10 : n - 10}` }); },
+  () => { const s = pick([2, 5, 10]), a = s * R(5, 10); return num(`What comes next?  ${a}, ${a - s}, ${a - 2 * s}, ?`, a - 3 * s, [a - 3 * s + 1, a - 4 * s, a - 2 * s - 1, a - 3 * s - 1], 'Counting patterns', { working: `Count back in ${s}s: ${a - 2 * s} − ${s} = ${a - 3 * s}` }); },
+  () => { const ns = shuffle([R(101, 299), R(300, 599), R(600, 899), R(900, 999)]), big = Math.max(...ns); return str('Which number is the largest?', String(big), ns.filter(x => x !== big).map(String), 'Place value', { working: `${big} has the most hundreds` }); },
+  () => { const n = R(2, 4), a = pick([2, 5, 10]); return num(`${n} riders have ${a} stickers each. How many stickers?`, n * a, [n + a, n * a + a, n * a - a, n * a + 1], 'Equal groups', { working: `${Array(n).fill(a).join(' + ')} = ${n * a}` }); },
+  () => { const h = R(1, 12); return str(`Long hand on 6. Short hand just past ${h}. What time is it?`, clock(h, 30), [clock(h, 6), clock(h + 1, 30), clock(6, 0), clock(h, 0)].filter(x => x !== clock(h, 30)), 'Time', { working: `The long hand on 6 means half past: ${clock(h, 30)}` }); },
+  () => { const w = R(2, 4); return num(`How many days in ${w} weeks?`, w * 7, [w * 7 + 1, w * 5, w * 7 - 2, w * 10], 'Time', { working: `${Array(w).fill(7).join(' + ')} = ${w * 7}` }); },
+  () => { const a = R(11, 19), b = R(2, 8); return num(`You had ${a} bolts and used ${b}. How many are left?`, a - b, [a + b, a - b + 1, a - b - 1, a - b + 2], 'Subtraction', { working: `${a} − ${b} = ${a - b}` }); },
   () => { const a = R(4, 9), b = R(2, a - 1); return num(`A ramp is ${a} m. A log is ${b} m. How much longer is the ramp?`, a - b, [a + b, a - b + 1, a - b - 1, a - b + 2], 'Measurement', { fmt: x => x + ' m', working: `${a} − ${b} = ${a - b}, so the ramp is ${a - b} m longer` }); },
 ];
 
@@ -136,16 +150,16 @@ const Y3 = [
   () => times([3, 4], 10),
   () => times([2, 3, 4, 5, 10], 10),
   () => divide([2, 3, 4, 5, 10], 10),
-  () => addTo(12, 69, 12, 29),
+  () => { const t1 = R(2, 6), t2 = R(1, 2), o1 = R(4, 9), o2 = R(11 - o1, 9), a = t1 * 10 + o1, b = t2 * 10 + o2; return num(`${a} + ${b}`, a + b, [a + b + 10, a + b - 10, a + b + 1, a + b - 1], 'Addition', { working: `${a} + ${t2 * 10} = ${a + t2 * 10}, then + ${o2} = ${a + b}` }); },
   () => { const a = R(10, 80) * 10, b = R(2, 9) * 10; return num(`${a} + ${b}`, a + b, [a + b + 100, a + b - 10, a + b + 10, a + b - 100], 'Addition'); },
   () => subFrom(30, 99, 11, 49),
   () => { const b = R(20, 99), a = R(5, b - 5); return num(`${a} + ? = ${b}`, b - a, [b - a + 10, b - a - 10, b - a + 1, b - a - 1], 'Addition', { working: `${b} − ${a} = ${b - a}, so ${a} + ${b - a} = ${b}` }); },
   () => { const h = R(1, 9), t = R(1, 9), o = R(1, 9), n = h * 100 + t * 10 + o; return num(`${n1(h, 'hundred')}, ${n1(t, 'ten')} and ${n1(o, 'one')} make`, n, [h * 100 + o * 10 + t, t * 100 + h * 10 + o, n + 100, n + 10], 'Place value', { working: `${h * 100} + ${t * 10} + ${o} = ${n}` }); },
   () => { const n = R(101, 889), k = pick([10, 100]); return num(`${k} more than ${n}`, n + k, [n + (k === 10 ? 100 : 10), n + 1, n - k, n + 2 * k], 'Place value', { working: `${n} + ${k} = ${n + k}` }); },
-  () => { const d = pick([2, 3, 4, 5, 10]), q = R(2, 6), n = d * q; return num(`One ${FRAC_WORD[d]} of ${n}`, q, [q + 1, q - 1, n - d, q * 2, d], 'Fractions', { working: `${n} shared into ${d} equal groups is ${q} in each` }); },
-  () => { const d = pick([3, 4, 5, 10]), n = R(1, d - 1); return str(`A track has ${d} equal parts. You have ridden ${n}. What fraction?`, frac(n, d), [frac(d, n), frac(d - n, d), frac(n, d + 1), frac(n + 1, d + 2), frac(1, d + 2)], 'Fractions', { working: `${n} out of ${d} equal parts is ${frac(n, d)}` }); },
-  () => { const d = pick([3, 4, 5, 10]), n = R(1, d - 1); return str(`${frac(n, d)} + ? = 1 whole`, frac(d - n, d), [frac(n, d), frac(d - n + 1, d), frac(1, d), frac(d - n, d + 1), frac(d - n - 1 || d, d)], 'Fractions', { working: `${frac(n, d)} + ${frac(d - n, d)} = ${frac(d, d)}, which is 1 whole` }); },
-  () => change([5, 10, 20], 50),
+  () => { const d = pick([2, 3, 4, 5]), q = R(2, 5), n = d * q; return num(`One ${FRAC_WORD[d]} of ${n}`, q, [q + 1, q - 1, n - d, q * 2, d], 'Fractions', { working: `${n} shared into ${d} equal groups is ${q} in each` }); },
+  () => { const d = pick([3, 4, 5, 10]), n = R(1, d - 1); return str(`A track has ${d} equal parts. You have ridden ${n}. What fraction?`, frac(n, d), [frac(d - n, d), frac(n, d + 1), frac(n + 1, d + 2), frac(1, d + 2), frac(n + 1, d)].filter(x => !/^(\d+)\/\1$/.test(x)), 'Fractions', { working: `${n} out of ${d} equal parts is ${frac(n, d)}` }); },
+  () => { const d = pick([2, 3, 4, 5]); return str(`A pizza is cut into ${d} equal parts. What is each part called?`, 'one ' + FRAC_WORD[d], [2, 3, 4, 5, 10].filter(x => x !== d).map(x => 'one ' + FRAC_WORD[x]).slice(0, 3), 'Fractions', { working: `${d} equal parts: each is one ${FRAC_WORD[d]}` }); },
+  () => change([5, 10, 20, 50], 100),
   () => { const a = R(2, 9) * 50, b = R(2, 9) * 50; return num(`${dollars(a)} + ${dollars(b)}`, a + b, [a + b + 100, a + b - 50, a + b + 50, a + b - 100], 'Money', { fmt: dollars, step: 50 }); },
   () => { const d = R(1, 9), c = pick([5, 20, 50, 75]); return num(`How many cents in ${dollars(d * 100 + c)}?`, d * 100 + c, [d * 10 + c, d + c, d * 100 + c + 100, d * 1000 + c], 'Money', { fmt: x => x + 'c', working: `$${d} is ${d * 100}c, and ${d * 100} + ${c} = ${d * 100 + c}c` }); },
   () => { const h = R(1, 11), m = pick([0, 15, 30]), add = pick([15, 30]), t = m + add, ans = clock(h + Math.floor(t / 60), t % 60); return str(`A race starts at ${clock(h, m)} and takes ${add} minutes. When does it end?`, ans, [clock(h + 1, m), clock(h, (m + 45) % 60), clock(h + 1, (t + 15) % 60), clock(h, (t + 30) % 60), clock(h + 2, t % 60)], 'Time', { working: `${clock(h, m)} and ${add} minutes more is ${ans}` }); },
@@ -159,10 +173,10 @@ const Y3 = [
 const Y4 = [
   () => times([6, 7, 8, 9], 10),
   () => times([3, 4, 6, 7, 8, 9], 10),
-  () => times([6, 7, 8, 9], 9),
+  () => { const a = pick([6, 7, 8, 9]), b = R(3, 9); return num(`${b} rows of ${a} bikes. How many bikes?`, a * b, [a * (b + 1), a * (b - 1), (a + 1) * b, a + b], 'Times tables', { working: `${b} × ${a} = ${a * b}` }); },
   () => divide([3, 4, 6, 7, 8, 9], 10),
-  () => { const a = R(12, 98), k = pick([10, 100]); return num(`${a} × ${k}`, a * k, [a * (k === 10 ? 100 : 10), a + k, a * k + k], 'Multiply by 10 and 100', { working: `Each digit moves ${k === 10 ? 'one place' : 'two places'} left: ${a * k}` }); },
-  () => { const a = R(2, 9), b = R(2, 9) * 10; return num(`${a} × ${b}`, a * b, [a * b / 10, a * b + b, a * b - b, a * b + 10], 'Multiply by 10 and 100', { step: 10, working: `${a} × ${b / 10} = ${a * b / 10}, so ${a} × ${b} = ${a * b}` }); },
+  () => { const a = R(12, 98), k = pick([10, 100]); return num(`${a} × ${k}`, a * k, [a * (k === 10 ? 100 : 10), a + k, a * k + k, a * k - k], 'Multiply by 10 and 100', { working: `Each digit moves ${k === 10 ? 'one place' : 'two places'} left: ${a * k}` }); },
+  () => { const a = R(2, 9), b = R(2, 9) * 10; return num(`${a} × ${b}`, a * b, [a * b / 10, a * b + b, a * b - b, a * b + 10], 'Multiples of ten', { step: 10, working: `${a} × ${b / 10} = ${a * b / 10}, so ${a} × ${b} = ${a * b}` }); },
   () => { const a = R(12, 98) * 10; return num(`${a} ÷ 10`, a / 10, [a / 10 + 10, a / 10 - 1, a / 10 + 1], 'Multiply by 10 and 100', { working: `Each digit moves one place right: ${a / 10}` }); },
   () => addTo(120, 890, 12, 89),
   () => subFrom(200, 999, 12, 89),
@@ -171,7 +185,9 @@ const Y4 = [
     return num(`Which digit is in the ${p[1]} place of ${n}?`, d, ds.filter(x => x !== d).concat([(d + 1) % 10, (d + 3) % 10, (d + 5) % 10]), 'Place value', { working: `${n}: the ${p[1]} digit is ${d}` }); },
   () => { let n = R(12, 98) * 10 + R(1, 9); const k = pick([10, 100]); if (n % k === k / 2) n += 1; const ans = Math.round(n / k) * k, dn = Math.floor(n / k) * k; return num(`Round ${n} to the nearest ${k}`, ans, [ans === dn ? dn + k : dn, ans + k, ans - k, k === 10 ? Math.round(n / 100) * 100 : Math.round(n / 10) * 10], 'Rounding', { step: k, working: `${n} is between ${dn} and ${dn + k}, and closer to ${ans}` }); },
   () => { const [n, d] = pick([[1, 2], [1, 3], [1, 4], [2, 3], [3, 4], [1, 5], [2, 5]]), k = pick([2, 3, 4]); return str(`Which fraction is equal to ${frac(n, d)}?`, frac(n * k, d * k), [frac(n * k, d * k + k), frac(n + k, d + k), frac(n * k + 1, d * k), frac(n, d * k)], 'Fractions', { working: `Multiply top and bottom by ${k}: ${frac(n, d)} = ${frac(n * k, d * k)}` }); },
-  () => { const n = R(1, 9); return str(`Which decimal is the same as ${n}/10?`, '0.' + n, [n + '.0', '0.0' + n, '1.' + n, n + '.10'], 'Decimals', { working: `${n}/10 is ${n1(n, 'tenth')}: 0.${n}` }); },
+  () => { const d = pick([3, 4, 5, 6, 8, 10]), n = R(1, d - 1); return str(`${frac(n, d)} + ? = 1 whole`, frac(d - n, d), [frac(n, d), frac(d - n + 1, d), frac(1, d), frac(d - n, d + 1), frac(d - n - 1 || d + 1, d)].filter(x => x !== frac(d - n, d)), 'Fractions', { working: `${frac(n, d)} + ${frac(d - n, d)} = ${frac(d, d)}, which is 1 whole` }); },
+  () => { const q = R(2, 9), n = q * 10; return num(`One tenth of ${n}`, q, [q + 1, q - 1, n - 10, q * 2, 10], 'Fractions', { working: `${n} shared into 10 equal groups is ${q} in each` }); },
+  () => { const n = R(1, 9); return str(`What is ${n1(n, 'tenth')} as a decimal?`, '0.' + n, [n + '.0', '0.0' + n, '1.' + n, n + '.10'], 'Decimals', { working: `${n}/10 is ${n1(n, 'tenth')}: 0.${n}` }); },
   () => { const n = R(11, 99); if (n % 10 === 0) return times([6, 7, 8], 9); return str(`Which decimal is the same as ${n}/100?`, '0.' + n, [(n / 10).toFixed(1), '0.0' + n, n + '.0', '0.' + String(n).split('').reverse().join('')], 'Decimals', { working: `${n}/100 is ${n} hundredths: 0.${n}` }); },
   () => { const [f, d] = pick([['1/2', '0.5'], ['1/4', '0.25'], ['3/4', '0.75'], ['1/10', '0.1']]); return str(`Which decimal is the same as ${f}?`, d, ['0.5', '0.25', '0.75', '0.1', '0.4'].filter(x => x !== d), 'Decimals', { working: `${f} = ${d}` }); },
   () => { const a = R(1, 8), s = pick([0.5, 0.25]); const seq = [0, 1, 2, 3].map(i => r2(a + i * s)); return num(`What comes next?  ${seq[0]}, ${seq[1]}, ${seq[2]}, ?`, seq[3], [seq[3] + s, seq[2] + 1, seq[3] + 1, r2(seq[3] - s / 2)], 'Counting patterns', { fmt: dec, step: s, working: `Count on in ${s === 0.5 ? 'halves' : 'quarters'}: ${seq[2]} + ${s} = ${seq[3]}` }); },
@@ -200,7 +216,7 @@ const Y5 = [
   () => { const [p, d] = pick([[50, '0.5'], [25, '0.25'], [10, '0.1'], [75, '0.75'], [1, '0.01']]); return str(`${p}% is the same as which decimal?`, d, ['0.5', '0.25', '0.1', '0.75', '0.01', '0.05'].filter(x => x !== d).slice(0, 3), 'Percentages', { working: `${p}% means ${p} hundredths: ${d}` }); },
   () => { const d = pick([5, 6, 8, 10, 12]), a = R(1, d - 2), b = R(1, d - 1 - a); return str(`${frac(a, d)} + ${frac(b, d)}`, frac(a + b, d), [frac(a + b, 2 * d), frac(a + b + 1, d), frac(a * b, d), frac(a + b, d + 1), frac(a + b + 2, 2 * d + 1), frac(1, d + 7)], 'Fractions', { working: `Same size parts, so add the tops: ${a} + ${b} = ${a + b}, giving ${frac(a + b, d)}` }); },
   () => { const [d1, d2] = pick([[2, 4], [2, 8], [4, 8], [5, 10], [2, 6], [3, 6]]), k = d2 / d1, b = R(1, d2 - k - 1), n = k + b; return str(`${frac(1, d1)} + ${frac(b, d2)}`, frac(n, d2), [frac(1 + b, d1 + d2), frac(1 + b, d2), frac(n + 1, d2), frac(n, d1 + d2)], 'Fractions', { slow: true, working: `${frac(1, d1)} = ${frac(k, d2)}, and ${frac(k, d2)} + ${frac(b, d2)} = ${frac(n, d2)}` }); },
-  () => { const d = pick([4, 6, 8, 10]), h = d / 2, pool = shuffle([...Array(d - 1)].map((_, i) => i + 1).filter(x => x !== h)), a = pool[0], b = pool[1], best = Math.max(a, b, h), ans = best === h ? '1/2' : frac(best, d); return str('Which fraction is the largest?', ans, ['1/2', frac(a, d), frac(b, d)].filter(x => x !== ans), 'Fractions', { working: `1/2 = ${frac(h, d)}, so the largest is ${ans}` }); },
+  () => { const d = pick([6, 8, 10, 12]), h = d / 2, pool = shuffle([...Array(d - 1)].map((_, i) => i + 1).filter(x => x !== h)), a = pool[0], b = pool[1], best = Math.max(a, b, h), ans = best === h ? '1/2' : frac(best, d); return str('Which fraction is the largest?', ans, ['1/2', frac(a, d), frac(b, d), frac(1, 2 * d)].filter(x => x !== ans), 'Fractions', { working: `1/2 = ${frac(h, d)}, so the largest is ${ans}` }); },
   () => { const s = R(4, 12), t = R(3, 9); return num(`You ride ${s * t} m in ${t} seconds. How many metres each second?`, s, [s + 1, s - 1, s + 2, t].filter(x => x !== s), 'Division', { fmt: x => x + ' m', working: `${s * t} ÷ ${t} = ${s} m each second` }); },
   () => { const a = R(4, 12), b = R(3, 9); return num(`A landing ramp is ${a} m by ${b} m. What is its area?`, a * b, [2 * (a + b), a + b, a * b + a, a * b - b, a * b + 10].filter(x => x !== a * b), 'Measurement', { fmt: x => x + ' m²', working: `Area is length × width: ${a} × ${b} = ${a * b} m²` }); },
   () => { const s = R(3, 9), a = s * R(2, 4); return num(`A paddock is ${a} m by ${s} m. How much fence goes round it?`, 2 * (a + s), [a + s, a * s, 2 * a + s, 2 * (a + s) + 2].filter(x => x !== 2 * (a + s)), 'Measurement', { fmt: x => x + ' m', step: 2, working: `${a} + ${s} + ${a} + ${s} = ${2 * (a + s)} m` }); },
@@ -215,26 +231,40 @@ const Y5 = [
 const deg = x => (x < 0 ? '−' + (-x) : x) + '°C';
 const dur = m => [m >= 60 ? Math.floor(m / 60) + ' h' : '', m % 60 ? (m % 60) + ' min' : ''].filter(Boolean).join(' ');
 const Y6 = [
-  () => { const a = R(2, 9), b = R(2, 9), c = R(2, 6); return num(`(${a} + ${b}) × ${c}`, (a + b) * c, [a + b * c, a * c + b, a + b + c, (a + b) * c + c], 'Order of operations', { working: `Brackets first: ${a} + ${b} = ${a + b}, then ${a + b} × ${c} = ${(a + b) * c}` }); },
-  () => { const a = R(2, 9), b = R(2, 6), c = R(2, 6); return num(`${a} + ${b} × ${c}`, a + b * c, [(a + b) * c, a * b + c, a + b + c, a + b * c + c], 'Order of operations', { working: `Multiply first: ${b} × ${c} = ${b * c}, then ${a} + ${b * c} = ${a + b * c}` }); },
-  () => { const b = R(2, 6), c = R(2, 6), a = b * c + R(2, 12); return num(`${a} − ${b} × ${c}`, a - b * c, [(a - b) * c, a - b - c > 0 ? a - b - c : a, a - b * c + b, a - b * c + 1], 'Order of operations', { working: `Multiply first: ${b} × ${c} = ${b * c}, then ${a} − ${b * c} = ${a - b * c}` }); },
-  () => { const x = R(2, 9), a = R(2, 8), c = R(2, 5), t = (x + a) * c; return num(`(? + ${a}) × ${c} = ${t}`, x, [x + 1, x - 1, x + a, x + 2], 'Unknowns', { working: `${t} ÷ ${c} = ${x + a}, then ${x + a} − ${a} = ${x}` }); },
-  () => { const a = R(3, 12); return num(`${a}²`, a * a, [a * 2, a * a + a, a * a - a, (a + 1) * (a + 1)], 'Square numbers', { working: `${a}² means ${a} × ${a} = ${a * a}` }); },
-  () => { const p = pick([11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47]); return num('Which is a prime number?', p, shuffle([9, 15, 21, 25, 27, 33, 35, 39, 45, 49]).slice(0, 3), 'Prime numbers', { working: `${p} has only two factors: 1 and ${p}` }); },
-  () => { const t = R(1, 6), d = R(t + 1, t + 8); return str(`It is ${t}°C. The temperature drops ${d} degrees. What is it now?`, deg(t - d), [deg(d - t), deg(-(d + t)), deg(t - d - 1), deg(d + t)], 'Integers', { working: `${t} down to 0, then ${d - t} more below zero: ${deg(t - d)}` }); },
-  () => { const [p, w, f] = pick([[10, '10% is one tenth', n => n / 10], [20, '10% is one tenth, so double it', n => n / 5], [25, '25% is one quarter', n => n / 4], [50, '50% is one half', n => n / 2], [75, '25% is one quarter, so take three of them', n => n * 3 / 4]]), n = R(2, 12) * 20; return num(`${p}% of ${n}`, f(n), [n - p > 0 ? n - p : n, f(n) / 2, f(n) * 2, n - f(n), f(n) + 5].filter(x => x !== f(n)), 'Percentages', { working: `${w}: ${f(n)}` }); },
-  () => { const p = pick([10, 20, 25, 50]), price = R(2, 9) * 20, off = price * p / 100; return num(`$${price} tyres are ${p}% off. What do you pay?`, price - off, [off, price - p > 0 ? price - p : price + 10, price - off + 10, price - off - 10], 'Percentages', { fmt: x => '$' + dec(x), step: 5, max: price, working: `${p}% of $${price} is $${off}, and $${price} − $${off} = $${price - off}` }); },
-  () => { const s = R(2, 19); if (s === 10) return times([8, 9], 10); return num(`${s} out of 20 gate starts were right. What percentage?`, s * 5, [s, s * 5 + 5, 100 - s * 5, s * 5 - 5, s * 5 + 10].filter(x => x !== s * 5), 'Percentages', { fmt: x => x + '%', step: 5, max: 101, working: `${s}/20 = ${s * 5}/100, which is ${s * 5}%` }); },
-  () => { const a = R(11, 68) / 10, b = R(11, 29) / 10; return num(`${dec(a)} + ${dec(b)}`, a + b, [a + b + 1, a + b - 0.1, a + b + 0.1, a + b - 1], 'Decimals', { fmt: dec, step: 0.1 }); },
-  () => { const a = R(31, 98) / 10, b = R(11, Math.min(29, Math.round(a * 10) - 5)) / 10; return num(`${dec(a)} − ${dec(b)}`, a - b, [a - b + 1, a - b + 0.1, a - b - 0.1, a - b - 1], 'Decimals', { fmt: dec, step: 0.1 }); },
-  () => { let n = R(101, 989); if (n % 10 === 0) n += 1; const a = n / 100, k = pick([10, 100]); return num(`${dec(a)} × ${k}`, a * k, [a * (k === 10 ? 100 : 10), a * k / 100, a * k * 10], 'Decimals', { fmt: dec, working: `Each digit moves ${k === 10 ? 'one place' : 'two places'} left: ${dec(a * k)}` }); },
-  () => { let n = R(12, 98); if (n % 10 === 0) n += 1; return num(`${n} ÷ 10`, n / 10, [n / 100, n * 10, n / 10 + 1], 'Decimals', { fmt: dec, step: 0.1, working: `Each digit moves one place right: ${dec(n / 10)}` }); },
-  () => { const [d1, d2] = pick([[2, 4], [2, 6], [3, 6], [2, 8], [4, 8], [5, 10], [2, 10], [3, 9]]), k = d2 / d1, a = R(1, d1 - 1), b = R(1, Math.max(1, d2 - a * k - 1)), n = a * k + b; return str(`${frac(a, d1)} + ${frac(b, d2)}`, frac(n, d2), [frac(a + b, d1 + d2), frac(a + b, d2), frac(n + 1, d2), frac(n, d1 + d2), frac(n + 2, d2 + 1)], 'Fractions', { slow: true, working: `${frac(a, d1)} = ${frac(a * k, d2)}, and ${frac(a * k, d2)} + ${frac(b, d2)} = ${frac(n, d2)}` }); },
-  () => { const d = pick([3, 4, 5, 8]), n = R(2, d - 1), q = R(2, 9); return num(`${frac(n, d)} of ${d * q} litres of fuel`, n * q, [q, d * q - n * q, n * q + q, n + q].filter(x => x !== n * q), 'Fractions', { fmt: x => x + ' L', working: `${frac(1, d)} of ${d * q} is ${q}, and ${n} × ${q} = ${n * q} L` }); },
-  () => { const [big, small, k, name] = pick([['km', 'm', 1000, 'metres'], ['kg', 'g', 1000, 'grams'], ['L', 'mL', 1000, 'millilitres'], ['m', 'cm', 100, 'centimetres']]); let n = R(11, 95); if (n % 10 === 0) n += 5; const x = n / 10; return num(`How many ${name} in ${dec(x)} ${big}?`, x * k, [x * k / 10, x * k * 10, Math.floor(x) * k + (n % 10), x * k + k], 'Measurement', { fmt: v => dec(v) + ' ' + small, working: `1 ${big} is ${k} ${small}, and ${dec(x)} × ${k} = ${dec(x * k)} ${small}` }); },
-  () => { const a = R(4, 12), b = R(3, 9); return num(`A pit area is ${a * b} m². It is ${b} m wide. How long is it?`, a, [a + 1, a - 1, a * b - b, a + b].filter(x => x !== a), 'Measurement', { fmt: x => x + ' m', max: a * b, working: `Area is length × width, so ${a * b} ÷ ${b} = ${a} m` }); },
-  () => { const h = R(7, 10), m = pick([35, 40, 45, 50]), d = pick([35, 45, 50, 75, 85, 95]), t = m + d, eh = h + Math.floor(t / 60), em = t % 60; return str(`A bus leaves at ${clock(h, m)} and arrives at ${clock(eh, em)}. How long is the trip?`, dur(d), [dur(d + 10), dur(d + 60), dur(d - 10), dur(d + 20)], 'Time', { slow: true, working: `${60 - m} min to ${clock(h + 1, 0)}, then ${dur(d - (60 - m))} more: ${dur(d)}` }); },
-  () => change([50, 100], 50, { slow: true }),
+  // order of operations: always three steps (AC9M6A02)
+  () => { const b = R(3, 9), c = R(3, 9), a = R(12, 40), d = R(2, 9); return num(`${a} + ${b} × ${c} − ${d}`, a + b * c - d, [(a + b) * c - d, a + b * (c - d) > 0 ? a + b * (c - d) : a + b + c, a + b * c + d, a + b + c - d], 'Order of operations', { slow: true, working: `Multiply first: ${b} × ${c} = ${b * c}. Then ${a} + ${b * c} − ${d} = ${a + b * c - d}` }); },
+  () => { const a = R(6, 15), b = R(4, 12), c = R(3, 8), d = R(5, 20); return num(`(${a} + ${b}) × ${c} − ${d}`, (a + b) * c - d, [a + b * c - d, (a + b) * (c - 1), (a + b) * c + d, (a + b) * c - d + c], 'Order of operations', { slow: true, working: `Brackets first: ${a + b}. Then ${a + b} × ${c} = ${(a + b) * c}, take ${d}: ${(a + b) * c - d}` }); },
+  () => { const s = R(4, 12), q = R(3, 9), a = R(2, s - 2), c = R(3, 12); return num(`${s * q} ÷ (${a} + ${s - a}) + ${c}`, q + c, [q, q + c + 1, q + c - 1, q * c], 'Order of operations', { slow: true, working: `Brackets first: ${s}. Then ${s * q} ÷ ${s} = ${q}, add ${c}: ${q + c}` }); },
+  () => { const x = R(4, 15), a = R(3, 12), c = R(3, 9), t = (x + a) * c; return num(`(? + ${a}) × ${c} = ${t}`, x, [x + 1, x - 1, x + a, x + 2], 'Unknowns', { slow: true, working: `${t} ÷ ${c} = ${x + a}, then ${x + a} − ${a} = ${x}` }); },
+  () => { const x = R(6, 20), c = R(3, 9), b = R(5, Math.min(30, x * c - 4)); return num(`? × ${c} − ${b} = ${x * c - b}`, x, [x + 1, x - 1, x + 2, x - 2], 'Unknowns', { slow: true, working: `${x * c - b} + ${b} = ${x * c}, then ${x * c} ÷ ${c} = ${x}` }); },
+  // squares and primes (AC9M6N02)
+  () => { const a = R(6, 12), b = R(2, 5); return num(`${a}² − ${b}²`, a * a - b * b, [(a - b) * (a - b), a * a - b, a * 2 - b * 2, a * a - b * b + 10], 'Square numbers', { slow: true, working: `${a} × ${a} = ${a * a} and ${b} × ${b} = ${b * b}, so ${a * a} − ${b * b} = ${a * a - b * b}` }); },
+  () => { const p = pick([23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73, 79, 83, 89, 97]); return num('Which is a prime number?', p, shuffle([21, 27, 33, 39, 49, 51, 57, 63, 69, 77, 81, 87, 91, 93]).slice(0, 3), 'Prime numbers', { working: `${p} has only two factors: 1 and ${p}` }); },
+  // integers (AC9M6N01)
+  () => { const t = R(1, 9), d = R(t + 2, t + 14); return str(`It is ${t}°C. The temperature drops ${d} degrees. What is it now?`, deg(t - d), [deg(d - t), deg(-(d + t)), deg(t - d - 1), deg(d + t)], 'Integers', { working: `${t} down to 0, then ${d - t} more below zero: ${deg(t - d)}` }); },
+  () => { const a = -R(3, 12), r = R(Math.abs(a) + 2, Math.abs(a) + 12); return str(`A diver is at ${deg(a).replace('°C', ' m')}. She rises ${r} m. Where is she now?`, (a + r) + ' m', ['−' + (a + r) + ' m', '−' + (r - a) + ' m', (r - a) + ' m', (a + r + 1) + ' m'], 'Integers', { working: `${Math.abs(a)} m up to 0, then ${a + r} m more: ${a + r} m` }); },
+  () => { const ns = shuffle([-R(11, 19), -R(6, 10), -R(1, 5), R(1, 9)]), lo = Math.min(...ns), f = x => (x < 0 ? '−' + (-x) : String(x)); return str('Which number is the smallest?', f(lo), ns.filter(x => x !== lo).map(f), 'Integers', { working: `${f(lo)} is furthest left on the number line` }); },
+  // percentages of a quantity and discounts (AC9M6N07)
+  () => { const [p, w, f] = pick([[10, '10% is one tenth', n => n / 10], [20, '10% is one tenth, so double it', n => n / 5], [25, '25% is one quarter', n => n / 4], [5, '10% is one tenth, so halve it', n => n / 20], [75, '25% is one quarter, so take three of them', n => n * 3 / 4], [30, '10% is one tenth, so take three of them', n => n * 3 / 10]]), n = R(3, 20) * 40; return num(`${p}% of ${n}`, f(n), [f(n) / 2, f(n) * 2, n - f(n), f(n) + 10, f(n) - 10].filter(x => x !== f(n) && x > 0), 'Percentages', { working: `${w}: ${f(n)}` }); },
+  () => { const p = pick([10, 20, 25, 50]), [item, pl] = pick([['A jersey', 0], ['Goggles', 1], ['A helmet', 0], ['Boots', 1], ['Knee pads', 1]]), price = R(3, 12) * 20, off = price * p / 100; return num(`${item} ${pl ? 'were' : 'was'} $${price}. Now ${p}% off. What do you pay?`, price - off, [off, price - p > 0 ? price - p : price - 5, price - off + 10, price - off - 10], 'Percentages', { fmt: x => '$' + dec(x), step: 5, max: price, slow: true, working: `${p}% of $${price} is $${off}, and $${price} − $${off} = $${price - off}` }); },
+  () => { const [of, k] = pick([[20, 5], [25, 4], [50, 2]]), s = R(3, of - 3); return num(`${s} out of ${of} gate starts were right. What percentage?`, s * k, [s, s * k + k, 100 - s * k, s * k - k, s * k + 10].filter(x => x !== s * k && x > 0), 'Percentages', { fmt: x => x + '%', step: k, max: 101, working: `${s}/${of} = ${s * k}/100, which is ${s * k}%` }); },
+  // decimals to thousandths (AC9M6N04, N06)
+  () => { let m = R(105, 895); if (m % 10 === 0) m += 5; const a = m / 100, b = pick([11, 12, 13, 14, 15, 16, 17, 18, 19, 21, 23, 24, 26, 27, 28, 32, 34, 35, 36, 43, 47]) / 10; return num(`${dec(a)} + ${dec(b)}`, a + b, [a + b / 10, a + b + 1, a + b - 0.1, a + b + 0.1, a + b - 1], 'Decimals', { fmt: dec, step: 0.01, slow: true, working: `Line up the points: ${dec(a)} + ${b.toFixed(2)} = ${dec(a + b)}` }); },
+  () => { let a10 = R(31, 98); if (a10 % 10 === 0) a10 += 3; const a = a10 / 10; let n = R(105, Math.round(a * 100) - 60); if (n % 10 === 0) n += 5; const b = n / 100; return num(`${dec(a)} − ${dec(b)}`, a - b, [a - b + 1, a - b + 0.1, a - b - 0.1, a - b + 0.9, a - b + 0.01], 'Decimals', { fmt: dec, step: 0.01, slow: true, working: `Line up the points: ${a.toFixed(2)} − ${dec(b)} = ${dec(a - b)}` }); },
+  () => { let n = R(101, 989); if (n % 10 === 0) n += 1; const a = n / 1000, k = pick([10, 100, 1000]); return num(`${dec(a)} × ${k}`, a * k, [a * k * 10, a * k / 10, a * k / 100, a * k * 100].filter(x => x < 10000), 'Decimals', { fmt: dec, working: `Each digit moves ${k === 10 ? 'one place' : k === 100 ? 'two places' : 'three places'} left: ${dec(a * k)}` }); },
+  () => { let n = R(12, 98) * 10 + R(1, 9); const k = pick([100, 1000]); return num(`${dec(n / 10)} ÷ ${k / 10}`, n / k, [n / k * 10, n / k / 10, n / k * 100], 'Decimals', { fmt: dec, step: 0.001, working: `Each digit moves ${k === 100 ? 'one place' : 'two places'} right: ${dec(n / k)}` }); },
+  () => { const d = shuffle([1, 2, 3, 4, 5, 6, 7, 8, 9]).slice(0, 3), n = `${R(1, 9)}.${d.join('')}`, i = R(0, 2), nm = ['tenths', 'hundredths', 'thousandths']; return str(`In ${n}, what is the ${d[i]} worth?`, `${d[i]} ${nm[i]}`, [`${d[i]} ${nm[(i + 1) % 3]}`, `${d[i]} ${nm[(i + 2) % 3]}`, `${d[i]} ones`], 'Decimals', { working: `${n}: the ${d[i]} is in the ${nm[i]} place` }); },
+  // fractions: related denominators and fractions of a quantity (AC9M6N05)
+  () => { const [d1, d2] = pick([[2, 6], [3, 6], [2, 8], [4, 8], [5, 10], [2, 10], [3, 9], [3, 12], [4, 12]]), k = d2 / d1, a = R(1, d1 - 1), b = R(1, Math.max(1, d2 - a * k - 1)), n = a * k + b; return str(`${frac(a, d1)} + ${frac(b, d2)}`, frac(n, d2), [frac(a + b, d1 + d2), frac(a + b, d2), frac(n + 1, d2), frac(n, d1 + d2), frac(n + 2, d2 + 1)], 'Fractions', { slow: true, working: `${frac(a, d1)} = ${frac(a * k, d2)}, and ${frac(a * k, d2)} + ${frac(b, d2)} = ${frac(n, d2)}` }); },
+  () => { const [d1, d2] = pick([[2, 6], [3, 6], [2, 8], [4, 8], [5, 10], [2, 10], [3, 9], [4, 12]]), k = d2 / d1, a = R(1, d1 - 1), b = R(1, a * k - 1), n = a * k - b; return str(`${frac(a, d1)} − ${frac(b, d2)}`, frac(n, d2), [frac(Math.abs(a - b) || 1, Math.abs(d1 - d2)), frac(n + 1, d2), frac(a * k + b, d2), frac(n, d1), frac(n + 2, d2 + 3), frac(n + 2, d2), frac(1, d2 + 1), frac(n + 3, d2 + 5)], 'Fractions', { slow: true, working: `${frac(a, d1)} = ${frac(a * k, d2)}, and ${frac(a * k, d2)} − ${frac(b, d2)} = ${frac(n, d2)}` }); },
+  () => { const d = pick([3, 4, 5, 6, 8]), n = R(2, d - 1), q = R(4, 12); return num(`${frac(n, d)} of ${d * q} litres of fuel`, n * q, [q, d * q - n * q, n * q + q, n * q - q, n + q].filter(x => x !== n * q), 'Fractions', { fmt: x => x + ' L', slow: true, working: `${frac(1, d)} of ${d * q} is ${q}, and ${n} × ${q} = ${n * q} L` }); },
+  // measurement (AC9M6M01, M02)
+  () => { const [big, small, k, name] = pick([['km', 'm', 1000, 'metres'], ['kg', 'g', 1000, 'grams'], ['L', 'mL', 1000, 'millilitres'], ['m', 'cm', 100, 'centimetres']]); let n = R(105, 995); if (n % 10 === 0) n += 5; const x = n / 100; return num(`How many ${name} in ${dec(x)} ${big}?`, x * k, [x * k / 10, x * k * 10, Math.floor(x) * k + (n % 100), x * k + k], 'Measurement', { fmt: v => dec(v) + ' ' + small, working: `1 ${big} is ${k} ${small}, and ${dec(x)} × ${k} = ${dec(x * k)} ${small}` }); },
+  () => { const a = R(6, 15), b = R(4, 9); return num(`A pit area is ${a * b} m². It is ${b} m wide. How long is it?`, a, [a + 1, a - 1, a * b - b, a + b].filter(x => x !== a), 'Measurement', { fmt: x => x + ' m', max: a * b, working: `Area is length × width, so ${a * b} ÷ ${b} = ${a} m` }); },
+  () => { const a = R(8, 12), b = R(5, 9), c = R(2, 4), d = R(2, 4); return num(`A ${a} m by ${b} m yard has a ${c} m by ${d} m shed in it. Area left?`, a * b - c * d, [a * b, a * b + c * d, a * b - c - d, 2 * (a + b) - c * d, a * b - c * d - 10].filter(x => x !== a * b - c * d && x > 0), 'Measurement', { fmt: x => x + ' m²', slow: true, working: `${a} × ${b} = ${a * b} and ${c} × ${d} = ${c * d}, so ${a * b} − ${c * d} = ${a * b - c * d} m²` }); },
+  // time and money in two steps
+  () => { const h = R(7, 10), m = pick([35, 40, 45, 50]), d = pick([35, 45, 50, 75, 85, 95, 105, 135]), t = m + d, eh = h + Math.floor(t / 60), em = t % 60; return str(`A bus leaves at ${clock(h, m)} and arrives at ${clock(eh, em)}. How long is the trip?`, dur(d), [dur(d + 10), dur(d + 60), dur(d - 10), dur(d + 20)], 'Time', { slow: true, working: `${60 - m} min to ${clock(h + 1, 0)}, then ${dur(d - (60 - m))} more: ${dur(d)}` }); },
+  () => { const n = R(3, 6), c = R(6, 15), e = R(18, 45), t = n * c + e; return num(`${n} tyre tubes at $${c} each and a $${e} chain. What is the total?`, t, [t - c, t + c, n * (c + e) < t * 9 ? n * e + c : t + 10, c + e, t + 10].filter(x => x !== t), 'Money', { fmt: x => '$' + x, slow: true, working: `${n} × $${c} = $${n * c}, and $${n * c} + $${e} = $${t}` }); },
 ];
 
 const BANK = { 2: Y2, 3: Y3, 4: Y4, 5: Y5, 6: Y6 };
@@ -248,15 +278,18 @@ export function timeLimit(q, year) {
   return Math.min(35, BASE_S[year] + Math.ceil(q.prompt.length / 12) + (q.slow ? 5 : 0));
 }
 let last = '';
+const stem = p => String(p).replace(/\d+/g, '#');   // the same kind of question never comes twice in a row
 export function makeQuestion(year) {
   year = Math.min(6, Math.max(2, Math.round(+year) || 4));
   // mostly the rider's own year, sometimes a confidence builder from the year below (never from above)
-  const from = (year > 2 && Math.random() < 0.15) ? year - 1 : year, bank = BANK[from];
+  // Year 6 is the top of the bank and stays there: easier items made the oldest rider feel unstretched
+  const from = (year > 2 && year < 6 && Math.random() < 0.15) ? year - 1 : year, bank = BANK[from];
   let q = null;
   for (let i = 0; i < 8; i++) {
     const c = pick(bank)();
-    if (c && c.choices.length >= 3 && c.answerIndex >= 0 && c.prompt !== last) { q = c; break; }
+    if (c && c.choices.length === 4 && c.answerIndex >= 0 && c.prompt !== last && stem(c.prompt) !== stem(last)) { q = c; break; }
   }
+  if (!q) for (let i = 0; i < 20 && !q; i++) { const c = pick(bank)(); if (c && c.choices.length === 4 && c.answerIndex >= 0) q = c; }
   if (!q) q = year <= 2 ? num('5 + 5', 10, [11, 9, 15], 'Number facts') : num('4 × 5', 20, [25, 16, 24], 'Times tables');
   last = q.prompt; q.year = year; q.seconds = timeLimit(q, year);
   return q;

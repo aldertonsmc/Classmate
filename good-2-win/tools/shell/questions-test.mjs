@@ -5,9 +5,9 @@ let bad = 0; const topics = {}, longest = {}, secs = {};
 const fail = (y, q, why) => { if (bad++ < 25) console.log(`FAIL year ${y}: ${why}\n   `, JSON.stringify(q)); };
 const cash = s => { const m = /^\$(\d+(?:\.\d\d)?)$/.exec(s); if (m) return Math.round(m[1] * 100); const c = /^(\d+)c$/.exec(s); return c ? +c[1] : null; };
 const TABLES = { 3: [2, 3, 4, 5, 10], 4: [2, 3, 4, 5, 6, 7, 8, 9, 10] };
-function check(y, q) {
+function check(y, q, gen = true) {
   if (!q || typeof q.prompt !== 'string' || !q.prompt.trim()) return fail(y, q, 'no prompt');
-  if (!Array.isArray(q.choices) || q.choices.length < 3 || q.choices.length > 4) return fail(y, q, 'needs 3 or 4 choices');
+  if (!Array.isArray(q.choices) || q.choices.length !== 4) return fail(y, q, 'needs exactly 4 choices');
   if (!(q.answerIndex >= 0 && q.answerIndex < q.choices.length)) return fail(y, q, 'bad answerIndex');
   if (new Set(q.choices).size !== q.choices.length) return fail(y, q, 'duplicate choices');
   if (!q.topic) return fail(y, q, 'no topic');
@@ -41,6 +41,15 @@ function check(y, q) {
     const qt = /^One quarter of (\d+)$/.exec(P); if (qt && (![4, 8, 12].includes(+qt[1]) || !q.pic)) return fail(y, q, 'Year 2 quarter needs 4, 8 or 12 and a picture');
     const cn = /coins make (\S+)\?/.exec(P); if (cn && cash(cn[1]) > 200) return fail(y, q, 'Year 2 coin questions go up to $2');
   }
+  // round 5 rules: Year 3 does not add fractions or take tenths of a quantity, and its change is in whole dollars; Year 6 has no one-step facts
+  if (y === 3 && /\d\/\d+ [+−]|[+−] \?? ?=? ?1 whole|tenth of/i.test(P)) return fail(y, q, 'Year 3 fraction addition or tenths of a quantity (Year 4)');
+  if (y === 3 && /change/i.test(P) && /\$\d+\.\d\d\./.test(P)) return fail(y, q, 'Year 3 change is from whole dollars');
+  if (y === 3) { const uf = /^One (\w+) of (\d+)$/.exec(P); if (uf && (uf[1] === 'tenth' || +uf[2] > 25)) return fail(y, q, 'Year 3 unit fractions are of small collections'); }
+  if (y === 6 && gen) { if (/^\d+ [+−×÷] \d+$/.test(P)) return fail(y, q, 'Year 6 one-step whole number fact');
+    if (/^\(\d \+ \d\) × \d$/.test(P)) return fail(y, q, 'Year 6 order of operations needs three steps');
+    if (q.topic === 'Order of operations' && (P.match(/[+−×÷]/g) || []).length < 3) return fail(y, q, 'Year 6 order of operations needs three steps');
+    if (/triangle/i.test(P)) return fail(y, q, 'triangle area is not in the Year 6 summary the bank was built from'); }
+  if (/tyres? .*(altogether|to share)/i.test(P)) return fail(y, q, 'pressures do not add');
   if (y <= 3 && /%|²|\d\.\d(?!\d)/.test(P.replace(/\$\d+\.\d\d/g, ''))) return fail(y, q, 'decimals or percentages below Year 4');
   if (y <= 4 && /%|²/.test(P)) return fail(y, q, 'percentages or squares below Year 5');
   if (y <= 5 && /²(?! )|°C|\(/.test(P.replace(/m²/g, ''))) return fail(y, q, 'squares, integers or brackets below Year 6');
@@ -53,7 +62,7 @@ function check(y, q) {
     if (y >= 5 && !(lo <= 10 || (tens(a) && tens(b)))) return fail(y, q, 'no two-digit by two-digit mental multiplication');
     if (y >= 5 && lo > 6 && hi > 10 && !tens(hi)) return fail(y, q, 'two-digit times a big digit is not a gate sum');
     if (hi > 10 && lo > 1 && !tens(hi) && hi !== 100 && !q.slow && y >= 5) return fail(y, q, 'two-step sum without the longer clock'); }
-  if (/^\d+(\.\d+)? × \d+(\.\d+)?$/.test(P) && /\./.test(P) && !/ × 100?$/.test(P)) return fail(y, q, 'decimal times a digit is above Year 6');
+  if (/^\d+(\.\d+)? × \d+(\.\d+)?$/.test(P) && /\./.test(P) && !/ × 100?0?$/.test(P)) return fail(y, q, 'decimal times a digit is above Year 6');
   // --- money: real prices, the right verb, change that makes sense ---
   const cost = /^(.+?) (costs?) (\$[\d.]+)\. You pay \$(\d+)\./.exec(P);
   if (/change/i.test(P) && !cost) return fail(y, q, 'change question not in the standard form');
@@ -92,7 +101,16 @@ let n = 0;
 for (const y of YEARS) {
   const gens = generatorsFor(y);
   for (let i = 0; i < 3000; i++) { let q; try { q = gens[i % gens.length](); } catch (e) { fail(y, null, 'threw ' + e.message + ' in generator ' + (i % gens.length)); continue; } check(y, q); n++; }
-  for (let i = 0; i < 300; i++) { const q = makeQuestion(y); if (q.seconds !== timeLimit(q, y) || q.year !== y) fail(y, q, 'makeQuestion did not set seconds and year'); check(y, q); n++; }
+  // what a rider actually meets: 1,500 gate questions. No kind of question (numbers aside) more than 10% of the time (18% for bare sums), none twice running;
+  // Year 6: no topic above 22%, and nothing borrowed from Year 5.
+  const stems = {}, tp = {}; let prev = ''; const N = 1500, own = new Set();
+  if (y === 6) for (let i = 0; i < 4000; i++) own.add(gens[i % gens.length]().prompt.replace(/\d+/g, '#'));
+  for (let i = 0; i < N; i++) { const q = makeQuestion(y); if (q.seconds !== timeLimit(q, y) || q.year !== y) fail(y, q, 'makeQuestion did not set seconds and year'); check(y, q, false); n++;
+    const st = q.prompt.replace(/\d+/g, '#'); stems[st] = (stems[st] || 0) + 1; tp[q.topic] = (tp[q.topic] || 0) + 1; if (st === prev) fail(y, q, 'same kind of question twice running'); prev = st;
+    if (y === 6 && !own.has(st)) fail(y, q, 'Year 6 was given a question from outside its own list'); }
+  for (const [st, c] of Object.entries(stems)) if (c / N > (/^# [+−×÷] #$/.test(st) ? 0.18 : 0.1)) fail(y, { prompt: st }, `one kind of question is ${Math.round(c / N * 100)}% of the gate questions`);
+  if (y === 6) for (const [t, c] of Object.entries(tp)) if (c / N > 0.22) fail(y, { prompt: t }, `Year 6 topic ${t} is ${Math.round(c / N * 100)}% of questions`);
+  if (y === 6 && Object.keys(tp).length < 9) fail(y, { prompt: Object.keys(tp).join() }, 'Year 6 needs at least 9 topics');
 }
 for (const y of YEARS) console.log(`Year ${y}: longest prompt ${longest[y]}, clock ${Math.min(...secs[y])} to ${Math.max(...secs[y])} s |`, Object.entries(topics[y] || {}).map(([k, v]) => `${k} ${v}`).join(', '));
 console.log(bad ? `\n${bad} FAILURES in ${n}` : `\nAll ${n} questions passed`);

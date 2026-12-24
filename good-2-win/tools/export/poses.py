@@ -23,9 +23,9 @@ def pose_spec(pose, vehicle):
     pose = pose.rstrip('0123456789')            # a trailing digit is only a cache version
     o = lambda p: _orig(p, vehicle)
     if pose == 'heelclicker':   # round 3: body up off the seat, legs straight up and forward OUTSIDE the arms, heels together above the bars
-        d = o('jump')
-        d.update(pelvis=V(-.12, 0, 1.12), neck=V(.06, 0, 1.46), knee=V(.1, 1, .6), toe=30, pitch=-2, headdir=V(.5, 0, .85), bow=.03,
-                 feet={1: (V(.52, .07, 1.45), -55), -1: (V(.52, -.07, 1.45), -55)})
+        d = o('jump')      # round 5: legs locked straight, up and forward over the bars, heels together: a clear V against the sky
+        d.update(pelvis=V(-.14, 0, 1.12), neck=V(.05, 0, 1.45), knee=V(.1, 1, .6), toe=34, pitch=-2, headdir=V(.5, 0, .85), bow=.03, elbow=V(-.2, 1, -.25),
+                 feet={1: (V(.76, .07, 1.60), -62), -1: (V(.76, -.07, 1.60), -62)})
         return d
     if pose == 'crash':
         d = o('attack'); P = d['pelvis'] + V(.02, .03, .16); L = d['neck'] - d['pelvis']
@@ -42,7 +42,8 @@ def pose_spec(pose, vehicle):
         if pose == 'nohander':    # arms wide and high, chest open
             d = o('nohander'); d.update(pelvis=V(-.27, 0, 1.02), neck=V(-.15, 0, 1.405), hands={1: (V(-.20, .64, 1.66), nrm(V(0, 1, .7))), -1: (V(-.16, -.64, 1.70), nrm(V(.05, -1, .75)))}, elbows={1: V(-.3, .5, -1), -1: V(-.3, -.5, -1)}); return d
         if pose == 'cancan':      # left leg lifted over the seat and kicked out on the camera side
-            d = o('jump'); d.update(pelvis=V(-.32, -.07, 1.12), neck=V(.03, -.02, 1.36), yawp=-16, feet={1: (V(.10, -.50, .72), -20)}, knees={1: V(.45, -.55, 1), -1: V(1, -.5, .3)}, toe=14); return d     # round 4: foot clear of the arms, outside and below the right forearm
+            # round 5: standing tall on the right peg, body well clear of the seat, left leg over the seat and kicked straight out forward on the camera side, below the right arm
+            d = o('jump'); d.update(pelvis=V(-.28, -.08, 1.12), neck=V(.06, -.04, 1.36), yawp=-20, yawc=-6, pitch=-2, feet={1: (V(.62, -.54, .68), -42)}, knees={1: V(.5, -.6, .6), -1: V(1, -.4, .2)}, toe=20); return d
         if pose == 'nacnac':      # right leg swung back off the peg and out behind, rider looks back at it
             d = o('jump'); d.update(pelvis=V(-.27, .03, 1.09), neck=V(.06, .03, 1.33), yawp=-16, yawc=-10, yawh=-34, pitch=4, feet={-1: (V(-.93, -.36, .98), 64)}, knees={-1: V(-.2, -.6, -1), 1: V(1, .5, .3)}); return d
         if pose == 'barhop':      # both legs threaded forward over the bars between the arms
@@ -56,6 +57,9 @@ def pose_spec(pose, vehicle):
             d = o('attack'); d.update(pelvis=V(-.20, 0, 1.12), neck=V(-.07, -.02, 1.52), headdir=V(.3, 0, .95), pitch=-8, bow=.01, grip_hands=(1,), curl=1., yawc=-12,
                                       hands={-1: (V(-.02, -.30, 2.02), UP(-1, .2))}, elbows={-1: V(.3, -1, -.3), 1: V(-.25, 1, .75)}); return d
     if vehicle == 'bmx':
+        if pose == 'tailwhip':    # round 5: tucked high above the frame, feet pulled up and back under the body so the bike has clear air to spin in
+            d = o('tailwhip'); d.update(pelvis=V(-.30, 0, 1.08), neck=V(.0, 0, 1.34), pitch=-8, headdir=V(.75, 0, .7), knee=V(1, .7, .25), toe=24,
+                                        feet={1: (V(-.34, .14, .80), 30), -1: (V(-.46, -.14, .76), 38)}); return d
         if pose == 'tabletop':    # the game rolls the bike flat: body stays upright over it, knees folded to the high side
             d = o('jump'); d.update(pelvis=V(-.33, .12, .84), neck=V(.03, .22, 1.10), yawc=-16, yawp=8, rollh=-30, yawh=-14, knees={1: V(1, 1.4, .2), -1: V(1, -.2, .5)}); return d
         if pose == 'nofoot':      # both feet kicked off the pedals, out and back
@@ -74,10 +78,11 @@ def pose_spec(pose, vehicle):
         if pose == 'barspin':
             d = o('jump'); d.update(pelvis=V(-.31, 0, .64), neck=V(-.10, 0, 1.02), grip_hands=(), curl=.2, elbow=V(-.3, 1, -.5), headdir=V(.6, 0, .8),
                                     hands={1: (V(.18, .28, 1.08), nrm(V(.6, .3, -.5))), -1: (V(.18, -.28, 1.08), nrm(V(.6, -.3, -.5)))}); return d
-        if pose == 'kickless':    # kickless rewind: feet tucked up high and together while the deck comes round, body compact
-            d = o('jump'); d.update(pelvis=V(-.27, 0, .84), neck=V(-.02, 0, 1.13), pitch=-10, headdir=V(.75, 0, .7), bow=.05, knee=V(1, .7, .3), feet={1: (V(-.06, .09, .52), -8), -1: (V(-.16, -.09, .50), -8)}); return d
-        if pose == 'tailwhip':    # deeper: legs fully tucked, knees to chest, much more air under the feet for the spinning deck
-            d = o('tailwhip'); d.update(pelvis=V(-.25, 0, .98), neck=V(.05, 0, 1.24), knee=V(1, .75, .35), feet={1: (V(-.04, .13, .62), -24), -1: (V(-.20, -.14, .57), -30)}); return d
+        if pose == 'kickless':    # round 5: scissor kick, near leg straight out in front, far leg kicked up behind, just above the spinning deck
+            d = o('jump'); d.update(pelvis=V(-.24, 0, .84), neck=V(-.02, 0, 1.16), pitch=-8, headdir=V(.75, 0, .7), bow=.04, toe=22,
+                                    feet={-1: (V(.27, -.13, .42), -48), 1: (V(-.56, .13, .52), 62)}, knees={-1: V(1, -.5, .4), 1: V(.4, .6, -.7)}); return d
+        if pose == 'tailwhip':    # round 5: riding stance lifted a quarter of a metre off the deck (not half a metre), knees bent, back foot kicked up
+            d = o('tailwhip'); d.update(pelvis=V(-.27, 0, .80), neck=V(-.03, 0, 1.14), knee=V(1, .7, .3), feet={1: (V(-.02, .12, .33), -12), -1: (V(-.36, -.13, .40), 42)}, knees={-1: V(1, -.7, -.1)}); return d
         if pose == 'cheer':
             d = o('attack'); d.update(pelvis=V(-.24, 0, .78), neck=V(-.10, -.02, 1.18), headdir=V(.3, 0, .95), pitch=-8, bow=.01, grip_hands=(1,), curl=1., yawc=-12,
                                       hands={-1: (V(-.05, -.30, 1.68), UP(-1, .2))}, elbows={-1: V(.3, -1, -.3), 1: V(-.25, 1, .75)}); return d
@@ -91,10 +96,10 @@ def pose_spec(pose, vehicle):
     return o(pose)
 rider.pose_spec = pose_spec
 # (kind, pose) -> cache version. Bump the number when a spec changes (the kit caches geometry by pose name).
-ADDED = {('mx', 'heelclicker'): '3', ('mx', 'crash'): '', ('bmx', 'crash'): '', ('scooter', 'crash'): '',
-         ('mx', 'whip'): '3', ('mx', 'superman'): '3', ('mx', 'nohander'): '3', ('mx', 'cancan'): '4', ('mx', 'nacnac'): '3', ('mx', 'barhop'): '3', ('mx', 'cliffhanger'): '3', ('mx', 'cheer'): '3',
+ADDED = {('mx', 'heelclicker'): '6', ('bmx', 'tailwhip'): '5', ('mx', 'crash'): '', ('bmx', 'crash'): '', ('scooter', 'crash'): '',
+         ('mx', 'whip'): '3', ('mx', 'superman'): '3', ('mx', 'nohander'): '3', ('mx', 'cancan'): '7', ('mx', 'nacnac'): '3', ('mx', 'barhop'): '3', ('mx', 'cliffhanger'): '3', ('mx', 'cheer'): '3',
          ('bmx', 'tabletop'): '3', ('bmx', 'nofoot'): '3', ('bmx', 'barspin'): '3', ('bmx', 'tuck'): '3', ('bmx', 'cheer'): '3',
-         ('scooter', 'nofoot'): '3', ('scooter', 'barspin'): '3', ('scooter', 'kickless'): '3', ('scooter', 'tailwhip'): '3', ('scooter', 'cheer'): '3',
+         ('scooter', 'nofoot'): '3', ('scooter', 'barspin'): '3', ('scooter', 'kickless'): '5', ('scooter', 'tailwhip'): '5', ('scooter', 'cheer'): '3',
          ('stand', 'idle'): '3', ('stand', 'cheer'): '3'}
 if sys.argv[1] == 'list': print(' '.join(f'{k}:{p}' for k, p in ADDED)); sys.exit()
 kind, pose = sys.argv[1], sys.argv[2]

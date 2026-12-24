@@ -1,5 +1,5 @@
 {
- "version": 4,
+ "version": 5,
  "units": "metres",
  "axes": "glTF Y up. X forward, Y up, Z towards the camera side (rider right hand). Origin on the ground midway between the axles.",
  "notes": [
@@ -16,13 +16,14 @@
   "Round 2 poses: mx heelclicker; crash (limbs flung, hands off) and stand (beside the bike, one hand on the grip: podium/menus) for mx, bmx, scooter.",
   "lod: rival level of detail. <kind>_lod.glb has the same nodes as the full vehicle and at most 6 materials (graphic 512x650, main, accent, dark, metal, rim); rider_<kind>_<attack|jump>_lod.glb has materials main, accent, dark, helmet (+ number).",
   "scenery: env_*.glb, origin on the ground, metres, Y up, X along the track. One material each (white x linear vertex colours with baked occlusion; keep vertexColors on). Gums and spinifex: ONE alpha-tested single-sided material (leaf/blade cards are modelled two-sided with soft outward normals; trunk maps to an opaque patch of the same atlas): safe to merge/instance, give a custom depth material with alphaTest for shadows. size = [x, y, z] bounding box. Child nodes: env_windmill/fan (faces the camera side; spin: rotation.z), env_gate/bar_0..3 (lanes z = 0, -1.5, -3, -4.5; rotation.z 0 = up, -1.4 = dropped forward), env_arch/banner (material `banner`, blank, UV 0..1 for a canvas texture; arch spans z +2 .. -6.5, clear height about 4.2), env_flag/cloth (material `flag`, tintable).",
-  "Round 4: env_gum_a/b/c and env_spinifex leaf cards are now two shells 1.2 cm apart (spinifex 4 mm) with normals bent mostly up: the copy facing the viewer always wins the depth test, so they light softly from every side under FrontSide OR DoubleSide materials (no black back faces). Rider LODs are welded and decimated as one mesh: about 5k triangles. mx cancan re-posed (leg clear of the arms). Contact sheets: node tools/export/sheet.js <dir>, python3 tools/export/sheet.py."
+  "Round 4: env_gum_a/b/c and env_spinifex leaf cards are now two shells 1.2 cm apart (spinifex 4 mm) with normals bent mostly up: the copy facing the viewer always wins the depth test, so they light softly from every side under FrontSide OR DoubleSide materials (no black back faces). Rider LODs are welded and decimated as one mesh: about 5k triangles. mx cancan re-posed (leg clear of the arms). Contact sheets: node tools/export/sheet.js <dir>, python3 tools/export/sheet.py.",
+  "Round 5: every rider GLB is re-exported as ONE welded mesh cut exactly along the graphic borders (no more cracks between colours); node and material names are unchanged (main, accent, dark, helmet, boot, number). mx `barhop` is REMOVED from `tricks` (it never read side-on): the GAME should drop the trick; rider_mx_barhop.glb stays on disk so nothing 404s. See `tricks` for the remade cancan, heelclicker, bmx tailwhip, scooter tailwhip and kickless."
  ],
  "vehicles": {
   "mx": {
    "file": "mx.glb",
-   "bytes": 1691840,
-   "triangles": 28826,
+   "bytes": 1814272,
+   "triangles": 32358,
    "nodes": {
     "chassis": {
      "translation": [
@@ -471,8 +472,8 @@
  "riders": {
   "mx_attack": {
    "file": "rider_mx_attack.glb",
-   "bytes": 615132,
-   "triangles": 21498,
+   "bytes": 535652,
+   "triangles": 20816,
    "nodes": [
     "rider_number",
     "rider"
@@ -488,8 +489,8 @@
   },
   "mx_barhop": {
    "file": "rider_mx_barhop.glb",
-   "bytes": 617248,
-   "triangles": 21691,
+   "bytes": 490656,
+   "triangles": 18795,
    "nodes": [
     "rider_number",
     "rider"
@@ -505,8 +506,8 @@
   },
   "mx_cancan": {
    "file": "rider_mx_cancan.glb",
-   "bytes": 616500,
-   "triangles": 21513,
+   "bytes": 533920,
+   "triangles": 20783,
    "nodes": [
     "rider_number",
     "rider"
@@ -522,8 +523,8 @@
   },
   "mx_cheer": {
    "file": "rider_mx_cheer.glb",
-   "bytes": 617204,
-   "triangles": 21502,
+   "bytes": 513492,
+   "triangles": 19875,
    "nodes": [
     "rider_number",
     "rider"
@@ -539,8 +540,8 @@
   },
   "mx_cliffhanger": {
    "file": "rider_mx_cliffhanger.glb",
-   "bytes": 612680,
-   "triangles": 21579,
+   "bytes": 536324,
+   "triangles": 20970,
    "nodes": [
     "rider_number",
     "rider"
@@ -556,8 +557,8 @@
   },
   "mx_crash": {
    "file": "rider_mx_crash.glb",
-   "bytes": 616868,
-   "triangles": 21537,
+   "bytes": 505080,
+   "triangles": 19497,
    "nodes": [
     "rider_number",
     "rider"
@@ -573,8 +574,8 @@
   },
   "mx_heelclicker": {
    "file": "rider_mx_heelclicker.glb",
-   "bytes": 623052,
-   "triangles": 21787,
+   "bytes": 504996,
+   "triangles": 19548,
    "nodes": [
     "rider_number",
     "rider"
@@ -590,8 +591,8 @@
   },
   "mx_jump": {
    "file": "rider_mx_jump.glb",
-   "bytes": 614208,
-   "triangles": 21493,
+   "bytes": 534256,
+   "triangles": 20738,
    "nodes": [
     "rider_number",
     "rider"
@@ -607,8 +608,8 @@
   },
   "mx_nacnac": {
    "file": "rider_mx_nacnac.glb",
-   "bytes": 621300,
-   "triangles": 21874,
+   "bytes": 539808,
+   "triangles": 21184,
    "nodes": [
     "rider_number",
     "rider"
@@ -624,8 +625,8 @@
   },
   "mx_nohander": {
    "file": "rider_mx_nohander.glb",
-   "bytes": 617820,
-   "triangles": 21487,
+   "bytes": 532484,
+   "triangles": 20785,
    "nodes": [
     "rider_number",
     "rider"
@@ -641,8 +642,8 @@
   },
   "mx_seated": {
    "file": "rider_mx_seated.glb",
-   "bytes": 616812,
-   "triangles": 21488,
+   "bytes": 536456,
+   "triangles": 20828,
    "nodes": [
     "rider_number",
     "rider"
@@ -658,8 +659,8 @@
   },
   "mx_stand": {
    "file": "rider_mx_stand.glb",
-   "bytes": 609032,
-   "triangles": 21504,
+   "bytes": 540084,
+   "triangles": 21090,
    "nodes": [
     "rider_number",
     "rider"
@@ -675,8 +676,8 @@
   },
   "mx_superman": {
    "file": "rider_mx_superman.glb",
-   "bytes": 612696,
-   "triangles": 21492,
+   "bytes": 529096,
+   "triangles": 20657,
    "nodes": [
     "rider_number",
     "rider"
@@ -692,8 +693,8 @@
   },
   "mx_whip": {
    "file": "rider_mx_whip.glb",
-   "bytes": 621840,
-   "triangles": 21842,
+   "bytes": 537332,
+   "triangles": 21010,
    "nodes": [
     "rider_number",
     "rider"
@@ -709,8 +710,8 @@
   },
   "bmx_attack": {
    "file": "rider_bmx_attack.glb",
-   "bytes": 607396,
-   "triangles": 20523,
+   "bytes": 521328,
+   "triangles": 19820,
    "nodes": [
     "rider_number",
     "rider"
@@ -726,8 +727,8 @@
   },
   "bmx_barspin": {
    "file": "rider_bmx_barspin.glb",
-   "bytes": 608260,
-   "triangles": 20522,
+   "bytes": 519652,
+   "triangles": 19894,
    "nodes": [
     "rider_number",
     "rider"
@@ -743,8 +744,8 @@
   },
   "bmx_cheer": {
    "file": "rider_bmx_cheer.glb",
-   "bytes": 611220,
-   "triangles": 20525,
+   "bytes": 502684,
+   "triangles": 19007,
    "nodes": [
     "rider_number",
     "rider"
@@ -760,8 +761,8 @@
   },
   "bmx_crash": {
    "file": "rider_bmx_crash.glb",
-   "bytes": 611332,
-   "triangles": 20533,
+   "bytes": 487040,
+   "triangles": 18309,
    "nodes": [
     "rider_number",
     "rider"
@@ -777,8 +778,8 @@
   },
   "bmx_jump": {
    "file": "rider_bmx_jump.glb",
-   "bytes": 605932,
-   "triangles": 20530,
+   "bytes": 519664,
+   "triangles": 19836,
    "nodes": [
     "rider_number",
     "rider"
@@ -794,8 +795,8 @@
   },
   "bmx_nofoot": {
    "file": "rider_bmx_nofoot.glb",
-   "bytes": 606104,
-   "triangles": 20539,
+   "bytes": 520032,
+   "triangles": 19825,
    "nodes": [
     "rider_number",
     "rider"
@@ -811,8 +812,8 @@
   },
   "bmx_nohander": {
    "file": "rider_bmx_nohander.glb",
-   "bytes": 610352,
-   "triangles": 20525,
+   "bytes": 521660,
+   "triangles": 19841,
    "nodes": [
     "rider_number",
     "rider"
@@ -828,8 +829,8 @@
   },
   "bmx_stand": {
    "file": "rider_bmx_stand.glb",
-   "bytes": 606616,
-   "triangles": 20535,
+   "bytes": 517464,
+   "triangles": 19848,
    "nodes": [
     "rider_number",
     "rider"
@@ -845,8 +846,8 @@
   },
   "bmx_superman": {
    "file": "rider_bmx_superman.glb",
-   "bytes": 605000,
-   "triangles": 20524,
+   "bytes": 517768,
+   "triangles": 19846,
    "nodes": [
     "rider_number",
     "rider"
@@ -862,8 +863,8 @@
   },
   "bmx_tabletop": {
    "file": "rider_bmx_tabletop.glb",
-   "bytes": 609304,
-   "triangles": 20521,
+   "bytes": 518592,
+   "triangles": 19855,
    "nodes": [
     "rider_number",
     "rider"
@@ -879,8 +880,8 @@
   },
   "bmx_tailwhip": {
    "file": "rider_bmx_tailwhip.glb",
-   "bytes": 607992,
-   "triangles": 20509,
+   "bytes": 511552,
+   "triangles": 19482,
    "nodes": [
     "rider_number",
     "rider"
@@ -896,8 +897,8 @@
   },
   "bmx_tuck": {
    "file": "rider_bmx_tuck.glb",
-   "bytes": 604516,
-   "triangles": 20524,
+   "bytes": 525840,
+   "triangles": 19981,
    "nodes": [
     "rider_number",
     "rider"
@@ -913,8 +914,8 @@
   },
   "scooter_attack": {
    "file": "rider_scooter_attack.glb",
-   "bytes": 608404,
-   "triangles": 20514,
+   "bytes": 519864,
+   "triangles": 19870,
    "nodes": [
     "rider_number",
     "rider"
@@ -930,8 +931,8 @@
   },
   "scooter_barspin": {
    "file": "rider_scooter_barspin.glb",
-   "bytes": 608256,
-   "triangles": 20520,
+   "bytes": 522300,
+   "triangles": 19881,
    "nodes": [
     "rider_number",
     "rider"
@@ -947,8 +948,8 @@
   },
   "scooter_cheer": {
    "file": "rider_scooter_cheer.glb",
-   "bytes": 610684,
-   "triangles": 20530,
+   "bytes": 522280,
+   "triangles": 19946,
    "nodes": [
     "rider_number",
     "rider"
@@ -964,8 +965,8 @@
   },
   "scooter_crash": {
    "file": "rider_scooter_crash.glb",
-   "bytes": 612676,
-   "triangles": 20544,
+   "bytes": 489812,
+   "triangles": 18466,
    "nodes": [
     "rider_number",
     "rider"
@@ -981,8 +982,8 @@
   },
   "scooter_jump": {
    "file": "rider_scooter_jump.glb",
-   "bytes": 607460,
-   "triangles": 20517,
+   "bytes": 522276,
+   "triangles": 19957,
    "nodes": [
     "rider_number",
     "rider"
@@ -998,8 +999,8 @@
   },
   "scooter_kickless": {
    "file": "rider_scooter_kickless.glb",
-   "bytes": 607284,
-   "triangles": 20509,
+   "bytes": 513408,
+   "triangles": 19566,
    "nodes": [
     "rider_number",
     "rider"
@@ -1015,8 +1016,8 @@
   },
   "scooter_nofoot": {
    "file": "rider_scooter_nofoot.glb",
-   "bytes": 606380,
-   "triangles": 20519,
+   "bytes": 520128,
+   "triangles": 19845,
    "nodes": [
     "rider_number",
     "rider"
@@ -1032,8 +1033,8 @@
   },
   "scooter_nohander": {
    "file": "rider_scooter_nohander.glb",
-   "bytes": 609616,
-   "triangles": 20529,
+   "bytes": 521876,
+   "triangles": 19841,
    "nodes": [
     "rider_number",
     "rider"
@@ -1049,8 +1050,8 @@
   },
   "scooter_stand": {
    "file": "rider_scooter_stand.glb",
-   "bytes": 608420,
-   "triangles": 20536,
+   "bytes": 500448,
+   "triangles": 19000,
    "nodes": [
     "rider_number",
     "rider"
@@ -1066,8 +1067,8 @@
   },
   "scooter_superman": {
    "file": "rider_scooter_superman.glb",
-   "bytes": 605412,
-   "triangles": 20538,
+   "bytes": 519872,
+   "triangles": 19871,
    "nodes": [
     "rider_number",
     "rider"
@@ -1083,8 +1084,8 @@
   },
   "scooter_tailwhip": {
    "file": "rider_scooter_tailwhip.glb",
-   "bytes": 608836,
-   "triangles": 20543,
+   "bytes": 513500,
+   "triangles": 19519,
    "nodes": [
     "rider_number",
     "rider"
@@ -1100,8 +1101,8 @@
   },
   "stand_idle": {
    "file": "rider_stand_idle.glb",
-   "bytes": 609616,
-   "triangles": 21500,
+   "bytes": 544084,
+   "triangles": 21383,
    "nodes": [
     "rider_number",
     "rider"
@@ -1118,8 +1119,8 @@
   },
   "stand_cheer": {
    "file": "rider_stand_cheer.glb",
-   "bytes": 609856,
-   "triangles": 21545,
+   "bytes": 537796,
+   "triangles": 21049,
    "nodes": [
     "rider_number",
     "rider"
@@ -1187,79 +1188,97 @@
   },
   "rider_bmx_attack_lod": {
    "file": "rider_bmx_attack_lod.glb",
-   "bytes": 126276,
-   "triangles": 4912,
+   "bytes": 132600,
+   "triangles": 3894,
    "nodes": [
     "rider_number",
     "rider"
    ],
    "materials": [
     "number",
+    "dark",
+    "accent",
+    "main",
     "helmet"
    ]
   },
   "rider_bmx_jump_lod": {
    "file": "rider_bmx_jump_lod.glb",
-   "bytes": 127340,
-   "triangles": 4945,
+   "bytes": 131136,
+   "triangles": 3881,
    "nodes": [
     "rider_number",
     "rider"
    ],
    "materials": [
     "number",
+    "dark",
+    "accent",
+    "main",
     "helmet"
    ]
   },
   "rider_mx_attack_lod": {
    "file": "rider_mx_attack_lod.glb",
-   "bytes": 133976,
-   "triangles": 5221,
+   "bytes": 137152,
+   "triangles": 4237,
    "nodes": [
     "rider_number",
     "rider"
    ],
    "materials": [
     "number",
-    "helmet"
+    "helmet",
+    "accent",
+    "dark",
+    "main"
    ]
   },
   "rider_mx_jump_lod": {
    "file": "rider_mx_jump_lod.glb",
-   "bytes": 132472,
-   "triangles": 5206,
+   "bytes": 137764,
+   "triangles": 4222,
    "nodes": [
     "rider_number",
     "rider"
    ],
    "materials": [
     "number",
-    "helmet"
+    "helmet",
+    "accent",
+    "dark",
+    "main"
    ]
   },
   "rider_scooter_attack_lod": {
    "file": "rider_scooter_attack_lod.glb",
-   "bytes": 126088,
-   "triangles": 4902,
+   "bytes": 134604,
+   "triangles": 3977,
    "nodes": [
     "rider_number",
     "rider"
    ],
    "materials": [
     "number",
+    "dark",
+    "accent",
+    "main",
     "helmet"
    ]
   },
   "rider_scooter_jump_lod": {
    "file": "rider_scooter_jump_lod.glb",
-   "bytes": 128232,
-   "triangles": 4918,
+   "bytes": 134356,
+   "triangles": 4000,
    "nodes": [
     "rider_number",
     "rider"
    ],
    "materials": [
     "number",
+    "dark",
+    "accent",
+    "main",
     "helmet"
    ]
   },
@@ -1556,11 +1575,10 @@
  },
  "tricks": {
   "mx": {
-   "cancan": "left leg lifted over the seat and kicked out on the camera side",
+   "cancan": "round 5 remake: standing tall on the right peg, well clear of the seat, left leg over the seat and kicked straight out forward on the camera side",
    "nacnac": "right leg swung back off the peg behind the bike, head turned to it",
-   "barhop": "both legs forward over the bars between the arms (the weakest read side-on: use it as a short, low-score trick or skip it)",
    "cliffhanger": "standing tall, toes hooked under the bars, arms straight up: needs about 1.6 m of headroom above the seat",
-   "heelclicker": "round 3 remake: legs straight up and forward outside the arms, heels together above the bars",
+   "heelclicker": "round 5 remake: legs locked straight, up and forward over the bars, heels together",
    "whip": "body counter-leans (pelvis and chest towards kit +Y, the far side): made for the game rolling bike + rider about +X by about 1.05 rad with 0.6 rad yaw, the rider then stays upright over a laid-over bike",
    "superman": "flat and fully stretched, hands on the grips",
    "nohander": "arms wide and high",
@@ -1571,13 +1589,14 @@
    "nofoot": "both feet kicked out and back off the pedals",
    "barspin": "hands off and open above the bars, body pose only: the GAME spins the `front` node about its local Y (one full turn), then swaps back to jump",
    "tuck": "knees up, chest over the bars",
+   "tailwhip": "round 5 remake: tucked high, feet pulled up and back to about 0.78 m so the frame has clear air to swing in. The GAME should swing the FRAME only: rotate `chassis` about the steering axis (the `front` pivot) and counter-rotate `front` by the same angle so bars and hands stay put",
    "cheer": "standing on the pedals, left hand on the bars, right fist in the air"
   },
   "scooter": {
    "nofoot": "both feet off the deck, legs split wide",
    "barspin": "hands off above the bars, body pose only: the GAME spins the `front` node about its local Y",
-   "kickless": "feet tucked up together above the deck (kickless rewind): the GAME spins the deck/chassis under the rider like the tailwhip but backwards",
-   "tailwhip": "round 3: deeper tuck, about 0.5 m of air under the shoes for the spinning deck",
+   "kickless": "round 5 remake: scissor kick, near leg straight out in front, far leg kicked up behind, about 0.3 m above the deck; the GAME spins the deck backwards (rotate `chassis` about the steering axis, counter-rotate `front`)",
+   "tailwhip": "round 5 remake: riding stance lifted about 0.25 m off the deck, knees bent, back foot kicked up. The GAME should spin the DECK only: rotate `chassis` about the steering axis (the `front` pivot) and counter-rotate `front`, so the bars stay in the hands; do not drop the scooter a further 0.12 m",
    "cheer": "standing on the deck, left hand on the bars, right fist in the air"
   }
  }

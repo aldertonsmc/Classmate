@@ -24,13 +24,21 @@ export function makeParams(vehicle = 'mx', stats = {}, extra = {}) {
   return p;
 }
 
+// What game.js gives the player: assists fade with the rider's level; the handicap scales the engine (powerScale 0.8..1.2).
+export function playerParams(vehicle, stats, diff = 0.3, handicap = null) {
+  const assist = 1 - 0.75 * diff, ps = handicap && handicap.powerScale ? Math.max(0.6, Math.min(1.3, +handicap.powerScale)) : 1;
+  const p = makeParams(vehicle, stats, { assist, flipAssist: Math.max(0, Math.min(1, (assist - 0.3) / 0.3)), landTol: 1.3 - 0.45 * diff, perfectTol: 0.17 - 0.04 * diff });
+  if (ps !== 1) { p.top *= 0.5 + 0.5 * ps; p.accel *= ps; }      // half of the scale reaches top speed, all of it reaches drive
+  return p;
+}
+
 export function createBike(track, params, x0 = 0) {
   const b = { track, p: params, x: x0, y: 0, a: 0, vx: 0, vy: 0, w: 0,
     comp: [params.sag, params.sag], contact: [true, true], spin: [0, 0], load: [0, 0],
     airborne: false, airTime: 0, groundTime: 1, offT: 0, rot: 0, maxH: 0, takeoffY: 0,
     crashed: false, crashT: 0, crashes: 0, frozen: false, nitroOn: false, speed: 0, slip: 0,
     landTarget: 0, landIn: 1, predT: 0, flipMode: 0, events: [], time: 0, lastImpact: 0,
-    boostT: 0, bogT: 0, wheelieT: 0, trickOpen: false, respawnT: 0, squash: 0 };
+    boostT: 0, bogT: 0, wheelieT: 0, trickOpen: false, respawnT: 0, squash: 0, airLean: 0, airStyle: false, holdT: 0 };
   placeOnGround(b, x0, 0);
   return b;
 }
@@ -59,10 +67,12 @@ export function crashBike(b, why) {
   b.events.push({ type: 'crash', why, x: b.x, y: b.y });
 }
 
+const HELD = { gas: 0, brake: 1, lean: 0, nitro: false };
 export function stepBike(b, inp, dt = DT) {
   if (b.frozen) return;
   const t = b.track, p = b.p;
   b.time += dt;
+  if (b.holdT > 0) { b.holdT -= dt; inp = HELD; }                 // handicap head start for the others: engine held on the line
   if (b.crashed) {
     b.crashT -= dt; b.vy -= G * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.a += b.w * dt;
     const gh = t.heightAt(b.x) + 0.55;
@@ -123,9 +133,12 @@ export function stepBike(b, inp, dt = DT) {
       if (i === 0) b.spin[i] += ((gas > 0 ? top * 1.1 / r : 0) - b.spin[i]) * Math.min(1, 3 * dt); else b.spin[i] *= 1 - 0.2 * dt;
     }
   }
-  if (b.wheelieT > 0 && gas > 0 && nContact && b.speed < top) { fx += p.mass * 5 * c; fy += p.mass * 5 * s; }   // holeshot shove (the wheelie itself is drawn by rider.js)
+  if (b.wheelieT > 0 && gas > 0 && nContact && b.speed < top) { const sh = p.mass * (b.launchK || 5); fx += sh * c; fy += sh * s; }   // holeshot shove (the wheelie itself is drawn by rider.js)
   const groundSlope = nContact ? slopeSum / nContact : t.slopeAt(b.x);
   const groundAng = Math.atan(groundSlope);
+  // climb helper: small wheels and light bikes used to stall on the big High Country faces. Below about 30 km/h on an uphill, with
+  // the throttle open, the bike is carried up the slope (fades out with speed, so it never adds top speed).
+  if (nContact && gas > 0 && groundAng > 0.03 && b.speed < 9.5 && b.bogT <= 0 && b.holdT <= 0) { const f = p.mass * (G * Math.sin(groundAng) * 0.95 + 5) * gas * Math.min(1, (9.5 - b.speed) / 3); fx += f * Math.cos(groundAng); fy += f * Math.sin(groundAng); }
   // lean + assists
   if (nContact) {
     let T = -lean * p.inertia * 7.5;
@@ -174,11 +187,11 @@ export function stepBike(b, inp, dt = DT) {
   if (nContact === 0) {
     b.offT += dt;
     if (!b.airborne && b.offT > 0.07) {
-      b.airborne = true; b.airTime = b.offT; b.rot = 0; b.takeoffY = b.y; b.maxH = 0; b.predT = 0;
+      b.airborne = true; b.airTime = b.offT; b.rot = 0; b.airLean = 0; b.airStyle = false; b.takeoffY = b.y; b.maxH = 0; b.predT = 0;
       if (lean < -0.3 && b.vy > 1) { b.vy += 1.3 * -lean; b.events.push({ type: 'preload' }); }
       b.events.push({ type: 'takeoff', x: b.x });
     }
-    if (b.airborne) { b.airTime += dt; b.rot += b.w * dt; const hh = b.y - t.heightAt(b.x); if (hh > b.maxH) b.maxH = hh; }
+    if (b.airborne) { b.airTime += dt; b.rot += b.w * dt; if (lean) b.airLean += Math.abs(lean) * dt; const hh = b.y - t.heightAt(b.x); if (hh > b.maxH) b.maxH = hh; }
     b.groundTime = 0;
   } else {
     if (b.airborne) {
@@ -186,9 +199,12 @@ export function stepBike(b, inp, dt = DT) {
       const diff = wrapAngle(b.a - groundAng), ad = Math.abs(diff);
       const flips = Math.round(b.rot / TAU);
       const big = b.airTime > 0.6;
-      let quality = ad < p.perfectTol && big ? 'perfect' : ad < p.landTol ? 'ok' : 'crash';      // small hops never count as perfect
+      // Perfect is earned: real air (0.75 s+), both wheels within the tight window on the down-slope, and the rider did something up there (a trick, a flip,
+      // or steered the bike with lean). Riding off a jump with the throttle pinned and letting the auto-level do the work is only 'ok'.
+      const earned = b.airTime > 0.75 && (b.airStyle || b.airLean > 0.12) && groundSlope < -0.1;      // and it has to come down on a landing ramp, not the flat
+      let quality = ad < p.perfectTol && earned ? 'perfect' : ad < p.landTol ? 'ok' : 'crash';
       if (b.trickOpen && quality !== 'crash') quality = 'crash', b.trickFail = true; else b.trickFail = false;
-      if (quality === 'perfect' && big) b.boostT = 0.75;
+      if (quality === 'perfect') b.boostT = 0.75;
       b.events.push({ type: 'land', quality, airTime: b.airTime, flips, diff, impact, maxH: b.maxH, big, trickFail: b.trickFail, rot: b.rot });
       if (quality === 'crash') crashBike(b, b.trickFail ? 'trick' : 'landing');
       else { b.w *= 0.45; b.lastImpact = impact; }
@@ -204,17 +220,59 @@ export function stepBike(b, inp, dt = DT) {
   }
 }
 
-// Simple AI: full gas, levels the bike for landings, eases off if it gets far ahead.
-export function aiControl(b, ai, playerProgress, progress, out) {
+// Start-gate result for a bike: boost 0..1 from the gate question (null = no question asked). Shared by the game and the sim.
+export function launchBike(b, sb) {
+  if (sb === null || sb === undefined) return 'normal';
+  if (sb >= 0.5) { b.wheelieT = 0.5 + sb * 0.9; b.launchK = 2.4 + 2.8 * sb; return sb > 0.85 ? 'holeshot' : 'boost'; }
+  if (sb < 0.15) { b.bogT = 0.6; return 'bog'; }
+  return 'normal';
+}
+
+// ---- Rivals ----------------------------------------------------------------------------------------------------------------
+// Each rival rides the real physics to a target race time (set by game.js from the simulated gas-only and skilled times for the
+// player's vehicle, see tracks/pars.js REF), with a personality: how they spend the race (fast starter, late charger), how often they
+// use nitro, how often they make a visible mistake, how much they show off. Catch-up is gentle and symmetric: a rival moves at most
+// 30% of the way towards the player, never more than `cap` seconds, so the order a rider earns is the order they finish in.
+export const RIVAL_STATS = { power: 0.9, grip: 0.7, suspension: 0.7, nitro: 0.6 };
+export const RIVAL_STYLES = {
+  steady:  { warp: 0.0,   nitro: 0.5, mistakes: 0.5, flair: 0.25, lag: 1.5, blurb: 'Never puts a wheel wrong' },
+  rocket:  { warp: 0.10,  nitro: 0.8, mistakes: 1.0, flair: 0.35, lag: 1.1, blurb: 'Fastest off the line, fades late' },
+  closer:  { warp: -0.10, nitro: 0.9, mistakes: 0.7, flair: 0.3,  lag: 1.9, blurb: 'Slow start, saves nitro for the last lap' },
+  showman: { warp: 0.03,  nitro: 1.0, mistakes: 1.2, flair: 0.95, lag: 1.5, blurb: 'Tricks off every jump' },
+  hunter:  { warp: -0.04, nitro: 0.7, mistakes: 0.8, flair: 0.4,  lag: 1.6, hunt: 1, blurb: 'Sits on your back wheel' },
+  wild:    { warp: 0.06,  nitro: 1.0, mistakes: 1.8, flair: 0.6,  lag: 1.3, blurb: 'Flat out, and sometimes off' },
+};
+export function makeRivalAI({ style = 'steady', targetS = 60, total = 1000, seed = 1, cap = 1.5 } = {}) {
+  const st = RIVAL_STYLES[style] || RIVAL_STYLES.steady;
+  let r = (seed * 9301 + 49297) % 233280; const rnd = () => (r = (r * 9301 + 49297) % 233280) / 233280;
+  return { style, st, targetS, total, cap, rnd, t: 0, debt: 0, nextMistake: (9 + rnd() * 16) / st.mistakes, mistakeT: 0, mistakes: 0, tank: 0.3 + 0.3 * rnd(), nitroT: 0, k: 1, seed, events: [] };
+}
+export function aiControl(b, ai, playerProgress, progress, out, dt = DT) {
   out.gas = 1; out.brake = 0; out.lean = 0; out.nitro = false;
-  const gap = progress - playerProgress - (ai.offset || 0);   // + = further ahead than this rival likes to be
-  const band = ai.band;
-  const k = ai.skill - Math.max(-0.12, Math.min(0.2, gap / 120)) * band;
-  out.top = Math.max(0.62, Math.min(1.1, k)); out.gas = 1;
-  if (b.airborne) {
-    const d = wrapAngle(b.landTarget - b.a);
-    if (Math.abs(d) > 0.5) out.lean = d > 0 ? -0.6 : 0.6;
+  const st = ai.st, T = ai.targetS; ai.t += dt;
+  // where this rider means to be by now
+  const u = Math.max(0, Math.min(1.3, (ai.t - st.lag) / (T - st.lag))), w = u < 1 ? st.warp * u * (1 - u) * 4 * 0.25 : 0;
+  const v = ai.total / (T - st.lag), want = (u + w) * ai.total;
+  const cap = ai.cap * v, gp = playerProgress - want;                    // + = the player is ahead of this rider's plan
+  let cu = Math.max(-cap, Math.min(cap, gp * (st.hunt ? 0.45 : 0.3)));
+  if (ai.t < 3.5) cu = 0;                                                 // the start is the player's to win or lose
+  if (ai.debt > 0) ai.debt = Math.max(0, ai.debt - v * dt * 0.07);        // claws a mistake back over about ten seconds
+  const err = want + cu - ai.debt - progress;                             // + = behind plan
+  let kT = Math.max(0.7, Math.min(1.2, 1 + err * 0.03)); if (ai.t < 3.5) kT = Math.max(kT, 1 - 0.03 * st.lag);     // everyone launches hard; the plan takes over after the first straight
+  // never roll off into a jump face: coming up short is how riders get hurt. Pace is made up or given back on open ground.
+  if (!ai.lips) ai.lips = b.track.marks.filter(m => m.type === 'lip').map(m => m.x);
+  const xl = ((b.x % b.track.length) + b.track.length) % b.track.length; let near = false; for (const lx of ai.lips) if (lx - xl > -2 && lx - xl < 16) { near = true; break; }
+  ai.near = near; ai.k += ((near ? Math.max(0.97, Math.min(kT, 1.09)) : kT) - ai.k) * Math.min(1, dt * 3); out.top = ai.k;
+  if (b.airborne) { const d = wrapAngle(b.landTarget - b.a); if (Math.abs(d) > 0.5) out.lean = d > 0 ? -0.6 : 0.6; }
+  // nitro: a real tank, filled by tricks and time, spent when behind plan on open ground
+  ai.tank = Math.min(1, ai.tank + dt * 0.03 * st.nitro);
+  if (ai.nitroT > 0) { ai.nitroT -= dt; ai.tank -= dt * 0.22; out.nitro = !b.airborne && !ai.near; if ((ai.tank <= 0 && err < 9) || err < -4) ai.nitroT = 0; if (ai.tank < 0) ai.tank = 0; }
+  else if ((err > 3.5 / st.nitro && ai.tank > 0.25 || err > 9) && !b.airborne && b.groundTime > 0.4 && Math.abs(b.track.slopeAt(b.x + 8)) < 0.1) { ai.nitroT = 0.8 + ai.rnd() * 1.2; ai.events.push('nitro'); }
+  // mistakes: a visible bobble (shuts off, front dips), more likely when running away from the player
+  if (ai.mistakeT > 0) { ai.mistakeT -= dt; out.gas = 0; out.brake = 0.35; out.nitro = false; out.top = 1; }
+  else if (ai.t > 5 && u < 0.93 && !b.airborne && b.groundTime > 0.5 && !b.crashed) {
+    ai.nextMistake -= dt * (gp < -cap ? 2.5 : 1);
+    if (ai.nextMistake <= 0) { ai.nextMistake = (14 + ai.rnd() * 22) / st.mistakes; ai.mistakeT = 0.55 + ai.rnd() * 0.4; ai.debt += v * 0.5; ai.mistakes++; ai.events.push('mistake'); }
   }
-  if (gap < -30 * (1.2 - band * 0.5) && !b.airborne) out.nitro = ((b.time * 0.5 + ai.seed) % 3) < 1.2;
   return out;
 }
