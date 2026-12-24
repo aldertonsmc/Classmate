@@ -9,6 +9,10 @@
 <meta name="theme-color" content="#fffaf0" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#131a33" media="(prefers-color-scheme: dark)">
 <style>
+  /* This page is served for any wrong address at any depth, so its fonts use the site's full path. */
+  @font-face { font-family: "Baloo 2"; font-weight: 800; font-display: swap; src: url(/Classmate/home/fonts/baloo-2-latin-800-normal.woff2) format("woff2"); }
+  @font-face { font-family: Nunito; font-weight: 400; font-display: swap; src: url(/Classmate/home/fonts/nunito-latin-400-normal.woff2) format("woff2"); }
+  @font-face { font-family: Nunito; font-weight: 700; font-display: swap; src: url(/Classmate/home/fonts/nunito-latin-700-normal.woff2) format("woff2"); }
   :root { --bg: #fffaf0; --card: #fff; --line: #ecdfc6; --ink: #1b2340; --muted: #55607e; --btn: #1f5fd0; --press: #184cab; }
   @media (prefers-color-scheme: dark) { :root { --bg: #131a33; --card: #1c2547; --line: #2c3763; --ink: #f4f1e8; --muted: #b4bcd6; --btn: #2f7df6; --press: #1f5fd0; } }
   * { box-sizing: border-box; }

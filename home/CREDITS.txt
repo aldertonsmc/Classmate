@@ -1,0 +1,16 @@
+CLASSMATE HOME SCREEN
+
+Everything on the home screen is kept on this site. Nothing is loaded from anywhere else.
+
+FONTS
+
+- Baloo 2 (weights 700 and 800). Copyright 2019 The Baloo 2 Project Authors (https://github.com/EkType/Baloo2).
+- Nunito (weights 400 and 700). Copyright 2014 The Nunito Project Authors (https://github.com/googlefonts/nunito).
+
+Both are under the SIL Open Font License, Version 1.1. The licence text is in fonts/OFL.txt beside this file.
+
+PICTURES
+
+- The picture for each game on the home screen is taken from that game itself, so the models, maps and textures in it
+  are credited in that game's own CREDITS.txt.
+- The Classmate logo, the icons and the player faces were drawn for Classmate.

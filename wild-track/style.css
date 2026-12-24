@@ -200,9 +200,14 @@ label.lab{font-weight:800;font-size:.85rem;color:var(--soft);display:block;margi
 #track.shooting .hint{font-size:.85rem}#track.shooting .shutter{width:5rem;height:5rem}
 
 /* Back to Classmate: the app's own mark, on the menu only. */
-.cmhome{flex:none;width:48px;height:48px;display:grid;place-items:center;border-radius:14px;-webkit-tap-highlight-color:transparent;transition:transform .12s}
-.cmhome svg{display:block;width:40px;height:40px;border-radius:11px;box-shadow:0 2px 8px rgba(0,0,0,.3)}
-.cmhome:active{transform:scale(.93)}
-.cmhome:focus-visible{outline:3px solid #fff;outline-offset:1px}
+.cmhome{flex:none;height:48px;min-width:48px;display:inline-flex;align-items:center;justify-content:center;text-decoration:none;-webkit-tap-highlight-color:transparent;transition:transform .12s}
+.cmpill{height:40px;display:inline-flex;align-items:center;gap:2px;padding:0 12px 0 8px;border-radius:20px;background:#fff;box-shadow:0 2px 0 rgba(0,0,0,.25)}
+.cmchev{display:block;width:16px;height:16px}
+.cmmark{display:block;width:24px;height:24px}
+.cmhome:active{transform:scale(.95)}
+.cmhome:focus-visible{outline:none}
+.cmhome:focus-visible .cmpill{outline:3px solid #fff;outline-offset:2px}
+.cmhome.cmfloat{position:fixed;left:max(10px,env(safe-area-inset-left));top:max(8px,env(safe-area-inset-top));z-index:60}
+.cmhome[hidden]{display:none}
 .top .cmhome{margin-left:-4px}
-.top .cmhome+.logo{margin-right:auto}
+.top .cmhome+.logo{margin-right:auto;margin-left:8px}

@@ -1,4 +1,4 @@
-// Classmate: runs before first paint. Sets the appearance (so dark never flashes cream) and
+// Classmate: runs before first paint. Sets the appearance (so dark never flashes cream), asks early for the hero picture and
 // skips the launch moment when coming back from a game in the same session.
 (function () {
   "use strict";
@@ -6,6 +6,14 @@
   try {
     var s = JSON.parse(localStorage.getItem("classmate.v1"));
     if (s && (s.theme === "light" || s.theme === "dark")) pref = s.theme;
+    // The big picture at the top is the last game played. The page's own <img> starts on Cube Cracker (the first-run
+    // hero); when it will be another game, ask for that picture now so it is ready when home.js swaps it in.
+    var last = s && s.last && s.last.id;
+    if (last === "added-time" || last === "wild-track" || last === "pin-drop") {
+      var l = document.createElement("link");
+      l.rel = "preload"; l.as = "image"; l.href = "home/art/" + last + ".jpg"; l.setAttribute("fetchpriority", "high");
+      document.head.appendChild(l);
+    }
   } catch (e) {}
   var dark = pref === "dark" || (pref === "auto" && window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches);
   root.setAttribute("data-theme", dark ? "dark" : "light");

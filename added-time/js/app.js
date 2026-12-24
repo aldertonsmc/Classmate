@@ -315,8 +315,22 @@
     draft.kind = b.dataset.kind; markKind();
     store.data.draft = draft; store.save(); location.reload();
   }));
+  // The player made on the Classmate home screen, for a first run only: { name, year }, or null. Read only, and treated
+  // as untrusted text: letters, numbers, spaces, ' and - only, 12 characters at most. "Player" is the default, not a name.
+  function classmatePlayer() {
+    try {
+      const p = JSON.parse(localStorage.getItem("classmate.v1")).player;
+      if (!p || typeof p !== "object") return null;
+      const name = typeof p.name === "string" ? p.name.replace(/[^\p{L}\p{N} '\-]/gu, "").replace(/\s+/g, " ").trim().slice(0, 12).trim() : "";
+      const year = [3, 4, 5, 6].includes(p.year) ? p.year : 0;
+      const out = { name: name && name !== "Player" ? name : "", year };
+      return out.name || out.year ? out : null;
+    } catch (e) { return null; }
+  }
   function askName() {
     draft = Object.assign({}, store.data.player, store.data.draft || {});
+    // First player on this device: start from the nickname made on the Classmate home screen (still theirs to change).
+    if (!store.data.player.ready && !draft.name) { const cm = classmatePlayer(); if (cm && cm.name) draft.name = cm.name.slice(0, 10); }
     markKind();
     $("nameInput").value = draft.name || "";
     $("numInput").value = draft.number;
@@ -359,17 +373,26 @@
 
   // Back to Classmate: when the player came from the Classmate home screen, go back to it rather than forward,
   // so the back gesture on the home screen closes the app and does not re-open this game.
+  let cmGoing = false;
+  addEventListener("pageshow", () => { cmGoing = false; });
   document.addEventListener("click", (e) => {
-    const a = e.target && e.target.closest ? e.target.closest("#cmHome") : null;
+    const a = e.target && e.target.closest ? e.target.closest(".cmhome") : null;
     if (!a || e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey) return;
     let via = false;
     try { via = sessionStorage.getItem("classmate.via") === "1" && document.referrer.replace(/(index\.html)?([?#].*)?$/, "") === new URL("../", location.href).href; } catch (x) {}
     if (!via || history.length < 2) return; // a plain link
     e.preventDefault();
+    if (cmGoing) return; // a second tap while the first is still on its way
+    cmGoing = true;
+    // Go back; only if nothing at all has happened after a good while, go forward instead. The wait is long and is
+    // called off as soon as this page starts to leave, so a slow phone never does both.
     let left = false;
-    addEventListener("pagehide", () => { left = true; }, { once: true });
+    const gone = () => { left = true; };
+    addEventListener("pagehide", gone, { once: true });
+    addEventListener("beforeunload", gone, { once: true });
+    document.addEventListener("visibilitychange", gone, { once: true });
     history.back();
-    setTimeout(() => { if (!left) location.replace(a.href); }, 450);
+    setTimeout(() => { cmGoing = false; if (!left) location.replace(a.href); }, 1500);
   });
 
   // ----- offline -----

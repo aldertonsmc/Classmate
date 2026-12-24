@@ -222,10 +222,11 @@ function bindYears(box, get, set, { pickOnArrow = true } = {}) {
 }
 let firstBusy = false;
 const paintFirstYears = bindYears($("firstYears"), () => null, (y) => chooseYear(y), { pickOnArrow: false });
+let cmName = "";       // the Classmate player's name, kept with the year when the first cube is chosen
 function chooseYear(y) {
   if (firstBusy) return;
   firstBusy = true;
-  store.setProfile({ year: y });
+  store.setProfile(cmName && (store.getProfile().name || DEFAULT_NAME) === DEFAULT_NAME ? { year: y, name: cmName } : { year: y });
   const b = $("firstYears").querySelector('[data-year="' + y + '"]'); if (b) b.setAttribute("aria-checked", "true");
   setTimeout(() => { firstBusy = false; startSolve(firstCube(), null); }, FAST ? 0 : 260);       // a beat to see the choice light up
 }
@@ -236,8 +237,25 @@ function firstCube() {
   if (!p) { const n = nextUp(); if (isFirstCube(n)) p = n; }
   return p || nextUp();
 }
+// The player made on the Classmate home screen, for a first run only: { name, year }, or null. Read only, and treated
+// as untrusted text: letters, numbers, spaces, ' and - only, 12 characters at most. "Player" is the default, not a name.
+function classmatePlayer() {
+  try {
+    const p = JSON.parse(localStorage.getItem("classmate.v1")).player;
+    if (!p || typeof p !== "object") return null;
+    const name = typeof p.name === "string" ? p.name.replace(/[^\p{L}\p{N} '\-]/gu, "").replace(/\s+/g, " ").trim().slice(0, 12).trim() : "";
+    const year = [3, 4, 5, 6].includes(p.year) ? p.year : 0;
+    const out = { name: name && name !== "Player" ? name : "", year };
+    return out.name || out.year ? out : null;
+  } catch (e) { return null; }
+}
 function showFirst() {
   firstBusy = false; paintFirstYears();
+  // Coming from Classmate: greet by name and light up the year already chosen there, so one tap starts the first cube.
+  const cm = classmatePlayer();
+  cmName = cm ? cm.name : "";
+  $("yearLbl").textContent = cm && cm.name ? "Hi " + cm.name + "! " + (cm.year ? "Tap your year to start" : "Which year are you in?") : cm && cm.year ? "Tap your year to start" : "Which year are you in?";
+  for (const b of $("firstYears").children) { const on = !!cm && Number(b.dataset.year) === cm.year; b.classList.toggle("cm-pick", on); if (on) { b.setAttribute("aria-checked", "true"); for (const k of $("firstYears").children) k.tabIndex = k === b ? 0 : -1; } }
   const types = { 3: "cube2", 4: "cube3", 5: "mirror", 6: "cube4" };
   for (const b of $("firstYears").children) { const t = types[b.dataset.year]; thumbInto(b.querySelector("img"), t, t === "mirror" ? [] : PRETTY.slice(0, t === "cube2" ? 3 : 5), 160); }
   goto("first");
@@ -1382,17 +1400,26 @@ async function boot() {
   if (!saving) setTimeout(() => toast("This device is not saving. Times and stars will be lost when you close the game.", 5200), 900);
   // Back to Classmate: when the player came from the Classmate home screen, go back to it rather than forward,
   // so the back gesture on the home screen closes the app and does not re-open this game.
+  let cmGoing = false;
+  addEventListener("pageshow", () => { cmGoing = false; });
   document.addEventListener("click", (e) => {
-    const a = e.target && e.target.closest ? e.target.closest("#cmHome") : null;
+    const a = e.target && e.target.closest ? e.target.closest(".cmhome") : null;
     if (!a || e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey) return;
     let via = false;
     try { via = sessionStorage.getItem("classmate.via") === "1" && document.referrer.replace(/(index\.html)?([?#].*)?$/, "") === new URL("../", location.href).href; } catch (x) {}
     if (!via || history.length < 2) return; // a plain link
     e.preventDefault();
+    if (cmGoing) return; // a second tap while the first is still on its way
+    cmGoing = true;
+    // Go back; only if nothing at all has happened after a good while, go forward instead. The wait is long and is
+    // called off as soon as this page starts to leave, so a slow phone never does both.
     let left = false;
-    addEventListener("pagehide", () => { left = true; }, { once: true });
+    const gone = () => { left = true; };
+    addEventListener("pagehide", gone, { once: true });
+    addEventListener("beforeunload", gone, { once: true });
+    document.addEventListener("visibilitychange", gone, { once: true });
     history.back();
-    setTimeout(() => { if (!left) location.replace(a.href); }, 450);
+    setTimeout(() => { cmGoing = false; if (!left) location.replace(a.href); }, 1500);
   });
   if ("serviceWorker" in navigator && location.protocol === "https:" && !/claude/.test(location.hostname)) navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).catch(() => {});
 }

@@ -1009,11 +1009,16 @@ body.nogl #cubeSpace .chainword{top:0;font-size:clamp(22px,6.4vw,34px)}
 }
 
 /* Back to Classmate: the app's own mark, on the menu only. */
-.cmhome{flex:none;width:48px;height:48px;display:grid;place-items:center;border-radius:14px;-webkit-tap-highlight-color:transparent;transition:transform .12s}
-.cmhome svg{display:block;width:40px;height:40px;border-radius:11px;box-shadow:0 2px 8px rgba(0,0,0,.3)}
-.cmhome:active{transform:scale(.93)}
-.cmhome:focus-visible{outline:3px solid #fff;outline-offset:1px}
+.cmhome{flex:none;height:48px;min-width:48px;display:inline-flex;align-items:center;justify-content:center;text-decoration:none;-webkit-tap-highlight-color:transparent;transition:transform .12s}
+.cmpill{height:40px;display:inline-flex;align-items:center;gap:2px;padding:0 12px 0 8px;border-radius:20px;background:#fff;box-shadow:0 2px 0 rgba(0,0,0,.25)}
+.cmchev{display:block;width:16px;height:16px}
+.cmmark{display:block;width:24px;height:24px}
+.cmhome:active{transform:scale(.95)}
+.cmhome:focus-visible{outline:none}
+.cmhome:focus-visible .cmpill{outline:3px solid #fff;outline-offset:2px}
+.cmhome.cmfloat{position:fixed;left:max(10px,env(safe-area-inset-left));top:max(8px,env(safe-area-inset-top));z-index:60}
+.cmhome[hidden]{display:none}
 #shelf .bar .who{margin-right:auto;min-width:0}
 #shelf .bar .who #whoText{overflow:hidden;text-overflow:ellipsis}
-@media (max-width:440px){#shelf .bar{gap:6px}#shelf .bar .cmhome{margin:0 -4px}}
+@media (max-width:440px){#shelf .bar{gap:6px}#shelf .bar .cmhome{margin:0 -2px 0 -4px}#shelf .bar .cmpill{padding:0 8px 0 4px;gap:0}}
 @media (max-width:380px){#shelf .bar .chip:not(.round){padding:0 8px;gap:4px}#shelf .bar-r{gap:5px}}
