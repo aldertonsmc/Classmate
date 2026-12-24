@@ -144,7 +144,7 @@ h1:focus-visible, h2:focus-visible { outline: none; }
 .hero[data-game="added-time"] .hero-art { object-position: 62% 12%; transform-origin: 62% 0%; scale: 1.2; }
 .hero[data-game="wild-track"] .hero-art { --hs: 1.1; object-position: 78% 45%; transform-origin: 80% 45%; scale: 1.1; }
 .hero[data-game="pin-drop"] .hero-art { object-position: 60% 45%; transform-origin: 60% 45%; }
-.hero[data-game="good-2-win"] .hero-art { object-position: 42% 8%; transform-origin: 44% 10%; scale: 1.12; }
+.hero[data-game="glad-2-win"] .hero-art { object-position: 42% 8%; transform-origin: 44% 10%; scale: 1.12; }
 .hero.no-art .hero-box, .tile.no-art img, .thumb.no-art img, .cover.no-art .cover-art { display: none; }
 .hero.no-art { background: radial-gradient(120% 140% at 85% 30%, var(--accent, #ffb020) -60%, var(--cover, #1b2340) 55%); }
 .hero-scrim { position: absolute; inset: 0; background: linear-gradient(90deg, var(--cover, #1b2340) 0%, var(--cover, #1b2340) 36%, transparent 80%); background: linear-gradient(90deg, var(--cover, #1b2340) 0%, var(--cover, #1b2340) 36%, color-mix(in srgb, var(--cover, #1b2340) 55%, transparent) 56%, transparent 82%); }
@@ -428,7 +428,7 @@ h1:focus-visible, h2:focus-visible { outline: none; }
 .cover[data-game="added-time"] .cover-art { object-position: 68% 50%; }
 .cover[data-game="pin-drop"] .cover-art { object-position: 64% 50%; }
 .cover[data-game="cube-cracker"] .cover-art { object-position: 58% 50%; }
-.cover[data-game="good-2-win"] .cover-art { object-position: 42% 22%; }
+.cover[data-game="glad-2-win"] .cover-art { object-position: 42% 22%; }
 .cover-in { position: relative; display: flex; flex-direction: column; align-items: center; gap: 0; padding: 0 24px calc(12vh + var(--sab)); text-align: center; }
 .cover-name { font: 800 2rem/1.1 var(--display); }
 .cover-dot { width: 14px; height: 14px; border-radius: 50%; background: var(--amber); margin: 34px 0 16px; transform-origin: 50% 100%; animation: bounce 560ms cubic-bezier(.3, 0, .7, 1) infinite alternate; }
@@ -510,7 +510,7 @@ h1:focus-visible, h2:focus-visible { outline: none; }
   .hero:hover .hero-art { scale: 1.36; }
   .hero[data-game="added-time"]:hover .hero-art { scale: 1.25; }
   .hero[data-game="wild-track"]:hover .hero-art { scale: 1.15; }
-  .hero[data-game="good-2-win"]:hover .hero-art { scale: 1.17; }
+  .hero[data-game="glad-2-win"]:hover .hero-art { scale: 1.17; }
   .stars-card:hover, .strip-card:hover { border-color: var(--edge); }
   .btn:hover { filter: brightness(1.06); }
   .tab:hover, .rail-link:hover { color: var(--ink); }

@@ -101,13 +101,13 @@
   }
 ,
   {
-   "name": "Good 2 Win",
-   "short_name": "Good 2 Win",
+   "name": "Glad 2 Win",
+   "short_name": "Glad 2 Win",
    "description": "Bike racing",
-   "url": "good-2-win/",
+   "url": "glad-2-win/",
    "icons": [
     {
-     "src": "good-2-win/icons/icon-192.png",
+     "src": "glad-2-win/icons/icon-192.png",
      "sizes": "192x192",
      "type": "image/png"
     }

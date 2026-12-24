@@ -10,9 +10,9 @@
     { id: "pin-drop", prefix: "pindrop-" },
     { id: "added-time", prefix: "addedtime-" },
     { id: "wild-track", prefix: "wildtrack-" },
-    { id: "good-2-win", prefix: "good2win-" },
+    { id: "glad-2-win", prefix: "glad2win-" },
   ];
-  var ORDER = ["added-time", "wild-track", "pin-drop", "cube-cracker", "good-2-win"]; // the order status() answers in
+  var ORDER = ["added-time", "wild-track", "pin-drop", "cube-cracker", "glad-2-win"]; // the order status() answers in
   var nav = window.navigator || {};
   var supported = false;
   try { supported = !!nav.serviceWorker && !!window.caches && (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1"); } catch (e) {}

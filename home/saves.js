@@ -231,7 +231,7 @@
     return out;
   });
 
-  // ---------------------------------------------------------------- Good 2 Win ("reddirtrush.v1")
+  // ---------------------------------------------------------------- Glad 2 Win ("reddirtrush.v1")
   // The save holds up to four riders: { profiles: [{ id, name, year, best: { trackId: { medal, raceMs, ttMs, tricks } },
   // topics: { topic: { right, total } }, races, tricks: { name: count }, money }], current }. This reads ONE rider: the
   // one picked last (current), or else the rider with the most races.
@@ -241,11 +241,11 @@
   // Years: the game's Australian "Year" is the same number as the app's year; the app only knows 3 to 6, so a Year 2 rider reads as no year.
   var G2W = [["dusty-creek", "Dusty Creek"], ["kangaroo-hop", "Kangaroo Hop"], ["mesa-run", "Mesa Run"], ["thunder-gorge", "Thunder Gorge"], ["pelican-point", "Pelican Point"], ["saltbush-sprint", "Saltbush Sprint"], ["shipwreck-dunes", "Shipwreck Dunes"], ["cyclone-alley", "Cyclone Alley"], ["snowgum-ridge", "Snowgum Ridge"], ["brumby-gully", "Brumby Gully"], ["lyrebird-falls", "Lyrebird Falls"], ["summit-showdown", "Summit Showdown"]];
   var G2W_MEDAL = ["", "Bronze", "Silver", "Gold"];
-  function g2wTime(ms) { // cut to tenths, like the game's own clock (fmtTime in good-2-win/js/hud.js): 61230 -> "1:01.2"
+  function g2wTime(ms) { // cut to tenths, like the game's own clock (fmtTime in glad-2-win/js/hud.js): 61230 -> "1:01.2"
     var t = Math.floor(ms / 100), m = Math.floor(t / 600), s = Math.floor((t % 600) / 10);
     return m + ":" + two(s) + "." + (t % 10);
   }
-  var good2win = guard(function (save) {
+  var glad2win = guard(function (save) {
     var out = blank(), d = obj(save), riders = arr(d.profiles).filter(isObj), p = null, own = Object.prototype.hasOwnProperty;
     out.starsMax = G2W.length * 3;
     riders.forEach(function (r) { if (typeof d.current === "string" && r.id === d.current) p = r; });
@@ -289,7 +289,7 @@
     { id: "wild-track", name: "Wild Track", subject: "Science", tagline: "Wildlife science", href: "wild-track/", key: "wildtrack.v1", cover: "#3a2a1c", accent: "#e5a93b", read: wildTrack },
     { id: "pin-drop", name: "Pin Drop", subject: "Geography", tagline: "World geography", href: "pin-drop/", key: "pindrop.v1", cover: "#0a2f73", accent: "#ff7a3d", read: pinDrop },
     { id: "cube-cracker", name: "Cube Cracker", subject: "Maths", tagline: "Times tables", href: "cube-cracker/", key: "cubecracker.v1", cover: "#101a3c", accent: "#ffa51f", read: cubeCracker },
-    { id: "good-2-win", name: "Good 2 Win", subject: "Maths", tagline: "Bike racing", href: "good-2-win/", key: "reddirtrush.v1", cover: "#2a120c", accent: "#ff7a3d", read: good2win },
+    { id: "glad-2-win", name: "Glad 2 Win", subject: "Maths", tagline: "Bike racing", href: "glad-2-win/", key: "reddirtrush.v1", cover: "#2a120c", accent: "#ff7a3d", read: glad2win },
   ];
   // Read one key without ever throwing (storage can be blocked): the parsed object or null.
   function load(key) { try { return parse(root.localStorage.getItem(key)); } catch (e) { return null; } }
@@ -308,7 +308,7 @@
   var api = {
     GAMES: GAMES, read: read, readAll: readAll,
     parse: parse, load: load, games: GAMES, NOTE_AT: NOTE_AT,
-    addedTime: addedTime, wildTrack: wildTrack, pinDrop: pinDrop, cubeCracker: cubeCracker, good2win: good2win,
+    addedTime: addedTime, wildTrack: wildTrack, pinDrop: pinDrop, cubeCracker: cubeCracker, glad2win: glad2win,
   };
   if (typeof module === "object" && module.exports) module.exports = api; else root.ClassmateSaves = api;
 })(typeof self !== "undefined" ? self : this);

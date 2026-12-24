@@ -25,7 +25,7 @@
     { id: "wild-track", name: "Wild Track", sub: "Wildlife science", href: "wild-track/", key: "wildtrack.v1", invite: "Go exploring", empty: "Find an animal to set your first.", loading: "Packing the camera…", noun: "animals" },
     { id: "pin-drop", name: "Pin Drop", sub: "Geography", href: "pin-drop/", key: "pindrop.v1", invite: "Take off", empty: "Drop a pin to set your first.", loading: "Spinning the globe…", noun: "places" },
     { id: "cube-cracker", name: "Cube Cracker", sub: "Times tables", href: "cube-cracker/", key: "cubecracker.v1", invite: "Crack your first cube", empty: "Crack a cube to set your first.", loading: "Scrambling…", noun: "cubes" },
-    { id: "good-2-win", name: "Good 2 Win", sub: "Bike racing", href: "good-2-win/", key: "reddirtrush.v1", invite: "Start your engine", empty: "Finish a race to set your first.", loading: "Warming the engine…", noun: "events" },
+    { id: "glad-2-win", name: "Glad 2 Win", sub: "Bike racing", href: "glad-2-win/", key: "reddirtrush.v1", invite: "Start your engine", empty: "Finish a race to set your first.", loading: "Warming the engine…", noun: "events" },
   ];
   var FIRST_GAME = "cube-cracker";
   var byId = {};
