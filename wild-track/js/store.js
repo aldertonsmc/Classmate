@@ -1,6 +1,6 @@
 // Wild Track: what is kept on this device. Scores in localStorage, photographs in IndexedDB.
 const KEY = "wildtrack.v1";
-const blank = () => ({ name: "", year: 0, sound: true, animals: {}, chains: {}, played: 0 });
+const blank = () => ({ name: "", year: 0, sound: true, animals: {}, chains: {}, played: 0, known: {}, last: [] });
 export let data = blank();
 try { const s = JSON.parse(localStorage.getItem(KEY) || "null"); if (s && typeof s === "object") data = Object.assign(blank(), s); } catch (e) { /* private mode: play without saving */ }
 export function save() { try { localStorage.setItem(KEY, JSON.stringify(data)); } catch (e) { /* ignore */ } }

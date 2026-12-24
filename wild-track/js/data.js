@@ -263,31 +263,51 @@ export const VERBS = {
   stomped: "walked with loud, heavy feet", burrowed: "dug a tunnel into the ground", flapped: "beat its wings up and down",
 };
 
-// Food chains. Each is in order, producer first. Names that match an animal show its picture.
+// The drawing shown with each animal's last sign.
+export const TRACK_PIC = {
+  red_deer_stag: "hoof2", deer_doe: "hoof2", red_fox: "paw", wolf: "pawbig", owl: "pellet", brown_bear: "bigfoot", frog_static: "jelly", dragonfly: "case", dragonfly_red: "legs6", butterfly: "tinyeggs",
+  lion: "catpaw", elephant: "bigfoot", giraffe: "leaves", zebra: "hoof1", crocodile: "drag", clownfish: "fishscale", blue_tang: "plants", lionfish: "shadow", shark: "fin", manta_ray: "shadow", sea_turtle: "drag",
+  octopus: "shells", crab_animated: "claw", jellyfish: "soft", starfish: "shells", dolphin: "sound", whale: "puff", orca: "fin", tiger: "bark", panda: "bamboo", frog: "sound", gecko: "scale", penguin: "birdfoot", polar_bear: "pawbig", sea_lion: "drag", seagull: "whitefeather",
+};
+
+// Why each adaptation helps, shown after the adaptation question.
+export const ADAPT_WHY = {
+  red_deer_stag: "Deer are hunted, so the first one to hear a wolf has the best chance of getting away.", deer_doe: "Camouflage means matching your surroundings, so hunters look straight past you.", red_fox: "Pointed teeth grip and tear meat. Flat teeth grind up berries and other plants.",
+  wolf: "One wolf would struggle to bring down a big deer. A pack working as a team can.", owl: "The soft fringe breaks up the rush of air that makes other birds' wings whoosh.", brown_bear: "There is little to eat in winter, so the bear lives off its own fat while it sleeps.",
+  frog_static: "Long legs push hard for a big jump, and webbed feet push more water, like flippers.", dragonfly: "It catches other insects in mid-air, so it needs to spot them all around it.", dragonfly_red: "Insects cannot warm themselves from inside as we do. Cold muscles are too slow to fly.", butterfly: "It works like a drinking straw, and rolls away neatly when it flies.",
+  lion: "Lions are not fast for long, so they must get close before they run.", elephant: "Warm blood flows through the thin ears, and flapping them lets the heat escape.", giraffe: "In the dry season the low leaves run out, but the giraffe still has food.", zebra: "A lion must pick one animal to chase. In a moving crowd of stripes that is hard.", crocodile: "Reptiles are cold-blooded. Their bodies are only as warm as the place around them.",
+  clownfish: "The anemone's stings hurt other fish, but the clownfish has a slimy coat that protects it.", blue_tang: "The spine is as sharp as a small knife, so a bigger fish that bites gets a nasty surprise.", lionfish: "Bright colours often mean poison or venom. Hunters learn to leave them alone.", shark: "This is called countershading. The shark is hard to see from both above and below.", manta_ray: "Plankton is so small that the manta must strain huge amounts of water to get a meal.",
+  sea_turtle: "It has no gills. A resting turtle can hold its breath for hours, but it must come up in the end.", octopus: "It has no shell to protect it, so not being seen is its best defence.", crab_animated: "The shell is its skeleton too. It holds the crab up and gives its muscles something to pull on.", jellyfish: "It cannot chase its food. It drifts, and the tentacles sting whatever touches them.", starfish: "It pulls steadily on both halves of a shell until the shellfish gets tired and opens.",
+  dolphin: "It only has to lift the top of its head out of the water to take a breath.", whale: "Water carries heat away fast. Blubber keeps the heat in, like a thick coat.", orca: "Apex means the very top. Orcas hunt many animals, but nothing hunts them.", tiger: "Light in a forest falls in stripes too, so prey cannot see where the tiger begins and ends.", panda: "Holding the stems lets it eat quickly, and it must eat a huge amount every day.",
+  frog: "It lives high in the trees where the leaves are wet, so a slip would be a long fall.", gecko: "The dropped tail keeps wriggling, which holds the predator's attention.", penguin: "Its wings are short and flat. They are no good in air, but they push hard against water.", polar_bear: "A seal that sees the bear coming will slip back into the water, so staying hidden matters.", sea_lion: "A smooth pointed shape has less water resistance, so it swims faster with less effort.", seagull: "The skin between its toes pushes against the water, like a paddle.",
+};
+
+// Food chains. Each is in order. The first is always a producer: a living plant or alga that makes its own food from sunlight.
+// Names that match an animal show its picture; the others are drawn in art.js.
 export const CHAINS = {
   woodland: [
-    ["Bramble leaves", "Roe deer", "Grey wolf"], ["Grass", "Vole", "Red fox"], ["Acorns", "Wood mouse", "Eagle owl"],
-    ["Heather", "Red deer stag", "Grey wolf"], ["Oak leaves", "Caterpillar", "Blue tit", "Eagle owl"],
+    ["Bramble leaves", "Roe deer", "Grey wolf"], ["Grass", "Vole", "Red fox"], ["Oak tree", "Wood mouse", "Eagle owl"],
+    ["Heather", "Red deer stag", "Grey wolf"], ["Oak tree", "Caterpillar", "Blue tit", "Eagle owl"],
   ],
   pond: [
-    ["Pond weed", "Tadpole", "Hawker dragonfly"], ["Algae", "Water flea", "Common darter", "Common frog"], ["Dead leaves", "Slug", "Common frog"],
-    ["Flower nectar", "Large white butterfly", "Common frog"], ["Algae", "Midge larva", "Hawker dragonfly", "Common frog"],
+    ["Pond weed", "Tadpole", "Hawker dragonfly"], ["Algae", "Water flea", "Common darter", "Common frog"], ["Grass", "Slug", "Common frog"],
+    ["Flowering plant", "Large white butterfly", "Common frog"], ["Algae", "Tadpole", "Stickleback"],
   ],
   savannah: [
-    ["Grass", "Plains zebra", "Lion"], ["Acacia leaves", "Giraffe", "Lion"], ["Grass", "Wildebeest", "Nile crocodile"],
-    ["Grass", "Grasshopper", "Lizard", "Eagle"], ["Fruit and leaves", "Baboon", "Lion"],
+    ["Grass", "Plains zebra", "Lion"], ["Acacia tree", "Giraffe", "Lion"], ["Grass", "Plains zebra", "Nile crocodile"],
+    ["Grass", "Grasshopper", "Lizard", "Eagle"], ["Acacia tree", "Caterpillar", "Lizard", "Eagle"],
   ],
   reef: [
     ["Algae", "Blue tang", "Great white shark"], ["Sea grass", "Green turtle", "Great white shark"], ["Plant plankton", "Krill", "Humpback whale"],
     ["Plant plankton", "Animal plankton", "Manta ray"], ["Algae", "Shore crab", "Common octopus"], ["Plant plankton", "Animal plankton", "Clownfish", "Lionfish"],
-    ["Plant plankton", "Small fish", "Bottlenose dolphin", "Orca"], ["Algae", "Mussel", "Starfish"],
+    ["Plant plankton", "Small fish", "Bottlenose dolphin", "Orca"], ["Plant plankton", "Mussel", "Starfish"],
   ],
   rainforest: [
-    ["Leaves and shoots", "Deer", "Tiger"], ["Flower nectar", "Moth", "Red-eyed tree frog"], ["Fruit", "Fly", "Day gecko"],
-    ["Leaves", "Cricket", "Red-eyed tree frog", "Snake"], ["Bamboo", "Bamboo rat", "Leopard"],
+    ["Leaves and shoots", "Cricket", "Red-eyed tree frog", "Snake"], ["Flowering plant", "Moth", "Red-eyed tree frog"], ["Fruit tree", "Fly", "Day gecko"],
+    ["Bamboo", "Bamboo rat", "Snake"], ["Fruit tree", "Fly", "Day gecko", "Snake"],
   ],
   polar: [
-    ["Plant plankton", "Krill", "Emperor penguin"], ["Plant plankton", "Krill", "Fish", "Fur seal"], ["Plant plankton", "Fish", "Seal", "Polar bear"],
+    ["Plant plankton", "Krill", "Emperor penguin"], ["Plant plankton", "Krill", "Fish", "Fur seal"], ["Plant plankton", "Krill", "Fish", "Emperor penguin"],
     ["Plant plankton", "Krill", "Fish", "Gull"],
   ],
 };

@@ -11,6 +11,7 @@ const ease = (t) => t * t * (3 - 2 * t);
 // Models come from several makers and face different ways. yaw turns each to face +Z; lift raises its feet to the ground.
 const FIX = {
   dragonfly: { yaw: 0 }, dragonfly_red: { yaw: 0 }, butterfly: { yaw: 0 }, seagull: { yaw: 0 }, crab_animated: { yaw: 0 },
+  owl: { yaw: 0 }, polar_bear: { yaw: 180, face: true }, crocodile: { tint: 1.9 },
   starfish: { yaw: 0 }, jellyfish: { yaw: 0 }, octopus: { yaw: 0 }, manta_ray: { yaw: 0 },
 };
 
@@ -73,6 +74,7 @@ export async function loadHabitat(id, progress = () => {}) {
   sun = new THREE.DirectionalLight(M.sky.sunColor, M.sky.sunIntensity);
   sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.03; sun.shadow.radius = 4;
   S.add(sun, sun.target);
+  { const fill = new THREE.DirectionalLight(0xfff6e6, 0.9); fill.position.copy(dir).multiplyScalar(-10).setY(4); S.add(fill); } // a soft light from behind the camera, so no animal is a dark shape
   hemi = new THREE.HemisphereLight(M.underwater ? 0xbfefff : 0xffffff, M.underwater ? 0x1a5570 : 0x777066, M.underwater ? 0.9 : 0.35); S.add(hemi);
   // ground: a disc that fades into the photograph at its edge
   for (const t of [gc, gn, gr]) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(40 / M.ground.tileSizeM, 40 / M.ground.tileSizeM); t.anisotropy = 4; }
@@ -152,6 +154,8 @@ export async function loadAnimal(a) {
   if (mixer) for (const c of g.animations) acts[c.name.toLowerCase()] = mixer.clipAction(c);
   const first = acts.idle || acts.frog_idle || acts.swim || acts.swimming_normal || acts.flying || acts.survey || Object.values(acts)[0];
   if (first) { first.play(); mixer.update(0.3); }
+  if (fix.tint && !model.userData.tinted) { model.userData.tinted = true; model.traverse((o) => { if (o.isMesh) o.material.color.multiplyScalar(fix.tint); }); }
+  if (fix.face && !model.userData.faced) { model.userData.faced = true; addFace(model); }
   model.position.set(0, 0, 0); model.rotation.set(0, 0, 0); model.scale.setScalar(1);
   const turn = new THREE.Group(); turn.add(model);
   let box = worldBox(model), size = box.getSize(new THREE.Vector3());
@@ -164,6 +168,13 @@ export async function loadAnimal(a) {
   turn.scale.setScalar(s); turn.position.set(-c.x * s, AIR ? -c.y * s : -box.min.y * s, -c.z * s);
   const root = new THREE.Group(); root.add(turn);
   return { a, root, turn, mixer, acts, cur: first, len: size.z * s, wide: size.x * s, tall: size.y * s, t: 0, next: 3, fade: 1, startle: 0 };
+}
+
+// The polar bear model came with no eyes or nose, so they are added here, in the model's own units.
+function addFace(model) {
+  let mesh; model.traverse((o) => { if (o.isMesh) mesh = o; }); mesh.material.flatShading = true; mesh.material.color.set(0xf3efe4);
+  const dark = new THREE.MeshStandardMaterial({ color: 0x17130f, roughness: 0.45 }), ball = new THREE.IcosahedronGeometry(1, 1);
+  for (const [x, y, z, sx, sy, sz] of [[0, -0.005, -0.99, 0.055, 0.035, 0.03], [0.115, 0.125, -0.872, 0.02, 0.024, 0.016], [-0.115, 0.125, -0.872, 0.02, 0.024, 0.016]]) { const m = new THREE.Mesh(ball, dark); m.position.set(x, y, z); m.scale.set(sx, sy, sz); mesh.add(m); }
 }
 
 function removePet() { if (pet && scene) scene.remove(pet.root); if (pet && pet.mixer) pet.mixer.stopAllAction(); pet = null; }
@@ -179,7 +190,7 @@ export async function placeAnimal(a) {
   p.base.y = land ? 0 : a.move === "hover" ? clamp(p.d * 0.45, 0.3, 1.1) : a.move === "fly" ? 3.2 : Math.max(0.7, p.tall * 0.8 + (a.m > 3 ? 1.5 : 0.4));
   if (a.move === "crawl" || (sea && land)) p.base.y = 0;
   p.root.position.copy(p.base);
-  p.face = hab.yaw + p.side * (Math.PI / 2 - 0.45); p.root.rotation.y = p.face;   // side on, turned a little towards the lens
+  p.face = hab.yaw + p.side * (Math.PI / 2 + (a.move === "perch" ? 1.1 : 0.45)); p.root.rotation.y = p.face;   // side on, turned a little towards the lens
   p.root.visible = false; p.fade = 0;
   scene.add(p.root); pet = p;
   scene.fog.density = hab.fogDensity * (p.d > 14 ? 0.45 : 1);
@@ -193,6 +204,7 @@ export async function placeAnimal(a) {
   touched.forEach((im) => (im.instanceMatrix.needsUpdate = true));
   // camera height and where the lens rests
   view.camH = land ? clamp(p.tall * 0.62, 0.07, 1.25) : clamp(p.base.y * 0.8, 0.3, 1.6);
+  if (land && p.tall < p.span * 0.3) view.camH = Math.max(view.camH, p.span * 0.24);   // look down a little on long flat animals
   if (sea) view.camH = Math.max(view.camH, 0.5);
   if (a.move === "hover") view.camH = p.base.y + p.d * 0.32;   // look down a little on insects, so the wings show
   scene.backgroundBlurriness = p.d < 3 ? 0.1 : 0.03;
@@ -205,7 +217,7 @@ export async function placeAnimal(a) {
   const g = scene.children.find((o) => o.geometry && o.geometry.type === "RingGeometry"), k = (p.d < 1.5 ? 6 : p.d < 4 ? 2.5 : 1) * 40 / hab.M.ground.tileSizeM;
   if (g) for (const t of [g.material.map, g.material.normalMap, g.material.roughnessMap]) t.repeat.set(k, k);
   frameFor(p);
-  view.zoom = view.zoomTo = 0; view.aimX = view.aimY = 0; view.sway = 0;
+  view.zoom = view.zoomTo = 0; view.aimX = view.aimY = 0; view.sway = 0; view.pan = null; spot = null;
   // start looking a little off to one side: the lens finds the animal as the clues come in
   view.offYaw = (Math.random() < 0.5 ? -1 : 1) * 0.5; view.offPitch = 0;
   return p;
@@ -222,10 +234,24 @@ function frameFor(p) {
 export function showEmpty() { removePet(); view.fovWide = view.fovTele = 40; view.camH = 1; view.lookH = 1.05; view.zoom = view.zoomTo = 0; view.aimX = view.aimY = 0; view.sway = 0; view.offYaw = 0;
   if (hab) { for (const sp of hab.spots) sp.im.setMatrixAt(sp.i, sp.m); new Set(hab.spots.map((s) => s.im)).forEach((im) => (im.instanceMatrix.needsUpdate = true)); } }
 export function setZoom(z) { view.zoomTo = clamp(z, 0, 1); }
-export function reveal() { if (pet) { pet.root.visible = true; pet.fade = 0.001; setFade(pet, 0); } }
+export function reveal() { if (pet) { pet.glimpse = 0; pet.enter = 0.001; pet.root.visible = true; pet.fade = 0.001; setFade(pet, 0); } }
+// A blurred shape crosses the view, as a reward for reading a sign correctly.
+export function glimpse() { if (pet) { pet.glimpse = 0.001; pet.root.visible = true; pet.fade = 0; } }
+export const glimpsing = () => !!(pet && pet.glimpse);
+
+// ----- a sign hidden somewhere in the scene, for the player to find by looking around
+let spot = null;
+export function hideSign() {
+  const f = view.fovWide * D2R, hw = Math.atan(Math.tan(f / 2) * camera.aspect), from = view.aimX, side = from > 0.25 ? -1 : from < -0.25 ? 1 : Math.random() < 0.5 ? -1 : 1;
+  const a = clamp(from + side * hw * (0.55 + Math.random() * 0.75), -0.6, 0.6), d = 3.2 + Math.random() * 2, yaw = view.baseYaw + a, floor = hab.M.underwater || Math.random() < 0.6;
+  spot = new THREE.Vector3(hab.camPos.x + Math.sin(yaw) * d, floor ? Math.max(0.12, view.camH - d * Math.tan(f * 0.2)) : view.camH + d * 0.05, hab.camPos.z + Math.cos(yaw) * d); spot.a = a;
+}
+export function clearSign() { spot = null; }
+export function signAt() { if (!spot) return null; _v.copy(spot).project(camera); return { x: _v.x, y: _v.y }; }
+export function panTo(what) { view.pan = what === "sign" && spot ? { x: spot.a, y: 0 } : { x: 0, y: 0 }; }
 export function setSway(s) { view.sway = s; }
 export function nudge(dx, dy) { // finger drag, in fractions of the viewfinder
-  const f = view.fov * D2R; view.aimX = clamp(view.aimX - dx * f * camera.aspect, -0.6, 0.6); view.aimY = clamp(view.aimY + dy * f, -0.4, 0.4);
+  view.pan = null; const f = view.fov * D2R; view.aimX = clamp(view.aimX - dx * f * camera.aspect, -0.6, 0.6); view.aimY = clamp(view.aimY + dy * f, -0.4, 0.4);
 }
 export function startle() { if (pet) pet.startle = 1; }
 
@@ -243,6 +269,13 @@ function animate(p, dt, t) {
   if (p.mixer) p.mixer.update(dt);
   if (p.fade > 0 && p.fade < 1) { p.fade = Math.min(1, p.fade + dt / 0.9); setFade(p, ease(p.fade)); }
   const pos = p.root.position, b = p.base;
+  if (p.glimpse) { p.glimpse += dt / 1.5; if (p.glimpse >= 1) { p.glimpse = 0; p.root.visible = false; pos.copy(b); return; }
+    const k = p.glimpse, w = view.baseYaw + view.aimX, far = p.d * 1.5, x = (k - 0.5) * 2.6 * p.span * p.side; if (p.acts.run || p.acts.gallop) play(p, p.acts.gallop ? "gallop" : "run", 0.05);
+    pos.set(hab.camPos.x + Math.sin(w) * far + Math.cos(w) * x, b.y + Math.abs(Math.sin(k * 14)) * p.tall * 0.06, hab.camPos.z + Math.cos(w) * far - Math.sin(w) * x); p.root.rotation.y = w + p.side * Math.PI / 2; setFade(p, Math.sin(k * Math.PI)); return; }
+  if (p.enter) { p.enter = Math.min(1, p.enter + dt / 1.5); const k = 1 - ease(p.enter), land = ["stand", "graze", "hop"].includes(a.move);
+    if (land || a.move === "perch") { const fx = Math.sin(p.face), fz = Math.cos(p.face), away = land ? p.span * 0.95 * k : p.span * 2 * k; if (land && p.acts.walk) play(p, p.enter < 0.85 ? "walk" : "idle", 0.25);
+      pos.set(b.x - fx * away, b.y + (land ? 0 : p.span * 1.6 * k) + (p.mixer ? 0 : Math.abs(Math.sin(p.t * 9)) * p.tall * 0.05 * Math.min(1, k * 4)), b.z - fz * away); p.root.rotation.set(0, p.face, p.mixer ? 0 : Math.sin(p.t * 9) * 0.05 * Math.min(1, k * 4)); if (p.enter >= 1) { p.enter = 0; pos.copy(b); p.root.rotation.z = 0; } return; }
+    if (p.enter >= 1) p.enter = 0; }
   if (a.move === "graze") { if (p.t > p.next) { p.next = p.t + 4 + Math.random() * 4; const opts = ["idle", "eating", "idle_2", "idle_headlow", "idle_2_headlow", "survey"].filter((n) => p.acts[n]); play(p, opts[Math.floor(Math.random() * opts.length)], 0.8); } }
   else if (a.move === "hop") { if (p.t > p.next && p.acts.frog_idle) { p.next = p.t + 5; } p.turn.scale.y = p.turn.scale.x * (1 + 0.03 * Math.sin(t * 3)); }
   else if (a.move === "stand" || a.move === "perch") { p.turn.scale.y = p.turn.scale.x * (1 + 0.008 * Math.sin(t * 1.7)); p.root.rotation.y = p.face + 0.05 * Math.sin(t * 0.4); }
@@ -274,7 +307,8 @@ function frame() {
   const f = view.fov * D2R, sw = view.sway;
   const sy = sw * f * 0.15 * (Math.sin(t * 0.83) + 0.6 * Math.sin(t * 1.9 + 1)), sp = sw * f * 0.09 * (Math.sin(t * 1.07 + 2) + 0.5 * Math.sin(t * 2.3));
   const off = 1 - z;
-  const yaw = view.baseYaw + (view.offYaw || 0) * off * 0.35 + view.aimX + sy + 0.01 * Math.sin(t * 0.3);
+  if (view.pan) { const k = Math.min(1, dt * 5); view.aimX += (view.pan.x - view.aimX) * k; view.aimY += (view.pan.y - view.aimY) * k; if (Math.abs(view.pan.x - view.aimX) < 0.004) view.pan = null; }
+  const yaw = view.baseYaw + (view.offYaw || 0) * off * 0 + view.aimX + sy + 0.01 * Math.sin(t * 0.3);
   camera.position.copy(hab.camPos); camera.position.y = view.camH;
   const dist = pet ? pet.d : 10, ty = lerp(view.camH, view.lookH, 1);
   const pitch = Math.atan2(ty - view.camH, dist) + view.aimY + sp;
