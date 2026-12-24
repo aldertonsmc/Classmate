@@ -1,7 +1,7 @@
 // node tools/shell/r3-shots.cjs [WxH] [which,...] : round 3 proof shots (race HUD, coach, gate Y2/Y6, garage) on port 8833
 const { chromium } = require('playwright');
 const [W, H] = (process.argv[2] || '844x390').split('x').map(Number), only = (process.argv[3] || '').split(',').filter(Boolean), out = process.argv[4] || '/tmp/r3-' + W;
-const base = 'http://localhost:8833/red-dirt-rush/index.html?fast&unlock' + (W < 1000 ? '&touch' : '');
+const base = 'http://localhost:8833/good-2-win/index.html?fast&unlock' + (W < 1000 ? '&touch' : '');
 const prof = (year, tutorial) => ({ v: 1, current: 'p1', settings: { mute: true, quality: 'low' }, profiles: [{ id: 'p1', name: 'ACE', year, number: '66', colours: { main: '#2f7bff', accent: '#ffffff', dark: '#15181d', helmet: '#ff7a3d' }, vehicle: 'mx', money: 950, upgrades: {}, best: {}, topics: {}, races: 2, tricks: {}, tutorial },
   { id: 'p2', name: 'ZED', year: 3, number: '8', colours: { main: '#7ed321', accent: '#15181d', dark: '#15181d', helmet: '#7ed321' }, vehicle: 'bmx', money: 120, topics: {}, races: 6, tutorial: true }] });
 (async () => {

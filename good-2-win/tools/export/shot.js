@@ -5,7 +5,7 @@ const { chromium } = require('playwright');
   const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
   const p = await b.newPage({ viewport: { width: +w, height: +h } });
   p.on('console', m => { if (m.type() === 'error') console.log('ERR', m.text()); }); p.on('pageerror', e => { console.log('PAGEERR', e.message); process.exit(1); });
-  await p.goto('http://localhost:' + (process.env.PORT || 8823) + '/red-dirt-rush/tools/export/view.html?' + q);
+  await p.goto('http://localhost:' + (process.env.PORT || 8823) + '/good-2-win/tools/export/view.html?' + q);
   await p.waitForFunction(() => document.title === 'ready', null, { timeout: 90000 });
   await p.screenshot({ path: out, type: 'jpeg', quality: 88 }); await b.close();
 })();

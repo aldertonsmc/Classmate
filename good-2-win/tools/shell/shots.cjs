@@ -2,7 +2,7 @@
 const { chromium } = require('playwright');
 const mode = process.argv[2] || 'stub', [W, H] = (process.argv[3] || '1280x592').split('x').map(Number), out = process.argv[4] || '/tmp/g2w-' + mode + '-' + W;
 const only = (process.argv[5] || '').split(',').filter(Boolean);
-const base = 'http://localhost:8814/red-dirt-rush/index.html?fast&unlock&touch&notips' + (mode === 'stub' ? '&stub' : '');
+const base = 'http://localhost:8814/good-2-win/index.html?fast&unlock&touch&notips' + (mode === 'stub' ? '&stub' : '');
 const seed = { v: 1, current: 'p1', settings: { mute: true, quality: 'low' }, profiles: [
   { id: 'p1', name: 'ACE', year: 5, number: '66', colours: { main: '#2f7bff', accent: '#ffffff', dark: '#15181d', helmet: '#ff7a3d' }, vehicle: 'mx', money: 950, upgrades: { mx: { power: 2, grip: 1 } },
     best: { 'gibber-flats': { medal: 3, raceMs: 58210, ttMs: 57300 }, 'spinifex-run': { medal: 2, raceMs: 71200 } }, topics: { 'Times tables': { right: 9, total: 10 }, Decimals: { right: 3, total: 6 }, Fractions: { right: 1, total: 4 }, Money: { right: 5, total: 5 } }, races: 14, tricks: { Superman: 3, Whip: 1 }, tutorial: true },
