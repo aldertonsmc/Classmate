@@ -1,0 +1,161 @@
+// Model loading (one loader for everything) + the visual bike and rider: wheels, suspension, poses, crash tumble.
+import * as THREE from '../vendor/three.module.min.js';
+import { GLTFLoader } from '../vendor/jsm/loaders/GLTFLoader.js';
+import { VEHICLE_PHYS } from './physics.js';
+import { makeGraphicCanvas } from '../models/graphic.js';
+
+const BASE = new URL('../models/', import.meta.url).href;
+const loader = new GLTFLoader();
+async function loadGLB(name) {
+  try {
+    const packed = document.documentElement.dataset.pack === 'json';
+    let buf;
+    if (packed) { const r = await fetch(BASE + name + '.glb.json'); if (!r.ok) return null; const j = await r.json(); const bin = atob(j.b64); const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); buf = u.buffer; }
+    else { const r = await fetch(BASE + name + '.glb'); if (!r.ok) return null; buf = await r.arrayBuffer(); }
+    const g = await loader.parseAsync(buf, BASE);
+    return g.scene;
+  } catch (e) { console.warn('model failed', name, e.message); return null; }
+}
+export const POSES = ['attack', 'jump', 'stand', 'seated', 'superman', 'nohander', 'whip', 'heelclicker', 'tailwhip', 'crash'];
+// Lazy loading: loadAssets only reads the manifest; assets.ensure(vehicle, { poses, lod }) fetches what a race needs.
+export async function loadAssets(onProgress = () => {}) {
+  const assets = { vehicles: {}, riders: { mx: {}, bmx: {}, scooter: {} }, lods: {}, riderLods: {}, masks: {}, manifest: null, graphics: new Map(), names: null, jobs: new Map() };
+  try { const r = await fetch(BASE + 'manifest.json', { cache: 'no-cache' }); if (r.ok) { assets.manifest = await r.json(); assets.names = new Set((JSON.stringify(assets.manifest).match(/[a-z0-9_]+(?=\.glb")/g) || [])); } } catch (e) { /* no manifest yet */ }
+  onProgress(0.5);
+  const has = n => assets.names ? assets.names.has(n) : /^(mx|bmx|scooter|rider_(mx|bmx|scooter)_(attack|jump))$/.test(n);
+  const once = (name, put) => { if (!assets.jobs.has(name)) assets.jobs.set(name, has(name) ? loadGLB(name).then(s => { if (s) put(s); }) : Promise.resolve()); return assets.jobs.get(name); };
+  assets.has = has;
+  assets.posesFor = v => POSES.filter(p => has(`rider_${v}_${p}`));
+  assets.ensure = (v, { poses = null, lod = false, onProgress: op } = {}) => {
+    const jobs = []; const lodName = has(`${v}_lod`) ? `${v}_lod` : null, rlod = has(`rider_${v}_attack_lod`);
+    if (lod && lodName) jobs.push(once(lodName, s => { assets.lods[v] = s; })); else jobs.push(once(v, s => { assets.vehicles[v] = s; }));
+    if (lod && rlod) { assets.riderLods[v] = assets.riderLods[v] || {}; for (const p of ['attack', 'jump']) jobs.push(once(`rider_${v}_${p}_lod`, s => { assets.riderLods[v][p] = s; })); }
+    else for (const p of (poses || POSES)) jobs.push(once(`rider_${v}_${p}`, s => { assets.riders[v][p] = s; }));
+    if (v === 'mx' && !assets.jobs.has('mask')) assets.jobs.set('mask', new Promise(res => { const im = new Image(); im.onload = () => { assets.masks.mx = im; res(); }; im.onerror = () => res(); im.src = new URL('../art/mx_graphic_mask.png', import.meta.url).href; }));
+    if (v === 'mx') jobs.push(assets.jobs.get('mask'));
+    let done = 0; if (op) jobs.forEach(j => j.then(() => op(++done / jobs.length)));
+    return Promise.all(jobs);
+  };
+  onProgress(1);
+  return assets;
+}
+
+const mat = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.6, metalness: 0.1, ...o });
+function placeholderVehicle(kind) {
+  const p = VEHICLE_PHYS[kind], g = new THREE.Group(), ch = new THREE.Group(); ch.name = 'chassis'; g.add(ch);
+  const M = { main: mat('#ff7a3d'), dark: mat('#1c1d22'), metal: mat('#9aa0a8', { metalness: 0.7, roughness: 0.35 }), rubber: mat('#17171a', { roughness: 0.95 }), rim: mat('#e8e8ea', { metalness: 0.5 }), accent: mat('#ffffff') };
+  for (const k in M) M[k].name = k;
+  const box = (w, h, d, m, x, y, rz = 0, par = ch) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), M[m]); b.position.set(x, y, 0); b.rotation.z = rz; par.add(b); return b; };
+  const wheel = (name, r, x, par) => { const w = new THREE.Group(); w.name = name; w.position.set(x, r, 0); const tw = Math.max(0.035, r * 0.2); const t = new THREE.Mesh(new THREE.TorusGeometry(r - tw, tw, 8, 20), M.rubber); const d = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.72, r * 0.72, 0.03, 12), M.rim); d.rotation.x = Math.PI / 2; const s = new THREE.Mesh(new THREE.BoxGeometry(r * 1.4, 0.03, 0.04), M.dark); w.add(t, d, s); par.add(w); return w; };
+  wheel('wheel_r', p.rr, -p.wb, ch);
+  const front = new THREE.Group(); front.name = 'front'; ch.add(front); wheel('wheel_f', p.rf, p.wb, front);
+  if (kind === 'scooter') { box(0.62, 0.05, 0.12, 'main', 0, 0.1); box(0.04, 0.8, 0.04, 'metal', 0.31, 0.5, 0.08, front); box(0.05, 0.04, 0.5, 'dark', 0.29, 0.9, 0, front); }
+  else if (kind === 'bmx') { box(0.6, 0.04, 0.04, 'main', -0.05, 0.56, 0.1); box(0.62, 0.04, 0.04, 'main', 0.0, 0.42, -0.5); box(0.5, 0.035, 0.04, 'main', -0.3, 0.4, 0.55); box(0.04, 0.55, 0.04, 'metal', 0.4, 0.55, 0.3, front); box(0.05, 0.04, 0.6, 'dark', 0.3, 0.95, 0, front); box(0.2, 0.04, 0.1, 'dark', -0.27, 0.64); }
+  else { box(0.8, 0.3, 0.2, 'dark', 0, 0.5); box(0.75, 0.16, 0.24, 'main', -0.1, 0.8, 0.05); box(0.5, 0.05, 0.16, 'main', -0.6, 0.86, 0.25); box(0.06, 0.8, 0.14, 'metal', 0.5, 0.7, 0.42, front); box(0.4, 0.04, 0.16, 'main', 0.62, 0.72, -0.1, front); box(0.05, 0.04, 0.72, 'dark', 0.34, 1.04, 0, front); box(0.7, 0.05, 0.06, 'metal', -0.35, 0.36, -0.1); }
+  return g;
+}
+function placeholderRider() {
+  const g = new THREE.Group(); const M = { main: mat('#ff7a3d'), dark: mat('#20222a'), helmet: mat('#ffffff', { roughness: 0.3 }), boot: mat('#18181c') }; for (const k in M) M[k].name = k;
+  const cap = (r, l, m, x, y, rz) => { const c = new THREE.Mesh(new THREE.CapsuleGeometry(r, l, 4, 8), M[m]); c.position.set(x, y, 0); c.rotation.z = rz; g.add(c); return c; };
+  cap(0.15, 0.36, 'main', -0.12, 1.2, -0.5); cap(0.07, 0.42, 'main', 0.14, 1.2, 1.15).position.z = 0.2; cap(0.07, 0.42, 'main', 0.14, 1.2, 1.15).position.z = -0.2;
+  cap(0.09, 0.4, 'dark', -0.2, 0.75, 0.7).position.z = 0.16; cap(0.09, 0.4, 'dark', -0.2, 0.75, 0.7).position.z = -0.16; cap(0.08, 0.3, 'boot', -0.08, 0.48, 0).position.z = 0.18; cap(0.08, 0.3, 'boot', -0.08, 0.48, 0).position.z = -0.18;
+  const h = new THREE.Mesh(new THREE.SphereGeometry(0.17, 14, 10), M.helmet); h.position.set(0.1, 1.62, 0); g.add(h);
+  return g;
+}
+
+function graphicTexture(assets, kind, col, number) {
+  const mask = assets.masks[kind]; if (!mask) return null;
+  const key = [kind, col.main, col.accent, col.dark, number].join('|');
+  if (!assets.graphics.has(key)) {
+    const g = assets.manifest && assets.manifest.vehicles && assets.manifest.vehicles[kind] && assets.manifest.vehicles[kind].graphic;
+    const cv = makeGraphicCanvas(mask, { main: col.main, accent: col.accent, dark: col.dark }, number, (g && g.numbers) || [], mask.width > 1024 ? 0.5 : 1);
+    const t = new THREE.CanvasTexture(cv); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; assets.graphics.set(key, t);
+  }
+  return assets.graphics.get(key);
+}
+function prep(root, colours, shadow, gtex) {
+  const own = new Map();
+  root.traverse(o => {
+    if (!o.isMesh) return; o.castShadow = shadow; o.frustumCulled = false;
+    const conv = m => { if (!own.has(m)) { const c = m.clone(); const n = (m.name || '').replace(/_metal$/, ''); const col = colours[n]; if (col && n !== 'dark') c.color.set(col); if (n === 'graphic' && gtex) c.map = gtex; own.set(m, c); } return own.get(m); };
+    o.material = Array.isArray(o.material) ? o.material.map(conv) : conv(o.material);
+  });
+  return root;
+}
+
+// pose = transform of the whole rider relative to the bike when that pose has no mesh of its own: [pivotX, pivotY, rotZ, dx, dy]
+const POSE_XF = { attack: [0, 0, 0, 0, 0], seated: [-0.08, 0.36, 0.06, -0.04, -0.05], jump: [-0.08, 0.36, 0.1, 0, 0.06], superman: [0.34, 1.02, -1.05, 0, 0.05], nohander: [-0.08, 0.36, 0.5, 0, 0.05], heelclicker: [0.34, 1.02, -0.35, 0, 0.22], whip: [-0.08, 0.36, 0.12, 0, 0.05], tailwhip: [0.3, 0.9, 0.1, 0, 0.35], crash: [0, 0.8, 0, 0, 0] };
+const FEET = { mx: [-0.08, 0.36], bmx: [-0.1, 0.29], scooter: [0, 0.12] };
+
+export function createRider(assets, { vehicle = 'mx', colours = {}, shadow = false, number = '', lod = false, ghost = false } = {}) {
+  const p = VEHICLE_PHYS[vehicle] || VEHICLE_PHYS.mx; let sag0 = 0.07;
+  const col = { main: '#ff7a3d', accent: '#f4f1ea', dark: '#1b1d24', helmet: '#ff7a3d', ...colours }; if (!col.rim) col.rim = col.main;
+  const group = new THREE.Group(), root = new THREE.Group(), tilt = new THREE.Group(), bikeSpin = new THREE.Group(); group.add(root); root.add(tilt); tilt.add(bikeSpin);
+  const src = (lod && assets.lods[vehicle]) || assets.vehicles[vehicle] || assets.lods[vehicle];
+  const bike = prep(src ? src.clone(true) : placeholderVehicle(vehicle), col, shadow, src ? graphicTexture(assets, vehicle, col, String(number || '')) : null); bikeSpin.add(bike);
+  const wr = bike.getObjectByName('wheel_r'), wf = bike.getObjectByName('wheel_f'), front = bike.getObjectByName('front'), crank = bike.getObjectByName('crank');
+  const wr0 = wr ? wr.position.clone() : null, wf0 = wf ? wf.position.clone() : null;
+  const frontQi = new THREE.Quaternion(); if (front && wf && wf.parent === front) frontQi.copy(front.quaternion).invert();
+  const riderPivot = new THREE.Group(), riderHold = new THREE.Group(); riderPivot.add(riderHold); tilt.add(riderPivot);
+  const meshes = {}; let set = assets.riders[vehicle] && Object.keys(assets.riders[vehicle]).length ? assets.riders[vehicle] : assets.riders.mx || {};
+  const useLod = lod && assets.riderLods[vehicle] && assets.riderLods[vehicle].attack; if (useLod) set = assets.riderLods[vehicle];
+  for (const k in set) { meshes[k] = prep(set[k].clone(true), col, shadow); meshes[k].visible = false; riderHold.add(meshes[k]); }
+  if (!meshes.attack) { meshes.attack = prep(placeholderRider(), col, shadow); riderHold.add(meshes.attack); }
+  const fit = new THREE.Vector3(); if (vehicle !== 'mx' && !(assets.riders[vehicle] && assets.riders[vehicle].attack) && !useLod) fit.set(vehicle === 'scooter' ? 0.05 : 0.02, vehicle === 'scooter' ? -0.12 : -0.05, 0);
+  if (ghost) group.traverse(o => { if (!o.isMesh) return; const conv = m => { const c = m.clone(); c.transparent = true; c.opacity = 0.34; c.depthWrite = false; if (c.color) c.color.lerp(new THREE.Color('#bfe6ff'), 0.6); if (c.emissive) c.emissive.set('#3a6a8a'); return c; }; o.material = Array.isArray(o.material) ? o.material.map(conv) : conv(o.material); o.castShadow = false; o.renderOrder = 3; });
+  const feet = FEET[vehicle] || FEET.mx;
+  const cur = { px: 0, py: 0, rz: 0, dx: 0, dy: 0 }; let shown = null, spinR = 0, spinF = 0, roll = 0, yaw = 0, whipSpin = 0, crankA = 0, wv = 0, clock = 0;
+  let bob = 0, bobV = 0, airT = 0, wasAir = false, leanS = 0, popS = 0;
+  const fall = { on: false, x: 0, y: 0, z: 0, vx: 0, vy: 0, rot: 0, w: 0, sq: 0 };
+  const v = new THREE.Vector3();
+  function update(s, dt) {
+    // s: {x,y,a,z, comp:[r,f], spin:[r,f], airborne, pose, crashed, lean, gas, speed, vx, vy, wheelie 0..1, impact, ground(x), blink}
+    clock += dt; const k = Math.min(1, dt * 11);
+    wv += ((s.wheelie || 0) * 0.42 - wv) * Math.min(1, dt * 7);
+    const a = s.a + wv, c = Math.cos(s.a), sn = Math.sin(s.a);
+    const ox = p.wb * (Math.cos(wv) - 1), oy = p.wb * Math.sin(wv);            // wheelie pivots on the rear tyre
+    root.position.set(s.x + sn * p.comY + c * ox - sn * oy, s.y - c * p.comY + sn * ox + c * oy, s.z); root.rotation.z = a;
+    spinR -= s.spin[0] * dt; spinF -= s.spin[1] * dt;
+    if (wr) { wr.position.copy(wr0); wr.position.y += s.comp[0] - sag0; wr.rotation.z = spinR; }
+    if (wf) { v.set(0, s.comp[1] - sag0, 0).applyQuaternion(frontQi); wf.position.copy(wf0).add(v); wf.rotation.z = spinF; }
+    if (crank && s.gas > 0.1 && !s.airborne) { crankA -= Math.min(14, s.speed * 1.1) * dt; crank.rotation.z = crankA; }
+    airT = s.airborne ? airT + dt : 0;
+    let pose = s.crashed ? 'crash' : s.pose || (s.airborne ? (airT < 0.28 && meshes.stand ? 'stand' : 'jump') : 'attack');
+    const whip = pose === 'whip', tw = pose === 'tailwhip';
+    roll += ((whip ? 1.05 : 0) - roll) * k; yaw += ((whip ? 0.6 : 0) - yaw) * k;
+    tilt.rotation.x = roll; tilt.rotation.y = yaw;
+    // tailwhip: the bike spins flat under the rider and always finishes the turn it is on
+    if (tw) whipSpin += dt * 12.5; else if (whipSpin > 0) { const target = Math.ceil(whipSpin / (Math.PI * 2) - 0.05) * Math.PI * 2; whipSpin = Math.min(target, whipSpin + dt * 16); if (whipSpin >= target) whipSpin = 0; }
+    bikeSpin.rotation.y = whipSpin; bikeSpin.position.y = whipSpin ? -0.12 * Math.sin(Math.min(1, whipSpin) * Math.PI * 0.5) : 0;
+    if (s.crashed && !meshes.crash) pose = meshes.superman ? 'superman' : 'attack';
+    const mesh = meshes[pose] ? pose : 'attack';
+    if (shown !== mesh) { for (const n in meshes) meshes[n].visible = n === mesh; if (shown) popS = 1; shown = mesh; }
+    const xf = meshes[pose] && pose !== 'attack' ? POSE_XF.attack : (POSE_XF[pose] || POSE_XF.attack);
+    cur.px += (xf[0] - cur.px) * k; cur.py += (xf[1] - cur.py) * k; cur.rz += (xf[2] - cur.rz) * k; cur.dx += (xf[3] - cur.dx) * k; cur.dy += (xf[4] - cur.dy) * k;
+    // body spring: soak up landings, stand tall off the lip
+    if (s.impact) bobV -= Math.min(3.2, s.impact * 0.4);
+    if (s.airborne && !wasAir) bobV += 1.5; wasAir = !!s.airborne;
+    const h = Math.min(dt, 0.03); bobV += (-150 * bob - 13 * bobV) * h; bob += bobV * h; if (bob < -0.17) bob = -0.17; else if (bob > 0.11) bob = 0.11;
+    leanS += ((s.lean || 0) - leanS) * Math.min(1, dt * 9); popS = Math.max(0, popS - dt * 7);
+    const sus = Math.max(0, ((s.comp[0] + s.comp[1]) * 0.5 - sag0)) * 0.5;
+    if (s.crashed) {
+      if (!fall.on) { fall.on = true; group.add(riderPivot); fall.x = s.x; fall.y = s.y + 0.5; fall.z = s.z; fall.vx = (s.vx || 0) * 0.85 + 2.5; fall.vy = Math.max(5, (s.vy || 0) * 0.5 + 5); fall.rot = s.a; fall.w = -10; fall.sq = 0; }
+      const g = s.ground ? s.ground(fall.x) + 0.42 : fall.y;
+      fall.vy -= 16 * dt; fall.x += fall.vx * dt; fall.y += fall.vy * dt; fall.rot += fall.w * dt; fall.z += (s.z + 0.55 - fall.z) * Math.min(1, dt * 2);
+      if (fall.y < g) { fall.y = g; if (fall.vy < -1.5) { fall.vy *= -0.5; fall.vx *= 0.72; fall.w *= 0.65; fall.sq = 1; } else { fall.vy = 0; fall.vx *= 1 - Math.min(1, 4 * dt); fall.w *= 1 - Math.min(1, 6 * dt); const flat = Math.round((fall.rot - Math.PI / 2) / Math.PI) * Math.PI + Math.PI / 2; fall.rot += (flat - fall.rot) * Math.min(1, dt * 6); } }
+      fall.sq = Math.max(0, fall.sq - dt * 5);
+      riderPivot.position.set(fall.x, fall.y, fall.z); riderPivot.rotation.set(0, 0, fall.rot); riderPivot.scale.set(1 + fall.sq * 0.25, 1 - fall.sq * 0.3, 1); riderHold.position.set(0, -0.85, 0); riderHold.scale.setScalar(1);
+    } else {
+      if (fall.on) { fall.on = false; tilt.add(riderPivot); riderPivot.scale.setScalar(1); riderPivot.rotation.set(0, 0, 0); }
+      // lean and crouch pivot on the footpegs so hands and feet stay near the bike
+      const lr = -leanS * (s.airborne ? 0.16 : 0.2) - bob * 0.55 + (s.wheelie || 0) * -0.12;
+      const usePose = cur.rz !== 0 || cur.px !== 0;
+      const px = usePose ? cur.px : feet[0], py = usePose ? cur.py : feet[1];
+      riderPivot.position.set(px + cur.dx - leanS * 0.05, py + cur.dy + bob * 0.9 - sus, 0); riderPivot.rotation.z = cur.rz + lr;
+      riderHold.position.set(-px + fit.x, -py + fit.y, 0);
+      riderPivot.scale.set(1 - bob * 0.25, 1 + bob * 0.6 + popS * 0.05, 1);
+    }
+    group.visible = !(s.blink > 0) || Math.floor(clock * 16) % 2 === 0;
+  }
+  return { group, update, vehicle, setSag(sg) { sag0 = sg; }, hasPose: n => !!meshes[n] };
+}

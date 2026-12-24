@@ -1,0 +1,46 @@
+<!doctype html><html><head><meta charset="utf-8"><title>GLB viewer</title>
+<style>@font-face{font-family:'Barlow Condensed';font-style:italic;font-weight:800;src:url(../../fonts/barlow-condensed-latin-800-italic.woff2)}html,body{margin:0;height:100%;background:#8fb4d8;overflow:hidden}canvas{display:block;width:100%;height:100%}#i{position:fixed;left:8px;top:6px;font:12px monospace;color:#012}</style></head>
+<body><div id="i"></div>
+<script type="importmap">{"imports":{"three":"../../vendor/three.module.min.js"}}</script>
+<script type="module">
+// view.html?m=mx,rider_mx_attack&az=90&el=8&d=3&steer=0.3&spin=1&grid=3  (m: comma list drawn together; grid=N lays the list out in columns instead)
+import * as THREE from 'three';
+import { GLTFLoader } from '../../vendor/jsm/loaders/GLTFLoader.js';
+const q = new URLSearchParams(location.search), num = (k, d) => q.has(k) ? +q.get(k) : d;
+const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); r.setPixelRatio(1); r.setSize(innerWidth, innerHeight);
+r.outputColorSpace = THREE.SRGBColorSpace; r.toneMapping = THREE.ACESFilmicToneMapping; r.shadowMap.enabled = true; document.body.appendChild(r.domElement);
+const sc = new THREE.Scene(); sc.background = new THREE.Color(0x9fc1e2);
+sc.add(new THREE.HemisphereLight(0xbfd8ff, 0x9a5a3a, 1.6));
+const sun = new THREE.DirectionalLight(0xfff0d8, 3.2); sun.position.set(2, 4, 3); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -4, right: 4, top: 4, bottom: -4 }); sun.shadow.bias = -0.0005; sc.add(sun);
+const g = new THREE.Mesh(new THREE.PlaneGeometry(40, 40), new THREE.MeshStandardMaterial({ color: 0xb5562e, roughness: 1 })); g.rotation.x = -Math.PI / 2; g.receiveShadow = true; sc.add(g);
+const names = (q.get('m') || 'mx').split(','), grid = num('grid', 0), L = new GLTFLoader(), info = [];
+let i = 0;
+for (const n of names) {
+  const sets = n.split('+'), grp = new THREE.Group();
+  for (const s of sets) {
+    const gl = await L.loadAsync('../../models/' + s + '.glb'); let t = 0;
+    gl.scene.traverse(o => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; t += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3; }
+      if (o.name === 'front') o.rotation.y += num('steer', 0); if (o.name === 'wheel_f' || o.name === 'wheel_r') o.rotation.z -= num('spin', 0); });
+    if (q.has('recolour')) {   // recolour=main,accent,dark[,helmet] as hex without '#', n=number : exercises models/graphic.js exactly as the game should
+      const [cm, ca, cd, ch] = q.get('recolour').split(',').map(x => '#' + x), kind = s.split('_').length > 1 ? null : s, set = {};
+      gl.scene.traverse(o => { if (o.isMesh) set[o.material.name] = o.material; });
+      for (const [k, c] of [['main', cm], ['main_metal', cm], ['glove', cm], ['accent', ca], ['accent_metal', ca], ['rim', ca], ['helmet', ch]]) if (set[k] && c) set[k].color.set(c);
+      if (!kind && set.dark && cd) set.dark.color.set(cd);
+      if (kind && set.graphic) {
+        const { makeGraphicCanvas } = await import('../../models/graphic.js'), man = await (await fetch('../../models/manifest.json')).json();
+        const img = await new THREE.ImageLoader().loadAsync('../../' + man.vehicles[kind].graphic.mask); await document.fonts.load('italic 800 40px "Barlow Condensed"');
+        const tex = new THREE.CanvasTexture(makeGraphicCanvas(img, { main: cm, accent: ca, dark: '#16181b' }, q.get('n') || '', man.vehicles[kind].graphic.numbers));
+        tex.flipY = false; tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4; set.graphic.map = tex;
+      }
+    }
+    info.push(s + ' ' + t + ' tris'); grp.add(gl.scene);
+  }
+  if (grid) grp.position.set((i % grid - (Math.min(grid, names.length) - 1) / 2) * num('gap', 2.3), 0, -Math.floor(i / grid) * num('rowgap', 2.5));
+  sc.add(grp); i++;
+}
+const cam = new THREE.PerspectiveCamera(num('fov', 30), innerWidth / innerHeight, .05, 100), az = num('az', 90) * Math.PI / 180, el = num('el', 8) * Math.PI / 180, d = num('d', 4.2);
+const tx = num('tx', 0), ty = num('ty', .65), tz = num('tz', 0);
+cam.position.set(tx + d * Math.cos(el) * Math.cos(az), ty + d * Math.sin(el), tz + d * Math.cos(el) * Math.sin(az)); cam.lookAt(tx, ty, tz);
+r.render(sc, cam); document.getElementById('i').textContent = info.join(' | '); document.title = 'ready';
+</script></body></html>

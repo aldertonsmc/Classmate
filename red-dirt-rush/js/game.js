@@ -1,0 +1,327 @@
+// Race loop: player + AI rivals on the shared physics, tricks, nitro, camera, events. Interface is fixed in BRIEF.md.
+import * as THREE from '../vendor/three.module.min.js';
+import { buildTrack } from './track.js';
+import { TRACK_DEFS, REGIONS } from './tracks/index.js';
+export { REGIONS };
+import { DT, makeParams, createBike, stepBike, aiControl, VEHICLE_PHYS } from './physics.js';
+import { createWorld, LANE_Z } from './world.js';
+import { loadAssets, createRider } from './rider.js';
+
+const built = new Map(); const getTrack = id => { if (!built.has(id)) built.set(id, buildTrack(TRACK_DEFS.find(d => d.id === id) || TRACK_DEFS[0])); return built.get(id); };
+export const TRACKS = TRACK_DEFS.map(d => ({ id: d.id, name: d.name, region: d.region, regionId: d.regionId, lengthM: Math.round(getTrack(d.id).length), laps: d.laps, difficulty: d.difficulty, parTimeMs: d.parTimeMs }));
+export const VEHICLES = [
+  { id: 'mx', name: 'Trail Bike', blurb: 'Big power, long suspension. Eats jumps for breakfast.', base: { power: 0.7, grip: 0.6, suspension: 0.8, nitro: 0.5 } },
+  { id: 'bmx', name: 'BMX', blurb: 'Light and flicky. Spins fast for huge trick combos.', base: { power: 0.45, grip: 0.55, suspension: 0.4, nitro: 0.7 } },
+  { id: 'scooter', name: 'Stunt Scooter', blurb: 'Tiny wheels, giant tailwhips. Tricky on the rough stuff.', base: { power: 0.4, grip: 0.45, suspension: 0.3, nitro: 0.8 } },
+];
+const ALL = ['mx', 'bmx', 'scooter'];
+// input: a direction (held longer = more points, `holdName` after 0.9 s) or a rotation. Flips count as tricks and combine by name ("Superman Backflip").
+export const TRICKS = [
+  { id: 'superman', name: 'Superman', holdName: 'Superman Seat Grab', input: 'up', points: 400, vehicles: ['mx', 'bmx'], pose: 'superman' },
+  { id: 'superman', name: 'Superman', holdName: 'Flying Squirrel', input: 'up', points: 400, vehicles: ['scooter'], pose: 'superman' },
+  { id: 'nohander', name: 'No Hander', holdName: 'No Hander Lander', input: 'down', points: 250, vehicles: ALL, pose: 'nohander' },
+  { id: 'whip', name: 'Whip', holdName: 'Turndown Whip', input: 'left', points: 300, vehicles: ['mx'], pose: 'whip' },
+  { id: 'whip', name: 'Tabletop', holdName: 'Flat Tabletop', input: 'left', points: 300, vehicles: ['bmx'], pose: 'whip' },
+  { id: 'whip', name: 'Sidewinder', holdName: 'Long Sidewinder', input: 'left', points: 300, vehicles: ['scooter'], pose: 'whip' },
+  { id: 'heelclicker', name: 'Heel Clicker', holdName: 'Double Heel Clicker', input: 'right', points: 350, vehicles: ['mx'], pose: 'heelclicker' },
+  { id: 'tailwhip', name: 'Tailwhip', holdName: 'Double Tailwhip', input: 'right', points: 350, vehicles: ['bmx', 'scooter'], pose: 'tailwhip' },
+  { id: 'backflip', name: 'Backflip', input: 'lean-back', points: 600, vehicles: ALL, flip: 1 },
+  { id: 'frontflip', name: 'Frontflip', input: 'lean-forward', points: 700, vehicles: ALL, flip: 1 },
+  { id: 'doubleback', name: 'Double Backflip', input: 'lean-back x2', points: 1600, vehicles: ALL, flip: 2 },
+  { id: 'doublefront', name: 'Double Frontflip', input: 'lean-forward x2', points: 1900, vehicles: ALL, flip: 2 },
+  { id: 'tripleflip', name: 'Triple Flip', input: 'lean x3', points: 3500, vehicles: ALL, flip: 3 },
+];
+const RIVALS = [
+  { name: 'Dusty Dazza', c: { main: '#27b3b0', accent: '#f4f1ea', helmet: '#27b3b0' } }, { name: 'Shazza Skidmark', c: { main: '#e8c12a', accent: '#1b1d24', helmet: '#e8c12a' } },
+  { name: 'Wombat Wally', c: { main: '#7a4bd6', accent: '#f4f1ea', helmet: '#f4f1ea' } }, { name: 'Bluey McRevs', c: { main: '#2f6fe0', accent: '#f4f1ea', helmet: '#2f6fe0' } },
+  { name: 'Kelpie Kate', c: { main: '#e04468', accent: '#f4f1ea', helmet: '#e04468' } }, { name: 'Mango Mick', c: { main: '#58b947', accent: '#1b1d24', helmet: '#ffb52e' } },
+];
+const clamp = (x, a, b) => x < a ? a : x > b ? b : x;
+
+export async function createGame(canvas, opts = {}) {
+  let quality = opts.quality || 'auto';
+  if (quality === 'auto') quality = (navigator.hardwareConcurrency || 4) >= 6 && !/Android|iPhone|iPad/i.test(navigator.userAgent) ? 'high' : 'low';
+  const hi = quality === 'high';
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: hi, powerPreference: 'high-performance' });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, hi ? 2 : 1.25));
+  renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.3;
+  const world = createWorld(renderer, quality);
+  const camera = new THREE.PerspectiveCamera(30, 16 / 9, 0.5, 1200);
+  const assets = await loadAssets(opts.onProgress);
+  const listeners = {}; const emit = (n, e) => (listeners[n] || []).forEach(f => { try { f(e); } catch (err) { console.error(err); } });
+  // input: every source (touch, keyboard, gamepad...) keeps its own state; the game reads the merge
+  const sources = {}, input = { gas: 0, brake: 0, lean: 0, trick: null, nitro: false };
+  function setInput(i, src = 'main') {
+    sources[src] = Object.assign(sources[src] || {}, i);
+    let gas = 0, brake = 0, lean = 0, trick = null, nitro = false;
+    for (const k in sources) { const s = sources[k]; gas = Math.max(gas, +s.gas || 0); brake = Math.max(brake, +s.brake || 0); lean += +s.lean || 0; trick = trick || s.trick || null; nitro = nitro || !!s.nitro; }
+    input.gas = clamp(gas, 0, 1); input.brake = clamp(brake, 0, 1); input.lean = clamp(lean, -1, 1); input.trick = trick; input.nitro = nitro;
+  }
+  let pend = 0, race = null, show = null, raf = 0, last = 0, acc = 0, paused = false, disposed = false, lastOpts = null, token = 0, baseFov = 30, clock = 0;
+  const cam = { x: 0, y: 3, d: 14, shake: 0, intro: 0, fov: 0, kick: 0, kickV: 0, zoom: 1, ts: 1, slowT: 0, slowTo: 1, zoomTo: 1 };
+  const fx = (...a) => { try { world.fx?.(...a); } catch (e) { /* optional hook */ } };
+
+  function resize() { const w = canvas.clientWidth || window.innerWidth, h = canvas.clientHeight || window.innerHeight; if (canvas.width !== Math.round(w * renderer.getPixelRatio()) || canvas.height !== Math.round(h * renderer.getPixelRatio())) { renderer.setSize(w, h, false); world.resize?.(w, h); } camera.aspect = w / h; baseFov = camera.aspect < 1.5 ? 38 : 30; }
+  function dropRider(r) { world.scene.remove(r.vis.group); if (r.blob) world.scene.remove(r.blob); }
+  function clearRace() { if (race) { for (const r of race.riders) dropRider(r); if (race.ghost) dropRider(race.ghost); race = null; } if (show) { dropRider(show.rider); show = null; camera.clearViewOffset(); world.setShowcase?.(false); } }
+  const slowmo = (secs, scale, zoom = 0.78) => { cam.slowT = secs; cam.slowTo = scale; cam.zoomTo = zoom; };
+
+  async function startRace(o = {}) {
+    const my = ++token; lastOpts = o;
+    const track = getTrack(o.trackId || TRACK_DEFS[0].id);
+    const def = track.def, mode = o.mode || 'race', laps = mode === 'freeride' ? 1e6 : (o.laps || def.laps);
+    const diff = clamp(o.difficulty ?? 0.3, 0, 1), pl = o.player || {}, pv = ALL.includes(pl.vehicle) ? pl.vehicle : 'mx';
+    const nR = mode === 'race' ? Math.min(RIVALS.length, o.rivals ?? 3) : 0;
+    const rv = i => ALL[(ALL.indexOf(pv) + i + 1) % 3];                 // rivals ride a mix; the third one matches the player
+    const ghost = o.ghost && o.ghost.x && o.ghost.x.length > 4 ? o.ghost : null;
+    // only fetch what this race shows
+    const jobs = [assets.ensure(pv, { onProgress: opts.onProgress })];
+    for (let i = 0; i < nR; i++) jobs.push(assets.ensure(rv(i), { poses: ['attack', 'jump', 'superman', 'nohander'], lod: true }));
+    if (ghost) jobs.push(assets.ensure(ALL.includes(ghost.vehicle) ? ghost.vehicle : pv, { poses: ['attack', 'jump'], lod: true }));
+    await Promise.all(jobs); if (my !== token || disposed) return null;
+    clearRace(); world.setTrack(track);
+    const riders = [];
+    const mk = (i, isPlayer, name, vehicle, colours, params, ai) => {
+      const bike = createBike(track, params, track.startX - 0.25 * i); bike.frozen = true;
+      const vis = createRider(assets, { vehicle, colours, shadow: world.hi, lod: !isPlayer, number: isPlayer ? (pl.number || '8') : String(11 + i * 13) }); vis.setSag(params.sag); world.scene.add(vis.group);
+      const r = { bike, vis, isPlayer, name, ai, vehicle, z: LANE_Z[i % LANE_Z.length], inp: { gas: 0, brake: 0, lean: 0, nitro: false, top: 1 }, blob: world.makeBlob(), finished: false, timeMs: 0, lap: 1, pose: null, poseT: 0, roostT: 0, progress: 0, impact: 0, react: 0, wheelie: 0 };
+      riders.push(r); return r;
+    };
+    const assist = 1 - 0.75 * diff;
+    const player = mk(0, true, pl.name || 'You', pv, pl.colours || {}, makeParams(pv, pl.stats || VEHICLES.find(v => v.id === pv).base, { assist, landTol: 1.3 - 0.45 * diff, perfectTol: 0.26 - 0.08 * diff }));
+    const pick = RIVALS.slice().sort((a, b) => ((a.name.length * 7 + def.seed) % 5) - ((b.name.length * 7 + def.seed) % 5));
+    for (let i = 0; i < nR; i++) { const c = pick[i], v = rv(i), st = { power: 0.5 + 0.4 * diff, grip: 0.6, suspension: 0.7, nitro: 0.5 };
+      const r = mk(i + 1, false, c.name, v, c.c, makeParams(v, st, { assist: 1, landTol: 1.6 }), { skill: 0.84 + 0.14 * diff + 0.035 * (nR - 1 - i), band: 1 - 0.6 * diff, seed: i * 1.3, flair: 0.25 + 0.1 * i, offset: [14, -4, -22, 30, -40, 6][i] * (1 - 0.5 * diff) });
+      r.react = 0.06 + ((def.seed * (i + 3) * 7) % 10) * 0.022 * (1.3 - diff); }
+    race = { track, def, mode, laps, riders, player, time: 0, started: false, finished: false, nitro: 0.35, boostT: 0, startBoost: typeof o.startBoost === 'number' ? o.startBoost : null, hudT: 0,
+      trick: null, air: [], recover: 0, trickPoints: 0, bestCombo: 0, perfect: 0, crashes: 0, chain: 0, chainT: 0, recent: [], lapStart: 0, bestLap: 0, finishX: track.startX + track.length * laps, results: [], diff, trickHeld: null,
+      rec: mode === 'freeride' ? null : { x: [], y: [], a: [] }, recN: 0, ghost: null, ghostData: ghost, wasAir: false, rpm: 0.1, bigAir: false };
+    if (ghost) { const gv = ALL.includes(ghost.vehicle) ? ghost.vehicle : pv; const vis = createRider(assets, { vehicle: gv, colours: pl.colours || {}, ghost: true, lod: true }); vis.setSag(0.07); world.scene.add(vis.group); race.ghost = { vis, spin: [0, 0], st: { x: 0, y: 0, a: 0, z: -0.75, comp: [0.07, 0.07], spin: [0, 0], airborne: false, pose: null, crashed: false, lean: 0 } }; }
+    cam.x = player.bike.x - 4; cam.y = player.bike.y + 0.6; cam.d = 7.5; cam.intro = 1; cam.shake = 0; cam.ts = 1; cam.slowT = 0; cam.zoom = 1; cam.zoomTo = 1; cam.fov = 0; cam.kick = cam.kickV = 0;
+    resize(); renderFrame(0);
+    setTimeout(() => race && my === token && emit('countdownReady', { trackId: def.id }), 0);
+    return race;
+  }
+  function setStartBoost(v) { if (race && !race.started) race.startBoost = clamp(+v || 0, 0, 1); }
+  function go() {
+    if (!race || race.started) return; const R = race, pb = R.player.bike, sb = R.startBoost;
+    R.started = true; for (const r of R.riders) r.bike.frozen = false;
+    let kind = 'normal';
+    if (sb !== null && sb >= 0.5) { kind = sb > 0.85 ? 'holeshot' : 'boost'; pb.wheelieT = 0.45 + sb * 1.0; R.boostT = sb * 1.5; R.player.wheelie = 1; fx('boost', pb.x, pb.y, 0, sb); cam.shake = 0.25; }
+    else if (sb !== null && sb < 0.15 && R.mode !== 'freeride') { kind = 'bog'; pb.bogT = 1.0; }
+    R.startKind = kind; emit('start', { kind, boost: sb || 0 });
+  }
+
+  function trickDef(dir) { const v = race.player.vehicle; return TRICKS.find(t => t.input === dir && t.vehicles.includes(v)); }
+  function closeTrick(keep) { const R = race; if (!R.trick) return; if (keep && R.trick.t > 0.25) R.air.push(R.trick); R.trickHeld = R.trick.dir; R.trick = null; R.player.pose = null; R.recover = 0.1; }
+
+  function landPlayer(e) {
+    const R = race, crash = e.quality === 'crash', items = [];
+    if (R.trick) { R.trick = null; R.player.pose = null; }
+    for (const it of R.air) { const held = it.t >= 0.9 && it.def.holdName; items.push({ id: it.def.id + (held ? '+' : ''), name: held ? it.def.holdName : it.def.name, pts: it.def.points * (0.7 + 0.6 * Math.min(1.6, it.t)) * (held ? 1.25 : 1) }); }
+    R.air = []; R.recover = 0; R.player.bike.trickOpen = false;
+    const n = Math.min(3, Math.abs(e.flips));
+    let flip = null; if (n) { const d = TRICKS.find(t => t.id === (n >= 3 ? 'tripleflip' : n === 2 ? (e.flips > 0 ? 'doubleback' : 'doublefront') : (e.flips > 0 ? 'backflip' : 'frontflip'))); flip = { id: d.id, name: d.name, pts: d.points }; }
+    if (e.quality === 'perfect' && e.big) { R.perfect++; R.nitro = Math.min(1, R.nitro + 0.12); cam.fov += 3; fx('perfect', R.player.bike.x, R.track.heightAt(R.player.bike.x), 0, 1); }
+    if (!items.length && !flip) { if (crash) { R.chain = 0; return; } if (e.big) emit('trick', { name: e.quality === 'perfect' ? 'Perfect Landing' : 'Big Air', points: e.quality === 'perfect' ? 100 : 0, combo: R.chain, multiplier: 1, landed: e.quality, state: 'landed', boost: e.quality === 'perfect' }); if (e.quality === 'perfect' && e.big) R.trickPoints += 100; return; }
+    // name: one trick + a flip reads as a single move ("Superman Backflip"); otherwise a list
+    let name, fused = 1;
+    if (flip && items.length === 1) { name = items[0].name + ' ' + flip.name; fused = 1.25; } else name = items.map(i => i.name).concat(flip ? [flip.name] : []).join(' + ');
+    const all = flip ? items.concat([flip]) : items;
+    if (crash) { R.chain = 0; emit('trick', { name, points: 0, combo: 0, multiplier: 0, landed: 'crash', state: 'landed' }); return; }
+    // variety: a move you have not landed lately is worth full points and builds the chain; repeats are stale
+    let pts = 0, fresh = 0; const distinct = new Set();
+    for (const it of all) { const stale = R.recent.includes(it.id) || distinct.has(it.id); pts += it.pts * (stale ? 0.5 : 1); if (!stale) fresh++; distinct.add(it.id); }
+    for (const id of distinct) { R.recent.push(id); } while (R.recent.length > 3) R.recent.shift();
+    R.chain = fresh ? R.chain + 1 : Math.max(1, R.chain); R.chainT = 9;
+    const mult = Math.min(4, 1 + 0.25 * (R.chain - 1) + 0.5 * (distinct.size - 1));
+    pts = Math.round(pts * fused * mult * (e.quality === 'perfect' ? 1.5 : 1) / 10) * 10;
+    R.trickPoints += pts; R.bestCombo = Math.max(R.bestCombo, R.chain); R.nitro = Math.min(1, R.nitro + pts / 3200);
+    if (pts >= 1500 || n >= 2) { slowmo(0.45, 0.3, 0.74); fx('bigtrick', R.player.bike.x, R.player.bike.y, 0, Math.min(1, pts / 4000)); }
+    emit('trick', { name, points: pts, combo: R.chain, multiplier: mult, fresh: fresh > 0, landed: e.quality, state: 'landed', boost: e.quality === 'perfect' && e.big });
+  }
+
+  function stepRace(h = DT) {
+    const R = race; if (!R || !R.started) return; R.time += h;
+    const P = R.player, pb = P.bike;
+    if (R.chainT > 0 && !pb.airborne) { R.chainT -= h; if (R.chainT <= 0) R.chain = 0; }
+    for (const r of R.riders) {
+      const b = r.bike;
+      if (r.isPlayer) {
+        if (r.finished) { r.inp.gas = b.speed < 9 ? 0.4 : 0; r.inp.brake = b.speed > 11 ? 0.5 : 0; r.inp.lean = 0; r.inp.nitro = false; b.trickOpen = false; }
+        else {
+          r.inp.gas = input.gas; r.inp.brake = input.brake; r.inp.lean = input.lean;
+          const boost = R.boostT > 0; if (boost) R.boostT -= h;
+          const useN = input.nitro && R.nitro > 0 && input.gas > 0;
+          if (useN) R.nitro = Math.max(0, R.nitro - h * (0.24 - 0.06 * (b.p.nitroBoost - 1.22) / 0.12));
+          if (useN && !r.nitroWas) { cam.shake = Math.max(cam.shake, 0.3); cam.fov += 2.5; fx('nitro', b.x, b.y, 0, 1); emit('nitro', { on: true }); } else if (!useN && r.nitroWas) emit('nitro', { on: false });
+          r.nitroWas = useN; r.inp.nitro = useN || boost;
+          r.wheelie = b.wheelieT > 0 ? Math.min(1, b.wheelieT * 2.5) : 0;
+          // tricks: hold for more points; you must be back on the bike before the wheels touch down
+          if (b.airborne && !b.crashed) {
+            const hgt = b.y - R.track.heightAt(b.x);
+            if (!R.trick && R.recover <= 0 && input.trick && input.trick !== R.trickHeld && b.airTime > 0.12 && (hgt > 1.3 || b.vy > 2)) { const d = trickDef(input.trick); if (d) { R.trick = { def: d, t: 0, dir: input.trick }; P.pose = d.pose; emit('trick', { name: d.name, points: d.points, combo: R.chain + 1, landed: null, state: 'start' }); } }
+            if (R.trick) {
+              R.trick.t += h; const tr = R.trick;
+              if (tr.t >= 0.9 && !tr.heldSaid && tr.def.holdName) { tr.heldSaid = true; emit('trick', { name: tr.def.holdName, points: Math.round(tr.def.points * 1.6), combo: R.chain + 1, landed: null, state: 'start', held: true }); }
+              const closing = R.diff < 0.5 && hgt < 1.1 + Math.max(0, -b.vy) * 0.14 && b.vy < 0;      // assist: lets go just in time on the easier settings
+              if ((input.trick !== tr.dir && tr.t > 0.3) || closing || tr.t > 2.2) closeTrick(true);
+            }
+            if (R.recover > 0) R.recover -= h;
+            if (R.trickHeld && input.trick !== R.trickHeld) R.trickHeld = null;   // needs a fresh press for the next trick
+            b.trickOpen = !!R.trick || R.recover > 0;
+          } else { R.trickHeld = null; if (!b.airborne) b.trickOpen = false; }
+        }
+      } else {
+        if (r.finished) { r.inp.gas = b.speed < 9 ? 0.4 : 0; r.inp.brake = b.speed > 11 ? 0.5 : 0; r.inp.lean = 0; r.inp.nitro = false; r.inp.top = 1; }
+        else { aiControl(b, r.ai, pb.x, b.x, r.inp); if (R.time < r.react) r.inp.gas = 0; }
+        if (r.pose) { r.poseT -= h; if (r.poseT <= 0 || !b.airborne) r.pose = null; }
+      }
+      stepBike(b, r.inp, h);
+      for (const e of b.events) {
+        if (e.type === 'land') {
+          r.impact = Math.max(r.impact, e.impact);
+          world.emit('dust', b.x, R.track.heightAt(b.x) + 0.1, r.z, b.vx * 0.25, 0.6, Math.min(14, 4 + e.impact * 1.2 | 0), 1.2 + Math.min(1, e.impact / 8));
+          if (r.isPlayer) { cam.shake = Math.min(0.5, e.impact * 0.04 + (e.big ? 0.08 : 0)); cam.kickV -= Math.min(5, e.impact * 0.55); fx('land', b.x, R.track.heightAt(b.x), r.z, Math.min(1, e.impact / 9)); landPlayer(e); emit('land', { quality: e.quality, impact: e.impact, airTimeMs: Math.round(e.airTime * 1000), big: e.big }); }
+        } else if (e.type === 'takeoff') {
+          if (r.isPlayer) { if (b.vy > 3) emit('takeoff', { x: b.x, preload: false }); }
+          else if (r.ai && b.vy > 4.5 && ((b.x * 7.3 + r.ai.seed * 31) % 1) < r.ai.flair + 0.2) { r.pose = ['superman', 'nohander', 'superman', 'nohander'][(b.x | 0) % 4]; r.poseT = 0.55; }
+        } else if (e.type === 'crash') {
+          world.emit('dust', b.x, b.y - 0.4, r.z, b.vx * 0.3, 1.5, 16, 1.6); world.emit('roost', b.x, b.y - 0.4, r.z, b.vx * 0.4, 4, 10);
+          if (r.isPlayer) { cam.shake = 0.6; R.air = []; R.trick = null; P.pose = null; R.chain = 0; R.crashes++; fx('crash', b.x, b.y, r.z, 1); emit('crash', { why: e.why, x: e.x }); }
+        } else if (e.type === 'respawn' && r.isPlayer) emit('respawn', { x: e.x });
+      }
+      b.events.length = 0;
+      // dust / roost
+      if (!b.crashed && b.contact[0]) {
+        r.roostT -= h;
+        if (r.roostT <= 0) {
+          const c = Math.cos(b.a), s = Math.sin(b.a), rx = b.x - c * b.p.wb + s * b.p.comY, ry = b.y - s * b.p.wb - c * b.p.comY + 0.05;
+          const drive = r.inp.gas * (b.slip > 0.02 || b.speed < 9 || b.bogT > 0 ? 1 : 0.35);
+          if (b.speed > 3) world.emit('dust', rx - 0.2, ry, r.z, -b.vx * 0.05, 0.5, 1, 0.8 + b.speed * 0.03);
+          if (drive > 0.3 && (r.isPlayer || world.hi)) world.emit('roost', rx - 0.25, ry + 0.05, r.z, -3 - b.speed * 0.22 * drive, 2.5 + b.speed * 0.18 * drive, drive > 0.9 || b.bogT > 0 ? 3 : 1);
+          if (r.inp.nitro) world.emit('spark', rx - 0.1, ry + 0.35, r.z, -6, 0.5, 3);
+          r.roostT = 0.035 + (b.speed > 3 || b.bogT > 0 ? 0 : 0.2);
+        }
+      }
+      // laps and finish
+      r.progress = b.x - R.track.startX;
+      if (!r.finished) {
+        const lap = Math.floor(Math.max(0, r.progress) / R.track.length) + 1;
+        if (lap > r.lap) { r.lap = lap; if (r.isPlayer) { const lt = R.time - R.lapStart; R.lapStart = R.time; if (!R.bestLap || lt < R.bestLap) R.bestLap = lt; const ms = Math.round(lt * 1000); if (lap <= R.laps) emit('lap', { lap, laps: R.laps, lapMs: ms, lapTimeMs: ms, bestLapMs: Math.round(R.bestLap * 1000), final: lap === R.laps }); } }
+        if (b.x >= R.finishX) { r.finished = true; r.timeMs = Math.round(R.time * 1000); R.results.push(r); if (r.isPlayer) finishRace(); }
+      }
+    }
+    if (pb.airborne !== R.wasAir) { R.wasAir = pb.airborne; emit('air', { airborne: pb.airborne }); }
+    // ghost recording at 10 Hz
+    if (R.rec && !P.finished && R.rec.x.length < 4000 && --R.recN <= 0) { R.recN = 12; R.rec.x.push(Math.round(pb.x * 20)); R.rec.y.push(Math.round(pb.y * 50)); R.rec.a.push(Math.round(pb.a * 100)); }
+    // engine note: five gears, revs flare in the air and on wheelspin
+    { const u = clamp(pb.speed / (pb.p.top * 1.08), 0, 1) * 5, g = Math.min(4, Math.floor(u)), f = u - g; let want = (g ? 0.42 : 0.12) + (g ? 0.5 : 0.8) * f; if (pb.airborne || pb.slip > 0.2) want = Math.max(want, P.inp.gas * 0.95); if (!P.inp.gas) want *= 0.75; if (P.inp.nitro) want = Math.min(1, want + 0.12); R.rpm += (want - R.rpm) * Math.min(1, h * 9); }
+    R.hudT -= h; if (R.hudT <= 0) { R.hudT = 0.1 * cam.ts; emit('hud', hudState()); }
+  }
+  function position() { const R = race; let pos = 1; for (const r of R.riders) if (!r.isPlayer && (r.finished && !R.player.finished || (!r.finished || !R.player.finished) && r.bike.x > R.player.bike.x && !(R.player.finished && !r.finished))) pos++; return R.player.finished ? R.results.indexOf(R.player) + 1 : pos; }
+  function hudState() { const R = race, b = R.player.bike, total = R.track.length * R.laps; return { position: position(), of: R.riders.length, lap: Math.min(R.laps, R.player.lap), laps: R.laps, timeMs: Math.round((R.player.finished ? R.player.timeMs / 1000 : R.time) * 1000), lapTimeMs: Math.round((R.time - R.lapStart) * 1000), nitro: R.nitro, nitroOn: !!b.nitroOn, boost: b.boostT > 0, speedKmh: Math.round(b.speed * 3.6), rpm: clamp(R.rpm, 0, 1), throttle: R.player.finished ? 0 : input.gas, airborne: b.airborne, crashed: b.crashed, progress: clamp(R.player.progress / total, 0, 1), trickPoints: R.trickPoints, combo: R.chain, rivals: R.riders.filter(r => !r.isPlayer).map(r => ({ name: r.name, vehicle: r.vehicle, progress: clamp(r.progress / total, 0, 1) })), ghost: R.ghost ? clamp((ghostX(R.time) - R.track.startX) / total, 0, 1) : undefined }; }
+  function ghostX(t) { const g = race.ghostData, hz = g.hz || 10, u = Math.min(g.x.length - 1, t * hz), i = Math.floor(u); return (g.x[i] + ((g.x[Math.min(g.x.length - 1, i + 1)] - g.x[i]) * (u - i))) / 20; }
+  function finishRace() {
+    const R = race; R.finished = true;
+    const total = R.track.length * R.laps, res = R.riders.map(r => ({ name: r.name, vehicle: r.vehicle, isPlayer: r.isPlayer, timeMs: r.finished ? r.timeMs : Math.round(R.time * 1000 * total / Math.max(50, r.progress)) })).sort((a, b) => a.timeMs - b.timeMs);
+    const pos = res.findIndex(r => r.isPlayer) + 1, me = res[pos - 1], near = res.filter(r => !r.isPlayer).reduce((m, r) => Math.min(m, Math.abs(r.timeMs - me.timeMs)), 1e9);
+    const photo = near < 450; slowmo(photo ? 1.1 : 0.6, photo ? 0.2 : 0.35, photo ? 0.66 : 0.76); fx('finish', R.player.bike.x, R.player.bike.y, 0, pos === 1 ? 1 : 0.5);
+    emit('finish', { position: pos, timeMs: R.player.timeMs, bestLapMs: Math.round((R.bestLap || R.time) * 1000), trickPoints: R.trickPoints, bestCombo: R.bestCombo, perfectLandings: R.perfect, crashes: R.crashes, results: res, trackId: R.def.id, mode: R.mode, photoFinish: photo,
+      ghost: R.rec ? { v: 1, hz: 10, vehicle: R.player.vehicle, trackId: R.def.id, laps: R.laps, timeMs: R.player.timeMs, x: R.rec.x, y: R.rec.y, a: R.rec.a } : null });
+  }
+
+  const focus = new THREE.Vector3(), visState = { comp: null, spin: null };
+  function drawRider(r, dt, R) {
+    const rb = r.bike, s = visState;
+    s.x = rb.x; s.y = rb.y; s.a = rb.a; s.z = r.z; s.comp = rb.comp; s.spin = rb.spin; s.airborne = rb.airborne; s.crashed = rb.crashed; s.lean = r.inp.lean; s.gas = r.inp.gas; s.speed = rb.speed; s.vx = rb.vx; s.vy = rb.vy;
+    s.pose = r.pose || (!rb.airborne && rb.speed < 1.2 && r.vis.hasPose('seated') ? 'seated' : null); s.wheelie = r.wheelie; s.impact = r.impact; s.ground = R.track.heightAt; s.blink = rb.respawnT > 0 && !rb.crashed ? rb.respawnT : 0;
+    r.vis.update(s, dt); r.impact = 0;
+    world.placeBlob(r.blob, rb.x, rb.y, r.z); r.blob.visible = !rb.crashed;
+  }
+  function renderFrame(dt, rdt = dt) {
+    if (show) return renderShow(rdt);
+    if (!race) return; const R = race, b = R.player.bike;
+    for (const r of R.riders) drawRider(r, dt, R);
+    if (R.ghost) { const g = R.ghostData, G = R.ghost, hz = g.hz || 10, u = Math.min(g.x.length - 1, R.time * hz), i = Math.floor(u), j = Math.min(g.x.length - 1, i + 1), f = u - i, st = G.st;
+      const px = st.x; st.x = (g.x[i] + (g.x[j] - g.x[i]) * f) / 20; st.y = (g.y[i] + (g.y[j] - g.y[i]) * f) / 50; st.a = (g.a[i] + (g.a[j] - g.a[i]) * f) / 100;
+      const v = dt > 0 ? (st.x - px) / dt : 0; st.spin[0] = st.spin[1] = clamp(v, 0, 30) / 0.3; st.airborne = st.y - R.track.heightAt(st.x) > 1.1; st.speed = v; G.vis.update(st, dt); G.vis.group.visible = R.started && u < g.x.length - 1 && Math.abs(st.x - b.x) > 0.6; }
+    const gh = R.track.heightAt(b.x), hgt = Math.max(0, b.y - gh);
+    const k = rdt ? Math.min(1, rdt * 5) : 1;
+    cam.intro = Math.max(0, cam.intro - rdt * (R.started ? 1.1 : 0));
+    // slow motion + push-in (big tricks, photo finishes); real-time eased
+    if (cam.slowT > 0) cam.slowT -= rdt; const tsTo = cam.slowT > 0 ? cam.slowTo : 1, zTo = cam.slowT > 0 ? cam.zoomTo : 1;
+    cam.ts += (tsTo - cam.ts) * Math.min(1, rdt * (tsTo < cam.ts ? 14 : 3.5)); cam.zoom += (zTo - cam.zoom) * Math.min(1, rdt * 5); world.setTimeScale?.(cam.ts);
+    // field of view: nitro and bursts kick it wide
+    const fovTo = (b.nitroOn && !b.crashed ? 5 : 0) + (b.boostT > 0 ? 2.5 : 0) + clamp((b.speed - 17) * 0.35, 0, 2);
+    cam.fov += (fovTo - cam.fov) * Math.min(1, rdt * (fovTo > cam.fov ? 9 : 2.5));
+    camera.fov = baseFov + cam.fov; camera.updateProjectionMatrix();
+    const wantD = (9.6 + b.speed * 0.2 + Math.min(7, hgt) * 0.62) * (1 - cam.intro * 0.42) * cam.zoom * (R.player.finished ? 0.85 : 1);
+    cam.d += (wantD - cam.d) * (rdt ? Math.min(1, rdt * 2.6) : 1);
+    const viewW = 2 * cam.d * Math.tan(baseFov * Math.PI / 360) * camera.aspect;
+    const lead = viewW * 0.2 * clamp(b.vx / 12, -0.3, 1) * (1 - cam.intro) * (cam.slowT > 0 ? 0.5 : 1);
+    cam.lead = cam.lead === undefined ? lead : cam.lead + (lead - cam.lead) * Math.min(1, rdt * 2.2);
+    cam.x += (b.x - cam.x) * (rdt ? Math.min(1, rdt * 9) : 1); cam.y += (b.y * 0.62 + gh * 0.38 + 0.35 - cam.y) * k;
+    // landing kick: the camera dips and springs back
+    { const hh = Math.min(rdt, 0.03); cam.kickV += (-90 * cam.kick - 11 * cam.kickV) * hh; cam.kick += cam.kickV * hh; cam.kick = clamp(cam.kick, -0.7, 0.3); }
+    cam.shake = Math.max(0, cam.shake - rdt * 2.4);
+    const sx = (Math.random() - 0.5) * cam.shake, sy = (Math.random() - 0.5) * cam.shake;
+    const tx = cam.x + cam.lead + sx, ty = cam.y + 1.25 + cam.kick + sy;
+    camera.position.set(tx - cam.d * 0.13 - cam.intro * 3.5, ty + 0.5 + cam.d * 0.07, cam.d);
+    focus.set(tx, ty, 0); camera.lookAt(focus);
+    world.update(Math.min(dt, 0.05), camera, focus, b.nitroOn && !b.crashed);
+    if (world.render) world.render(camera); else renderer.render(world.scene, camera);
+  }
+
+  // ---- showcase: one bike + rider, hero three-quarter camera, slow orbit (garage and title backdrops) ----
+  async function showcase(o = {}) {
+    const my = ++token, v = ALL.includes(o.vehicle) ? o.vehicle : 'mx';
+    await assets.ensure(v, { poses: ['attack', 'seated', 'jump'] }); if (my !== token || disposed) return;
+    const keep = show && !o.trackId ? show.track : null; const t = show ? show.t : 0;
+    const track = keep || getTrack(o.trackId || TRACK_DEFS[0].id); if (race || !show || show.track !== track) { clearRace(); world.setTrack(track); } else { dropRider(show.rider); }
+    const x = track.startX + 12, params = makeParams(v), bike = createBike(track, params, x);
+    const vis = createRider(assets, { vehicle: v, colours: o.colours || {}, number: o.number || '8', shadow: world.hi }); vis.setSag(params.sag); world.scene.add(vis.group);
+    show = { o: { ...o, vehicle: v }, track, t, rider: { vis, bike, blob: world.makeBlob(), z: 0 }, radius: o.radius || (v === 'mx' ? 5.4 : 4.7), shift: o.shift || 0, orbit: o.orbit !== false, rider0: o.rider !== false };
+    world.setShowcase?.(true); paused = false; resize(); renderShow(0);
+  }
+  function setShowcase(o = {}) { if (!show) return showcase(o); const n = { ...show.o, ...o, colours: { ...(show.o.colours || {}), ...(o.colours || {}) } }; if (o.shift !== undefined) show.shift = o.shift; return showcase(n); }
+  function renderShow(dt) {
+    const S = show, b = S.rider.bike; S.t += dt;
+    S.rider.vis.update({ x: b.x, y: b.y, a: b.a, z: 0, comp: b.comp, spin: [0, 0], airborne: false, pose: S.rider.vis.hasPose('seated') ? 'seated' : null, crashed: false, lean: 0, gas: 0, speed: 0 }, dt);
+    world.placeBlob(S.rider.blob, b.x, b.y, 0);
+    const ang = 0.62 + (S.orbit ? Math.sin(S.t * 0.22) * 0.42 : 0), r = S.radius, gy = S.track.heightAt(b.x);
+    camera.fov = baseFov; const w = canvas.clientWidth || 1, h = canvas.clientHeight || 1;
+    if (S.shift) camera.setViewOffset(w, h, -S.shift * w * 0.5, 0, w, h); else camera.clearViewOffset(); camera.updateProjectionMatrix();
+    camera.position.set(b.x + Math.sin(ang) * r, gy + 1.25 + Math.sin(S.t * 0.17) * 0.12, Math.cos(ang) * r);
+    focus.set(b.x, gy + 0.72, 0); camera.lookAt(focus);
+    world.update(Math.min(dt, 0.05), camera, focus, false);
+    if (world.render) world.render(camera); else renderer.render(world.scene, camera);
+  }
+
+  function frame(t) {
+    if (disposed) return; raf = requestAnimationFrame(frame);
+    const dt = Math.min(0.1, (t - last) / 1000 || 0); last = t; clock += dt; if (paused || (!race && !show)) return;
+    resize();
+    if (show) return renderShow(dt);
+    // slow motion shrinks the step instead of skipping steps, so it stays smooth
+    const ts = cam.ts; acc += dt; let n = 0; while (acc >= DT && n < 14) { stepRace(DT * ts); acc -= DT; n++; } if (n === 14) acc = 0;
+    renderFrame(dt * ts, dt);
+  }
+  raf = requestAnimationFrame(frame);
+  window.addEventListener('resize', resize);
+
+  const game = {
+    startRace, go, setInput, setStartBoost, showcase, setShowcase,
+    renderOnce() { resize(); if (show) renderShow(0); else renderFrame(0, 0); },
+    pause() { paused = true; }, resume() { paused = false; last = performance.now(); acc = 0; },
+    restart() { for (const k in sources) delete sources[k].trick; return lastOpts ? startRace(lastOpts) : null; },
+    on(n, f) { (listeners[n] = listeners[n] || []).push(f); return () => { listeners[n] = listeners[n].filter(g => g !== f); }; },
+    dispose() { disposed = true; cancelAnimationFrame(raf); window.removeEventListener('resize', resize); clearRace(); world.dispose(); renderer.dispose(); },
+    get state() { return race ? { airborne: race.player.bike.airborne, speed: race.player.bike.speed, x: race.player.bike.x, y: race.player.bike.y, crashed: race.player.bike.crashed, time: race.time, nitro: race.nitro, finished: race.finished, started: race.started, timeScale: cam.ts } : null; },
+    quality, renderer, world, camera,
+    // test hook: advance n fixed steps, render once
+    step(n = 1, render = true) { for (let i = 0; i < n; i++) stepRace(DT); pend += n; if (render) { resize(); const d = Math.min(pend * DT, 1 / 30); renderFrame(d, d); pend = 0; } },
+    _race: () => race, _hud: () => race && hudState(), _cam: cam, _input: input,
+  };
+  return game;
+}

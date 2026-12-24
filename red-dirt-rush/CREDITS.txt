@@ -1,0 +1,2 @@
+art/ground_laterite_diff.jpg, art/ground_laterite_nor.jpg: "Red Laterite Soil Stones" 1k texture, Poly Haven (polyhaven.com/a/red_laterite_soil_stones), CC0. Diffuse re-toned and recompressed for the game.
+art/ground_dirt_diff.jpg (and unused spare art/ground_dirt_nor.jpg): "Red Dirt Mud 01" 1k texture, Poly Haven (polyhaven.com/a/red_dirt_mud_01), CC0. Diffuse re-toned and recompressed for the game.

@@ -1,0 +1,151 @@
+// Good 2 Win: the workshop. One hands-on tuning job between races; getting it right gives a small stat bonus next race.
+// makePuzzle(year, kind?) -> { kind, title, stat, topic, story, html, mount(root, fx) -> { check() -> { right, working } } }
+// fx = { sound: audio, auto(result) } ; a puzzle that finishes by itself (bolts) calls fx.auto.
+const R = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
+const pick = a => a[Math.floor(Math.random() * a.length)];
+const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const fx2 = x => Math.round(x * 100) / 100;
+const cents = c => (c >= 100 ? '$' + (c % 100 ? (c / 100).toFixed(2) : c / 100) : c + 'c');
+export const BONUS = 0.05;
+export const STAT_LABEL = { power: 'Power', grip: 'Grip', suspension: 'Suspension', nitro: 'Nitro' };
+
+const tyreSvg = id => `<svg class="tyre" id="${id}" viewBox="0 0 120 120"><g class="tw"><circle cx="60" cy="60" r="46" fill="none" stroke="#17191d" stroke-width="20"/><circle cx="60" cy="60" r="46" fill="none" stroke="#2c3038" stroke-width="20" stroke-dasharray="5 7.04"/><circle cx="60" cy="60" r="33" fill="none" stroke="var(--c)" stroke-width="4"/><g stroke="#cfd6de" stroke-width="2">${Array.from({ length: 12 }, (_, i) => `<path d="M60 60L60 28" transform="rotate(${i * 30} 60 60)"/>`).join('')}</g><circle cx="60" cy="60" r="7" fill="#cfd6de"/></g></svg>`;
+
+// 1. tyre pressure: drag one slider to share the air
+function tyres(year) {
+  let total, front, step = 1, story, rule, working, fixedRear = null, topic;
+  if (year <= 3) {
+    total = year === 2 ? R(14, 20) : R(26, 48); const rear = R(Math.ceil(total * 0.4), Math.floor(total * 0.65)); front = total - rear; fixedRear = rear; topic = 'Subtraction';
+    story = `Both tyres together need ${total} psi. The rear is already at ${rear} psi.`; rule = 'Pump the front tyre to the right pressure.'; working = `${total} − ${rear} = ${front}, so the front needs ${front} psi`;
+  } else if (year === 4) {
+    front = R(8, 15); total = front * 3; topic = 'Multiplication';
+    story = `The compressor has ${total} psi to share between the tyres.`; rule = 'The rear needs exactly twice as much as the front.'; working = `${front} + ${front * 2} = ${total}, and ${front * 2} is twice ${front}`;
+  } else if (year === 5) {
+    step = 0.5; front = R(18, 28) / 2; const more = pick([1.5, 2.5, 3.5]); total = fx2(front * 2 + more); topic = 'Decimals';
+    story = `The compressor has ${total} psi to share between the tyres.`; rule = `The rear needs ${more} psi more than the front.`; working = `${front} + ${fx2(front + more)} = ${total}, and ${fx2(front + more)} − ${front} = ${more}`;
+  } else {
+    const k = R(4, 8), [a, b] = pick([[2, 3], [3, 4], [3, 5]]); front = a * k; total = (a + b) * k; topic = 'Ratio';
+    story = `The compressor has ${total} psi to share between the tyres.`; rule = `Share it front to rear in the ratio ${a} : ${b}.`; working = `${a + b} parts of ${k} psi each: front ${a} × ${k} = ${front}, rear ${b} × ${k} = ${total - front}`;
+  }
+  const max = fixedRear != null ? total : total;
+  return { kind: 'tyres', stat: 'grip', title: 'Tyre pressure', topic, story: story + ' ' + rule,
+    html: `<div class="wz-tyres"><div class="ty"><div class="lab">Front</div>${tyreSvg('ty-f')}<b id="ty-fv">0</b><span>psi</span></div>
+      <div class="ty-mid"><div class="lab">${fixedRear != null ? 'Air pump' : 'Share the air'}</div><input type="range" class="rng" id="ty-r" min="0" max="${max}" step="${step}" value="0"><div class="ty-tot">${fixedRear != null ? 'Target for both: ' : 'In the compressor: '}<b>${total} psi</b></div></div>
+      <div class="ty"><div class="lab">Rear</div>${tyreSvg('ty-b')}<b id="ty-bv">${fixedRear ?? total}</b><span>psi</span></div></div>`,
+    mount(root, fx) {
+      const r = root.querySelector('#ty-r'), fv = root.querySelector('#ty-fv'), bv = root.querySelector('#ty-bv'), tf = root.querySelector('#ty-f .tw'), tb = root.querySelector('#ty-b .tw');
+      const sync = () => { const v = +r.value, rear = fixedRear ?? fx2(total - v); fv.textContent = v; bv.textContent = rear;
+        tf.style.transform = `scale(${0.8 + 0.2 * v / max})`; tb.style.transform = `scale(${0.8 + 0.2 * rear / max})`; fx.sound.air(v / max); };
+      r.addEventListener('input', sync); tf.style.transform = 'scale(.8)'; tb.style.transform = `scale(${0.8 + 0.2 * (fixedRear ?? total) / max})`;
+      return { check: () => ({ right: Math.abs(+r.value - front) < 1e-6, working }) };
+    } };
+}
+
+// 2. gearing: pick two sprockets from the rack
+function sprocketSvg(n) { const t = Math.max(8, Math.min(22, Math.round(8 + n / 5))); return `<svg viewBox="0 0 100 100"><g fill="currentColor">${Array.from({ length: t }, (_, i) => `<rect x="46" y="3" width="8" height="14" rx="2" transform="rotate(${i * 360 / t} 50 50)"/>`).join('')}<circle cx="50" cy="50" r="38"/></g><circle cx="50" cy="50" r="27" fill="#14171c"/><circle cx="50" cy="50" r="6" fill="currentColor"/></svg>`; }
+function sprockets(year) {
+  let a, b, ok, story, working, topic;
+  if (year <= 4) {
+    const tables = year <= 2 ? [2, 5, 10] : year === 3 ? [3, 4, 5, 6] : [6, 7, 8, 9];
+    a = pick(tables); do { b = R(year <= 2 ? 2 : 3, year <= 2 ? 6 : 9); } while (b === a); const target = a * b; topic = 'Times tables';
+    ok = (x, y) => x * y === target; story = `The drive needs ${target} teeth in total. Pick the two sprockets whose teeth multiply to make ${target}.`; working = `${a} × ${b} = ${target}`;
+  } else {
+    const ratio = year === 5 ? pick([2, 3, 4]) : pick([2.5, 3.5, 4.5]); a = year === 5 ? R(11, 16) : pick([10, 12, 14, 16]); b = a * ratio; topic = year === 5 ? 'Division' : 'Ratio';
+    ok = (x, y) => Math.max(x, y) / Math.min(x, y) === ratio; story = `This track wants a gear ratio of ${ratio}. Pick a front and a rear sprocket so that rear ÷ front = ${ratio}.`; working = `${b} ÷ ${a} = ${ratio}`;
+  }
+  const set = new Set([a, b]); let guard = 0;
+  while (set.size < 6 && guard++ < 200) { const c = year <= 4 ? R(2, year <= 2 ? 10 : 12) : R(10, 70); if ([...set].every(x => !ok(x, c)) && !ok(c, c)) set.add(c); }
+  const rack = shuffle([...set]);
+  return { kind: 'sprocket', stat: 'power', title: 'Gearing', topic, story,
+    html: `<div class="wz-rack">${rack.map(n => `<button class="spr" data-n="${n}">${sprocketSvg(n)}<b>${n}</b></button>`).join('')}</div><div class="wz-eq" id="sp-eq">Tap two sprockets</div>`,
+    mount(root, fx) {
+      let sel = [];
+      root.querySelector('.wz-rack').addEventListener('click', e => { const s = e.target.closest('.spr'); if (!s || s.disabled) return; const n = +s.dataset.n;
+        if (sel.includes(n)) sel = sel.filter(x => x !== n); else { if (sel.length === 2) sel.shift(); sel.push(n); }
+        fx.sound.chink(sel.length);
+        root.querySelectorAll('.spr').forEach(x => x.classList.toggle('on', sel.includes(+x.dataset.n)));
+        root.querySelector('#sp-eq').textContent = sel.length === 2 ? (year <= 4 ? `${sel[0]} × ${sel[1]}` : `${Math.max(...sel)} ÷ ${Math.min(...sel)}`) : sel.length ? `${sel[0]} and ...` : 'Tap two sprockets'; });
+      return { check: () => ({ right: sel.length === 2 && ok(sel[0], sel[1]), working }) };
+    } };
+}
+
+// 3. fuel: fill the measuring jug to the line by reading the scale (no number is shown while pouring)
+function fuel(year) {
+  let cap, step, major, unit, target, ask, working, topic = 'Measurement';
+  if (year <= 2) { cap = 10; step = 1; major = 2; unit = 'L'; const a = R(2, 5), b = R(1, 4); target = a + b; ask = `Pour ${a} litres, then ${b} litres more.`; working = `${a} + ${b} = ${target} litres`; topic = 'Addition'; }
+  else if (year === 3) { cap = 1000; step = 100; major = 200; unit = 'mL'; if (Math.random() < 0.5) { target = 500; ask = 'Pour exactly half a litre.'; working = '1 litre is 1000 mL, so half a litre is 500 mL'; } else { target = pick([300, 700, 900]); ask = `Pour ${target} mL.`; working = `${target} mL is the small line just ${target % 200 ? 'after ' + (target - 100) : 'at ' + target} mL`; } }
+  else if (year === 4) { cap = 2000; step = 100; major = 500; unit = 'L'; const ml = pick([300, 400, 700, 800]); const l = pick([0, 1]); target = l * 1000 + ml; ask = l ? `Pour 1 litre and ${ml} mL.` : `Pour ${ml} mL. The jug is marked in litres.`; working = `${target} mL = ${target / 1000} L`; }
+  else if (year === 5) { cap = 2000; step = 50; major = 500; unit = 'L'; const t = pick([[250, 'a quarter of a litre'], [750, 'three quarters of a litre'], [1250, '1.25 litres'], [1750, '1.75 litres'], [350, '0.35 litres'], [1450, '1.45 litres']]); target = t[0]; ask = `Pour ${t[1]}.`; working = `${t[1]} = ${target} mL = ${target / 1000} L`; topic = 'Decimals'; }
+  else { cap = 2000; step = 50; major = 500; unit = 'L'; const p = pick([15, 30, 35, 45, 65, 85]); target = cap * p / 100; ask = `The mix needs ${p}% of this 2 litre jug.`; working = `${p}% of 2000 mL = ${target} mL = ${target / 1000} L`; topic = 'Percentages'; }
+  const n = cap / step, H = 200, y = v => 215 - v / cap * H;
+  const ticks = Array.from({ length: n + 1 }, (_, i) => { const v = i * step, big = v % major === 0, mid = !big && v % (major / 2) === 0 && step < major / 2;
+    return `<path d="M${big ? 92 : mid ? 104 : 112} ${y(v)}H128" stroke="#fff" stroke-width="${big ? 2.5 : 1.2}" opacity="${big ? 1 : 0.7}"/>${big && v ? `<text x="86" y="${y(v) + 5}" text-anchor="end">${unit === 'L' && cap > 10 ? v / 1000 : v}</text>` : ''}`; }).join('');
+  return { kind: 'fuel', stat: 'nitro', title: 'Nitro mix', topic, story: ask + ' Drag up inside the jug to pour.',
+    html: `<div class="wz-jug"><svg viewBox="0 0 180 230" id="jug"><defs><clipPath id="jc"><path d="M40 12H130V216a6 6 0 0 1-6 6H46a6 6 0 0 1-6-6Z"/></clipPath></defs>
+      <g clip-path="url(#jc)"><rect x="40" y="0" width="90" height="230" fill="#ffffff14"/><rect id="jl" x="40" y="215" width="90" height="230" fill="url(#jg)"/><path id="jw" d="" fill="#7cecff"/></g>
+      <defs><linearGradient id="jg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3dd9ff"/><stop offset="1" stop-color="#1687c9"/></linearGradient></defs>
+      <path d="M40 12H130V216a6 6 0 0 1-6 6H46a6 6 0 0 1-6-6Z" fill="none" stroke="#fff" stroke-width="3"/><path d="M130 40h18a14 14 0 0 1 14 14v70a14 14 0 0 1-14 14h-18" fill="none" stroke="#fff" stroke-width="6"/><path d="M40 12l-10-8" stroke="#fff" stroke-width="3" stroke-linecap="round"/>
+      <g font-family="Barlow Condensed" font-weight="600" font-size="15" fill="#fff">${ticks}<text x="146" y="214" fill="var(--c)" font-size="17">${unit === 'L' && cap > 10 ? 'litres' : unit === 'L' ? 'litres' : 'mL'}</text></g></svg></div>`,
+    mount(root, fx) {
+      const svg = root.querySelector('#jug'), lvl = root.querySelector('#jl'); let v = 0, down = false, last = -1;
+      const set = e => { const b = svg.getBoundingClientRect(), py = (e.clientY - b.top) / b.height * 230; v = Math.max(0, Math.min(cap, Math.round((215 - py) / H * cap / step) * step)); lvl.setAttribute('y', y(v)); if (v !== last) { last = v; fx.sound.pour(v / cap); } };
+      svg.addEventListener('pointerdown', e => { down = true; try { svg.setPointerCapture(e.pointerId); } catch (x) {} set(e); });
+      svg.addEventListener('pointermove', e => { if (down) set(e); });
+      ['pointerup', 'pointercancel'].forEach(k => svg.addEventListener(k, () => { down = false; }));
+      return { check: () => ({ right: v === target, working }), set: x => { v = x; lvl.setAttribute('y', y(v)); } };
+    } };
+}
+
+// 4. head bolts: tighten in the order of the number pattern
+function bolts(year) {
+  let seq, rule, topic = 'Number patterns', fmt = String;
+  const run = (start, step, n = 5) => Array.from({ length: n }, (_, i) => fx2(start + i * step));
+  if (year <= 2) { const s = pick([2, 5, 10]); seq = run(s * R(1, 6), s); rule = `Count on in ${s}s`; }
+  else if (year === 3) { const s = pick([3, 4, 6]); if (Math.random() < 0.5) { seq = run(s * R(2, 6), s); rule = `Count on in ${s}s`; } else { seq = run(s * R(8, 12), -s); rule = `Count back in ${s}s`; } }
+  else if (year === 4) { const s = pick([7, 8, 9, 25]); if (Math.random() < 0.5) { seq = run(s * R(2, 5), s); rule = `Count on in ${s}s`; } else { seq = run(s * R(8, 11), -s); rule = `Count back in ${s}s`; } }
+  else if (year === 5) { const s = pick([0.25, 0.5, 0.2, 1.5]); seq = run(fx2(s * R(1, 4)), s); rule = `Add ${s} each time`; topic = 'Decimals'; }
+  else { if (Math.random() < 0.5) { const a = R(2, 5); seq = [a, a * 2, a * 4, a * 8, a * 16]; rule = 'Double each time'; } else { const s = pick([0.15, 0.35, 1.25]); seq = run(fx2(s * R(1, 3)), s); rule = `Add ${s} each time`; topic = 'Decimals'; } }
+  const order = shuffle(seq.map((v, i) => i));
+  return { kind: 'bolts', stat: 'suspension', title: 'Head bolts', topic, story: `Tighten the bolts in pattern order. ${rule}, starting from ${fmt(seq[0])}.`,
+    html: `<div class="wz-bolts"><div class="head"></div>${order.map((si, k) => `<button class="bolt" data-i="${si}" style="--a:${k * 72 - 90}deg"><i></i><b>${fmt(seq[si])}</b></button>`).join('')}<div class="wz-eq" id="bl-n">0 of 5 tight</div></div>`,
+    mount(root, fx) {
+      let next = 0, miss = 0, done = false; const working = `${rule}: ${seq.map(fmt).join(', ')}`;
+      root.querySelector('.wz-bolts').addEventListener('click', e => { const b = e.target.closest('.bolt'); if (!b || done || b.classList.contains('tight')) return;
+        if (+b.dataset.i === next) { b.classList.add('tight'); fx.sound.ratchet(next); next++; root.querySelector('#bl-n').textContent = `${next} of 5 tight`;
+          if (next === seq.length) { done = true; fx.auto({ right: miss <= 1, working }); } }
+        else { miss++; fx.sound.deny(); b.animate([{ transform: 'rotate(var(--a)) translateY(calc(-1*var(--r))) rotate(calc(-1*var(--a))) translateX(-.3rem)' }, { transform: 'rotate(var(--a)) translateY(calc(-1*var(--r))) rotate(calc(-1*var(--a))) translateX(.3rem)' }], { duration: 70, iterations: 3 }); } });
+      return { check: () => ({ right: done && miss <= 1, working }) };
+    } };
+}
+
+// 5. parts counter: pay the exact price from notes and coins
+function pay(year) {
+  let price, den;
+  if (year <= 2) { price = R(6, 19) * 100; den = [1000, 500, 200, 100]; }
+  else if (year === 3) { price = R(11, 45) * 100 + pick([0, 50, 50]); den = [2000, 1000, 500, 200, 100, 50]; }
+  else if (year === 4) { price = R(12, 48) * 100 + pick([10, 20, 30, 40, 60, 70, 80, 90]); den = [2000, 1000, 500, 200, 100, 50, 20, 10]; }
+  else { price = R(year === 5 ? 21 : 52, year === 5 ? 68 : 98) * 100 + R(1, 19) * 5; den = [5000, 2000, 1000, 500, 200, 100, 50, 20, 10, 5]; }
+  const part = pick(['fork oil', 'a brake lever', 'a new chain', 'an air filter', 'a set of spokes', 'a spark plug', 'new grips', 'a tyre tube']);
+  const best = []; let left = price; for (const d of den) while (left >= d) { best.push(d); left -= d; }
+  const working = best.map(cents).join(' + ') + ' = ' + cents(price);
+  const showTotal = year <= 3;
+  return { kind: 'pay', stat: 'power', title: 'Parts counter', topic: 'Money', story: `You need ${part}. It costs ${cents(price)}. Put the exact money on the counter.`,
+    html: `<div class="wz-pay"><div class="till">${den.map(d => `<button class="cash ${d >= 500 ? 'note' : 'coin'} ${d === 100 || d === 200 ? 'gold' : ''} n${d}" data-d="${d}">${cents(d)}</button>`).join('')}</div>
+      <div class="counter"><div class="lab">On the counter ${showTotal ? '<b id="py-t">$0</b>' : '<b id="py-t"></b>'}</div><div class="laid" id="py-l"><span class="hint">Tap notes and coins. Tap one here to take it back</span></div></div></div>`,
+    mount(root, fx) {
+      const laid = []; const L = root.querySelector('#py-l'), T = root.querySelector('#py-t');
+      const draw = () => { L.innerHTML = laid.length ? laid.map((d, i) => `<button class="cash sm ${d >= 500 ? 'note' : 'coin'} ${d === 100 || d === 200 ? 'gold' : ''} n${d}" data-i="${i}">${cents(d)}</button>`).join('') : '<span class="hint">Tap notes and coins. Tap one here to take it back</span>'; if (showTotal) T.textContent = cents(laid.reduce((a, b) => a + b, 0)).replace(/^0c$/, '$0'); else T.textContent = laid.length ? laid.length + (laid.length === 1 ? ' piece' : ' pieces') : ''; };
+      root.querySelector('.till').addEventListener('click', e => { const b = e.target.closest('.cash'); if (!b || laid.length >= 14) return; laid.push(+b.dataset.d); fx.sound.chink(laid.length % 5); draw(); });
+      L.addEventListener('click', e => { const b = e.target.closest('.cash'); if (!b) return; laid.splice(+b.dataset.i, 1); fx.sound.click(); draw(); });
+      return { check: () => ({ right: laid.reduce((a, b) => a + b, 0) === price, working }) };
+    } };
+}
+
+export const KINDS = { tyres, sprocket: sprockets, fuel, bolts, pay };
+let lastKind = '';
+export function makePuzzle(year, kind) {
+  const names = Object.keys(KINDS);
+  if (!KINDS[kind]) { do { kind = pick(names); } while (kind === lastKind); }
+  lastKind = kind;
+  return KINDS[kind](Math.min(6, Math.max(2, Math.round(+year) || 4)));
+}

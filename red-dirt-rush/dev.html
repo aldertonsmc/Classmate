@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en-AU"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GOOD 2 WIN: game dev page</title>
+<style>
+@font-face{font-family:"Barlow Condensed";font-weight:800;font-style:italic;src:url(fonts/barlow-condensed-latin-800-italic.woff2) format("woff2")}
+html,body{margin:0;height:100%;background:#111;overflow:hidden}canvas{width:100vw;height:100vh;display:block}
+#hud{position:fixed;left:14px;top:10px;color:#fff;font:italic 800 22px "Barlow Condensed",sans-serif;text-shadow:0 2px 6px #0009;letter-spacing:.03em;white-space:pre}
+#msg{position:fixed;left:0;right:0;top:22%;text-align:center;color:#ff7a3d;font:italic 800 44px "Barlow Condensed",sans-serif;text-shadow:0 3px 10px #000a;opacity:0;transition:opacity .3s}
+</style></head><body><canvas id="c"></canvas><div id="hud"></div><div id="msg"></div>
+<script>window.errors = []; addEventListener('error', e => errors.push(e.message)); addEventListener('unhandledrejection', e => errors.push(String(e.reason && e.reason.stack || e.reason)));</script>
+<script type="module">
+import { createGame, TRACKS } from './js/game.js';
+import { attachKeyboard } from './js/input.js';
+const q = new URLSearchParams(location.search), auto = !q.has('manual');
+const game = await createGame(document.getElementById('c'), { quality: q.get('q') || 'auto' });
+window.game = game; window.TRACKS = TRACKS;
+const hud = document.getElementById('hud'), msg = document.getElementById('msg'); let mt;
+const say = s => { msg.textContent = s; msg.style.opacity = 1; clearTimeout(mt); mt = setTimeout(() => msg.style.opacity = 0, 1400); };
+game.on('hud', e => hud.textContent = `P${e.position}/${e.of}   LAP ${e.lap}/${e.laps}   ${(e.timeMs / 1000).toFixed(1)}s   ${e.speedKmh} KM/H   NITRO ${Math.round(e.nitro * 100)}%   PTS ${e.trickPoints}`);
+game.on('trick', e => say(e.state === 'start' ? e.name.toUpperCase() : e.landed === 'crash' ? 'STACKED IT' : `${e.name.toUpperCase()}  +${e.points}${e.landed === 'perfect' ? '  PERFECT' : ''}`));
+game.on('finish', e => { say(`FINISHED P${e.position}  ${(e.timeMs / 1000).toFixed(2)}s`); window.lastFinish = e; });
+game.on('lap', e => say(`LAP ${e.lap}`));
+window.events = []; for (const n of ['trick', 'crash', 'lap', 'finish', 'countdownReady', 'start', 'respawn', 'nitro']) game.on(n, e => window.events.push([n, e]));
+if (q.has('showcase')) { await game.showcase({ vehicle: q.get('v') || 'mx', colours: { main: '#ff7a3d', accent: '#f4f1ea', dark: '#1b1d24', helmet: '#ff7a3d' }, number: '8', shift: +(q.get('shift') || 0) }); }
+else {
+  await game.startRace({ trackId: q.get('track') || TRACKS[0].id, mode: q.get('mode') || 'race', rivals: +(q.get('rivals') || 3), difficulty: +(q.get('d') || 0.3), startBoost: q.has('boost') ? +q.get('boost') : undefined,
+    ghost: q.has('ghost') ? JSON.parse(localStorage.getItem('devghost') || 'null') : null,
+    player: { vehicle: q.get('v') || 'mx', colours: { main: '#ff7a3d', accent: '#f4f1ea', dark: '#1b1d24', helmet: '#ff7a3d' }, number: '8', name: 'Player' } });
+  if (q.has('headless')) game.pause();
+  game.go(); attachKeyboard(game);
+  game.on('finish', e => { try { localStorage.setItem('devghost', JSON.stringify(e.ghost)); } catch (err) {} });
+}
+window.__step = n => game.step(n);            // n fixed physics steps, then one rendered frame
+window.__sim = n => game.step(n, false);       // physics only (fast)
+window.ready = true;
+</script></body></html>

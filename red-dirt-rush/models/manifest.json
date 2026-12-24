@@ -1,0 +1,1309 @@
+{
+ "version": 2,
+ "units": "metres",
+ "axes": "glTF Y up. X forward, Y up, Z towards the camera side (rider right hand). Origin on the ground midway between the axles.",
+ "notes": [
+  "Spin wheels: wheel_f / wheel_r .rotation.z -= distance / radius (negative Z rolls forward).",
+  "Steer: front.rotation is a rake quaternion; multiply a rotation about its LOCAL Y on top (front.rotateY(a), positive = left).",
+  "Suspension round 1: translate wheel_r in chassis space; front wheel travel is along front local Y. fork_lower / swingarm are not split yet.",
+  "Recolour: set .color on materials main, accent, rim (+ main_metal, accent_metal follow main/accent; dark optional). mx panels use material `graphic` (texture): rebuild it with models/graphic.js and art/mx_graphic_mask.png.",
+  "Metals are authored at metalness 0.35 to 0.6 so they do not go black without an environment map; a scene.environment still improves them a lot.",
+  "Rider GLB has node `rider` (materials main, accent, dark, helmet, lens, glove, boot, black, white) and node `rider_number` (material `number`, alpha-tested texture 512x256: left half = chest, right half = back; swap material.map to change the number; give it polygonOffset -2 if it z-fights). Rider sits on its vehicle with no extra transform: add both to the same parent.",
+  "Each .glb also exists as .glb.json {\"b64\": ...} for hosts that cannot serve .glb (tools/export/pack.py).",
+  "Round 2 poses: mx heelclicker; crash (limbs flung, hands off) and stand (beside the bike, one hand on the grip: podium/menus) for mx, bmx, scooter.",
+  "lod: rival level of detail. <kind>_lod.glb has the same nodes as the full vehicle and at most 6 materials (graphic 512x650, main, accent, dark, metal, rim); rider_<kind>_<attack|jump>_lod.glb has materials main, accent, dark, helmet (+ number).",
+  "scenery: env_*.glb, origin on the ground, metres, Y up, X along the track. One material each (white x linear vertex colours with baked occlusion; keep vertexColors on). Gums and spinifex: ONE alpha-tested single-sided material (leaf/blade cards are modelled two-sided with soft outward normals; trunk maps to an opaque patch of the same atlas): safe to merge/instance, give a custom depth material with alphaTest for shadows. size = [x, y, z] bounding box. Child nodes: env_windmill/fan (faces the camera side; spin: rotation.z), env_gate/bar_0..3 (lanes z = 0, -1.5, -3, -4.5; rotation.z 0 = up, -1.4 = dropped forward), env_arch/banner (material `banner`, blank, UV 0..1 for a canvas texture; arch spans z +2 .. -6.5, clear height about 4.2), env_flag/cloth (material `flag`, tintable)."
+ ],
+ "vehicles": {
+  "mx": {
+   "file": "mx.glb",
+   "bytes": 1169616,
+   "triangles": 28831,
+   "nodes": {
+    "chassis": {
+     "translation": [
+      0,
+      0,
+      0
+     ],
+     "rotation": [
+      0,
+      0,
+      0,
+      1
+     ],
+     "parent": null
+    },
+    "front": {
+     "translation": [
+      0.3604,
+      0.8158,
+      0
+     ],
+     "rotation": [
+      0,
+      0,
+      0.2164,
+      0.9763
+     ],
+     "parent": "chassis"
+    },
+    "wheel_f": {
+     "translation": [
+      0.0481,
+      -0.5585,
+      0
+     ],
+     "rotation": [
+      0,
+      0,
+      -0.2164,
+      0.9763
+     ],
+     "parent": "front"
+    },
+    "wheel_r": {
+     "translation": [
+      -0.64,
+      0.3,
+      0
+     ],
+     "rotation": [
+      0,
+      0,
+      0,
+      1
+     ],
+     "parent": "chassis"
+    }
+   },
+   "meshes": [
+    "chassis_graphic",
+    "chassis_mesh",
+    "front_graphic",
+    "front_mesh",
+    "wheel_f_mesh",
+    "wheel_r_mesh"
+   ],
+   "materials": [
+    "graphic",
+    "accent",
+    "metal",
+    "accent_metal",
+    "dark",
+    "metal_dark",
+    "rubber",
+    "main_metal",
+    "main",
+    "plate",
+    "rim"
+   ],
+   "axle_front": [
+    0.64,
+    0.33
+   ],
+   "axle_rear": [
+    -0.64,
+    0.3
+   ],
+   "radius_front": 0.33,
+   "radius_rear": 0.3,
+   "contract": {
+    "wheelbase": 1.28,
+    "grips": [
+     0.34,
+     1.02,
+     0.36
+    ],
+    "feet": [
+     -0.08,
+     0.36,
+     0.2
+    ],
+    "seat_top": 0.86
+   },
+   "poses": [
+    "attack",
+    "crash",
+    "heelclicker",
+    "jump",
+    "nohander",
+    "seated",
+    "stand",
+    "superman",
+    "whip"
+   ],
+   "axle_note": "axle_* are [x forward, y up] in chassis space",
+   "graphic": {
+    "mask": "art/mx_graphic_mask.png",
+    "size": [
+     1024,
+     1300
+    ],
+    "helper": "models/graphic.js",
+    "numbers": [
+     {
+      "where": "left panel",
+      "x": 706.4,
+      "y": 184.9,
+      "h": [
+       118,
+       118,
+       80
+      ]
+     },
+     {
+      "where": "right panel",
+      "x": 317.6,
+      "y": 634.9,
+      "h": [
+       118,
+       118,
+       80
+      ]
+     },
+     {
+      "where": "front plate",
+      "x": 110,
+      "y": 1180.6,
+      "h": [
+       90,
+       62,
+       44
+      ]
+     }
+    ]
+   }
+  },
+  "bmx": {
+   "file": "bmx.glb",
+   "bytes": 984784,
+   "triangles": 23948,
+   "nodes": {
+    "chassis": {
+     "translation": [
+      0,
+      0,
+      0
+     ],
+     "rotation": [
+      0,
+      0,
+      0,
+      1
+     ],
+     "parent": null
+    },
+    "front": {
+     "translation": [
+      0.37,
+      0.56,
+      0
+     ],
+     "rotation": [
+      0,
+      0,
+      0.1363,
+      0.9907
+     ],
+     "parent": "chassis"
+    },
+    "wheel_f": {
+     "translation": [
+      0.0233,
+      -0.3243,
+      0
+     ],
+     "rotation": [
+      0,
+      0,
+      -0.1363,
+      0.9907
+     ],
+     "parent": "front"
+    },
+    "wheel_r": {
+     "translation": [
+      -0.48,
+      0.254,
+      0
+     ],
+     "rotation": [
+      0,
+      0,
+      0,
+      1
+     ],
+     "parent": "chassis"
+    },
+    "crank": {
+     "translation": [
+      -0.1,
+      0.29,
+      0
+     ],
+     "rotation": [
+      0,
+      0,
+      0,
+      1
+     ],
+     "parent": "chassis"
+    }
+   },
+   "meshes": [
+    "chassis_mesh",
+    "crank_mesh",
+    "front_mesh",
+    "wheel_f_mesh",
+    "wheel_r_mesh"
+   ],
+   "materials": [
+    "accent",
+    "accent_metal",
+    "metal_dark",
+    "main",
+    "rubber",
+    "dark",
+    "metal",
+    "plate",
+    "rim"
+   ],
+   "axle_front": [
+    0.48,
+    0.254
+   ],
+   "axle_rear": [
+    -0.48,
+    0.254
+   ],
+   "radius_front": 0.254,
+   "radius_rear": 0.254,
+   "contract": {
+    "wheelbase": 0.96,
+    "grips": [
+     0.3,
+     0.96,
+     0.33
+    ],
+    "crank_centre": [
+     -0.1,
+     0.29,
+     0
+    ],
+    "crank_length": 0.165,
+    "seat": [
+     -0.27,
+     0.62,
+     0
+    ]
+   },
+   "poses": [
+    "attack",
+    "crash",
+    "jump",
+    "nohander",
+    "stand",
+    "superman",
+    "tailwhip"
+   ],
+   "axle_note": "axle_* are [x forward, y up] in chassis space"
+  },
+  "scooter": {
+   "file": "scooter.glb",
+   "bytes": 402948,
+   "triangles": 13971,
+   "nodes": {
+    "chassis": {
+     "translation": [
+      0,
+      0,
+      0
+     ],
+     "rotation": [
+      0,
+      0,
+      0,
+      1
+     ],
+     "parent": null
+    },
+    "front": {
+     "translation": [
+      0.3335,
+      0.19,
+      0
+     ],
+     "rotation": [
+      0,
+      0,
+      0.0242,
+      0.9997
+     ],
+     "parent": "chassis"
+    },
+    "wheel_f": {
+     "translation": [
+      -0.0,
+      -0.1352,
+      0
+     ],
+     "rotation": [
+      0,
+      0,
+      -0.0242,
+      0.9997
+     ],
+     "parent": "front"
+    },
+    "wheel_r": {
+     "translation": [
+      -0.34,
+      0.055,
+      0
+     ],
+     "rotation": [
+      0,
+      0,
+      0,
+      1
+     ],
+     "parent": "chassis"
+    }
+   },
+   "meshes": [
+    "chassis_mesh",
+    "front_mesh",
+    "wheel_f_mesh",
+    "wheel_r_mesh"
+   ],
+   "materials": [
+    "accent",
+    "main_metal",
+    "metal_dark",
+    "rubber",
+    "metal",
+    "accent_metal",
+    "dark",
+    "rim",
+    "plate"
+   ],
+   "axle_front": [
+    0.34,
+    0.055
+   ],
+   "axle_rear": [
+    -0.34,
+    0.055
+   ],
+   "radius_front": 0.055,
+   "radius_rear": 0.055,
+   "contract": {
+    "wheelbase": 0.68,
+    "grips": [
+     0.3,
+     0.88,
+     0.28
+    ],
+    "deck_top": 0.1
+   },
+   "poses": [
+    "attack",
+    "crash",
+    "jump",
+    "nohander",
+    "stand",
+    "superman",
+    "tailwhip"
+   ],
+   "axle_note": "axle_* are [x forward, y up] in chassis space"
+  }
+ },
+ "riders": {
+  "mx_attack": {
+   "file": "rider_mx_attack.glb",
+   "bytes": 504684,
+   "triangles": 21498,
+   "nodes": [
+    "rider_number",
+    "rider"
+   ],
+   "materials": [
+    "number",
+    "white",
+    "boot",
+    "accent",
+    "dark",
+    "black",
+    "glove",
+    "main",
+    "lens",
+    "helmet"
+   ]
+  },
+  "mx_crash": {
+   "file": "rider_mx_crash.glb",
+   "bytes": 506024,
+   "triangles": 21537,
+   "nodes": [
+    "rider_number",
+    "rider"
+   ],
+   "materials": [
+    "number",
+    "white",
+    "boot",
+    "accent",
+    "dark",
+    "black",
+    "glove",
+    "main",
+    "lens",
+    "helmet"
+   ]
+  },
+  "mx_heelclicker": {
+   "file": "rider_mx_heelclicker.glb",
+   "bytes": 513324,
+   "triangles": 22130,
+   "nodes": [
+    "rider_number",
+    "rider"
+   ],
+   "materials": [
+    "number",
+    "white",
+    "boot",
+    "accent",
+    "dark",
+    "black",
+    "glove",
+    "main",
+    "lens",
+    "helmet"
+   ]
+  },
+  "mx_jump": {
+   "file": "rider_mx_jump.glb",
+   "bytes": 503976,
+   "triangles": 21493,
+   "nodes": [
+    "rider_number",
+    "rider"
+   ],
+   "materials": [
+    "number",
+    "white",
+    "boot",
+    "accent",
+    "dark",
+    "black",
+    "glove",
+    "main",
+    "lens",
+    "helmet"
+   ]
+  },
+  "mx_nohander": {
+   "file": "rider_mx_nohander.glb",
+   "bytes": 506340,
+   "triangles": 21485,
+   "nodes": [
+    "rider_number",
+    "rider"
+   ],
+   "materials": [
+    "number",
+    "white",
+    "boot",
+    "accent",
+    "dark",
+    "black",
+    "glove",
+    "main",
+    "lens",
+    "helmet"
+   ]
+  },
+  "mx_seated": {
+   "file": "rider_mx_seated.glb",
+   "bytes": 505976,
+   "triangles": 21488,
+   "nodes": [
+    "rider_number",
+    "rider"
+   ],
+   "materials": [
+    "number",
+    "white",
+    "boot",
+    "accent",
+    "dark",
+    "black",
+    "glove",
+    "main",
+    "lens",
+    "helmet"
+   ]
+  },
+  "mx_stand": {
+   "file": "rider_mx_stand.glb",
+   "bytes": 499948,
+   "triangles": 21504,
+   "nodes": [
+    "rider_number",
+    "rider"
+   ],
+   "materials": [
+    "number",
+    "white",
+    "boot",
+    "accent",
+    "dark",
+    "black",
+    "glove",
+    "main",
+    "lens",
+    "helmet"
+   ]
+  },
+  "mx_superman": {
+   "file": "rider_mx_superman.glb",
+   "bytes": 502684,
+   "triangles": 21496,
+   "nodes": [
+    "rider_number",
+    "rider"
+   ],
+   "materials": [
+    "number",
+    "white",
+    "boot",
+    "accent",
+    "dark",
+    "black",
+    "glove",
+    "main",
+    "lens",
+    "helmet"
+   ]
+  },
+  "mx_whip": {
+   "file": "rider_mx_whip.glb",
+   "bytes": 507056,
+   "triangles": 21670,
+   "nodes": [
+    "rider_number",
+    "rider"
+   ],
+   "materials": [
+    "number",
+    "white",
+    "boot",
+    "accent",
+    "dark",
+    "black",
+    "glove",
+    "main",
+    "lens",
+    "helmet"
+   ]
+  },
+  "bmx_attack": {
+   "file": "rider_bmx_attack.glb",
+   "bytes": 497440,
+   "triangles": 20523,
+   "nodes": [
+    "rider_number",
+    "rider"
+   ],
+   "materials": [
+    "number",
+    "white",
+    "black",
+    "dark",
+    "accent",
+    "glove",
+    "main",
+    "lens",
+    "helmet",
+    "boot"
+   ]
+  },
+  "bmx_crash": {
+   "file": "rider_bmx_crash.glb",
+   "bytes": 500424,
+   "triangles": 20533,
+   "nodes": [
+    "rider_number",
+    "rider"
+   ],
+   "materials": [
+    "number",
+    "white",
+    "black",
+    "dark",
+    "accent",
+    "glove",
+    "main",
+    "lens",
+    "helmet",
+    "boot"
+   ]
+  },
+  "bmx_jump": {
+   "file": "rider_bmx_jump.glb",
+   "bytes": 496300,
+   "triangles": 20530,
+   "nodes": [
+    "rider_number",
+    "rider"
+   ],
+   "materials": [
+    "number",
+    "white",
+    "black",
+    "dark",
+    "accent",
+    "glove",
+    "main",
+    "lens",
+    "helmet",
+    "boot"
+   ]
+  },
+  "bmx_nohander": {
+   "file": "rider_bmx_nohander.glb",
+   "bytes": 499552,
+   "triangles": 20525,
+   "nodes": [
+    "rider_number",
+    "rider"
+   ],
+   "materials": [
+    "number",
+    "white",
+    "black",
+    "dark",
+    "accent",
+    "glove",
+    "main",
+    "lens",
+    "helmet",
+    "boot"
+   ]
+  },
+  "bmx_stand": {
+   "file": "rider_bmx_stand.glb",
+   "bytes": 496648,
+   "triangles": 20535,
+   "nodes": [
+    "rider_number",
+    "rider"
+   ],
+   "materials": [
+    "number",
+    "white",
+    "black",
+    "dark",
+    "accent",
+    "glove",
+    "main",
+    "lens",
+    "helmet",
+    "boot"
+   ]
+  },
+  "bmx_superman": {
+   "file": "rider_bmx_superman.glb",
+   "bytes": 495536,
+   "triangles": 20524,
+   "nodes": [
+    "rider_number",
+    "rider"
+   ],
+   "materials": [
+    "number",
+    "white",
+    "black",
+    "dark",
+    "accent",
+    "glove",
+    "main",
+    "lens",
+    "helmet",
+    "boot"
+   ]
+  },
+  "bmx_tailwhip": {
+   "file": "rider_bmx_tailwhip.glb",
+   "bytes": 497812,
+   "triangles": 20509,
+   "nodes": [
+    "rider_number",
+    "rider"
+   ],
+   "materials": [
+    "number",
+    "white",
+    "black",
+    "dark",
+    "accent",
+    "glove",
+    "main",
+    "lens",
+    "helmet",
+    "boot"
+   ]
+  },
+  "scooter_attack": {
+   "file": "rider_scooter_attack.glb",
+   "bytes": 498136,
+   "triangles": 20514,
+   "nodes": [
+    "rider_number",
+    "rider"
+   ],
+   "materials": [
+    "number",
+    "white",
+    "black",
+    "dark",
+    "accent",
+    "glove",
+    "main",
+    "lens",
+    "helmet",
+    "boot"
+   ]
+  },
+  "scooter_crash": {
+   "file": "rider_scooter_crash.glb",
+   "bytes": 501384,
+   "triangles": 20544,
+   "nodes": [
+    "rider_number",
+    "rider"
+   ],
+   "materials": [
+    "number",
+    "white",
+    "black",
+    "dark",
+    "accent",
+    "glove",
+    "main",
+    "lens",
+    "helmet",
+    "boot"
+   ]
+  },
+  "scooter_jump": {
+   "file": "rider_scooter_jump.glb",
+   "bytes": 497388,
+   "triangles": 20517,
+   "nodes": [
+    "rider_number",
+    "rider"
+   ],
+   "materials": [
+    "number",
+    "white",
+    "black",
+    "dark",
+    "accent",
+    "glove",
+    "main",
+    "lens",
+    "helmet",
+    "boot"
+   ]
+  },
+  "scooter_nohander": {
+   "file": "rider_scooter_nohander.glb",
+   "bytes": 499048,
+   "triangles": 20529,
+   "nodes": [
+    "rider_number",
+    "rider"
+   ],
+   "materials": [
+    "number",
+    "white",
+    "black",
+    "dark",
+    "accent",
+    "glove",
+    "main",
+    "lens",
+    "helmet",
+    "boot"
+   ]
+  },
+  "scooter_stand": {
+   "file": "rider_scooter_stand.glb",
+   "bytes": 498104,
+   "triangles": 20536,
+   "nodes": [
+    "rider_number",
+    "rider"
+   ],
+   "materials": [
+    "number",
+    "white",
+    "black",
+    "dark",
+    "accent",
+    "glove",
+    "main",
+    "lens",
+    "helmet",
+    "boot"
+   ]
+  },
+  "scooter_superman": {
+   "file": "rider_scooter_superman.glb",
+   "bytes": 495856,
+   "triangles": 20538,
+   "nodes": [
+    "rider_number",
+    "rider"
+   ],
+   "materials": [
+    "number",
+    "white",
+    "black",
+    "dark",
+    "accent",
+    "glove",
+    "main",
+    "lens",
+    "helmet",
+    "boot"
+   ]
+  },
+  "scooter_tailwhip": {
+   "file": "rider_scooter_tailwhip.glb",
+   "bytes": 499724,
+   "triangles": 20530,
+   "nodes": [
+    "rider_number",
+    "rider"
+   ],
+   "materials": [
+    "number",
+    "white",
+    "black",
+    "dark",
+    "accent",
+    "glove",
+    "main",
+    "lens",
+    "helmet",
+    "boot"
+   ]
+  }
+ },
+ "lod": {
+  "bmx_lod": {
+   "file": "bmx_lod.glb",
+   "bytes": 279348,
+   "triangles": 5321,
+   "nodes": [
+    "chassis_mesh",
+    "crank_mesh",
+    "crank",
+    "front_mesh",
+    "wheel_f_mesh",
+    "wheel_f",
+    "front",
+    "wheel_r_mesh",
+    "wheel_r",
+    "chassis"
+   ],
+   "materials": [
+    "accent",
+    "dark",
+    "main",
+    "metal",
+    "rim"
+   ]
+  },
+  "mx_lod": {
+   "file": "mx_lod.glb",
+   "bytes": 436216,
+   "triangles": 6660,
+   "nodes": [
+    "chassis_graphic",
+    "chassis_mesh",
+    "front_graphic",
+    "front_mesh",
+    "wheel_f_mesh",
+    "wheel_f",
+    "front",
+    "wheel_r_mesh",
+    "wheel_r",
+    "chassis"
+   ],
+   "materials": [
+    "graphic",
+    "accent",
+    "metal",
+    "dark",
+    "main",
+    "rim"
+   ]
+  },
+  "rider_bmx_attack_lod": {
+   "file": "rider_bmx_attack_lod.glb",
+   "bytes": 147968,
+   "triangles": 6609,
+   "nodes": [
+    "rider_number",
+    "rider"
+   ],
+   "materials": [
+    "number",
+    "helmet",
+    "dark",
+    "accent",
+    "main"
+   ]
+  },
+  "rider_bmx_jump_lod": {
+   "file": "rider_bmx_jump_lod.glb",
+   "bytes": 148724,
+   "triangles": 6624,
+   "nodes": [
+    "rider_number",
+    "rider"
+   ],
+   "materials": [
+    "number",
+    "helmet",
+    "dark",
+    "accent",
+    "main"
+   ]
+  },
+  "rider_mx_attack_lod": {
+   "file": "rider_mx_attack_lod.glb",
+   "bytes": 155836,
+   "triangles": 7062,
+   "nodes": [
+    "rider_number",
+    "rider"
+   ],
+   "materials": [
+    "number",
+    "helmet",
+    "accent",
+    "dark",
+    "main"
+   ]
+  },
+  "rider_mx_jump_lod": {
+   "file": "rider_mx_jump_lod.glb",
+   "bytes": 153992,
+   "triangles": 6989,
+   "nodes": [
+    "rider_number",
+    "rider"
+   ],
+   "materials": [
+    "number",
+    "helmet",
+    "accent",
+    "dark",
+    "main"
+   ]
+  },
+  "rider_scooter_attack_lod": {
+   "file": "rider_scooter_attack_lod.glb",
+   "bytes": 147204,
+   "triangles": 6579,
+   "nodes": [
+    "rider_number",
+    "rider"
+   ],
+   "materials": [
+    "number",
+    "helmet",
+    "dark",
+    "accent",
+    "main"
+   ]
+  },
+  "rider_scooter_jump_lod": {
+   "file": "rider_scooter_jump_lod.glb",
+   "bytes": 148968,
+   "triangles": 6605,
+   "nodes": [
+    "rider_number",
+    "rider"
+   ],
+   "materials": [
+    "number",
+    "helmet",
+    "dark",
+    "accent",
+    "main"
+   ]
+  },
+  "scooter_lod": {
+   "file": "scooter_lod.glb",
+   "bytes": 163468,
+   "triangles": 4457,
+   "nodes": [
+    "chassis_mesh",
+    "front_mesh",
+    "wheel_f_mesh",
+    "wheel_f",
+    "front",
+    "wheel_r_mesh",
+    "wheel_r",
+    "chassis"
+   ],
+   "materials": [
+    "accent",
+    "main",
+    "dark",
+    "metal",
+    "rim"
+   ]
+  }
+ },
+ "scenery": {
+  "env_arch": {
+   "file": "env_arch.glb",
+   "bytes": 142124,
+   "triangles": 3036,
+   "size": [
+    1.5,
+    5.68,
+    9.9
+   ],
+   "banner": {
+    "width": 5.5,
+    "height": 1.05,
+    "note": "node `banner`, material `banner`, UV 0..1, blank white: set material.map"
+   },
+   "nodes": [
+    "env_arch",
+    "banner"
+   ],
+   "materials": [
+    "arch",
+    "banner"
+   ],
+   "textures": 0
+  },
+  "env_flag": {
+   "file": "env_flag.glb",
+   "bytes": 9628,
+   "triangles": 260,
+   "size": [
+    0.95,
+    4.2,
+    0.4
+   ],
+   "note": "cloth: material `flag` (white x vertex colours); pole at x=0, sail towards +X",
+   "nodes": [
+    "env_flag",
+    "cloth"
+   ],
+   "materials": [
+    "flagpole",
+    "flag"
+   ],
+   "textures": 0
+  },
+  "env_gate": {
+   "file": "env_gate.glb",
+   "bytes": 44992,
+   "triangles": 860,
+   "size": [
+    1.4,
+    1.2,
+    6.3
+   ],
+   "lanes": [
+    0,
+    -1.5,
+    -3.0,
+    -4.5
+   ],
+   "drop": "bar_N.rotation.z: 0 = up, -1.4 = dropped forward (flat)",
+   "nodes": [
+    "env_gate",
+    "bar_0",
+    "bar_1",
+    "bar_2",
+    "bar_3"
+   ],
+   "materials": [
+    "gate"
+   ],
+   "textures": 0
+  },
+  "env_gum_a": {
+   "file": "env_gum_a.glb",
+   "bytes": 532132,
+   "triangles": 3626,
+   "size": [
+    9.89,
+    8.14,
+    8.01
+   ],
+   "kind": "gum",
+   "nodes": [
+    "env_gum_a"
+   ],
+   "materials": [
+    "gum"
+   ],
+   "textures": 1
+  },
+  "env_gum_b": {
+   "file": "env_gum_b.glb",
+   "bytes": 453588,
+   "triangles": 2062,
+   "size": [
+    4.71,
+    6.16,
+    5.78
+   ],
+   "kind": "gum",
+   "nodes": [
+    "env_gum_b"
+   ],
+   "materials": [
+    "gum"
+   ],
+   "textures": 1
+  },
+  "env_gum_c": {
+   "file": "env_gum_c.glb",
+   "bytes": 507368,
+   "triangles": 3178,
+   "size": [
+    10.28,
+    9.88,
+    8.49
+   ],
+   "kind": "gum",
+   "nodes": [
+    "env_gum_c"
+   ],
+   "materials": [
+    "gum"
+   ],
+   "textures": 1
+  },
+  "env_rock_a": {
+   "file": "env_rock_a.glb",
+   "bytes": 131768,
+   "triangles": 1280,
+   "size": [
+    2.33,
+    1.1,
+    1.95
+   ],
+   "nodes": [
+    "env_rock_a"
+   ],
+   "materials": [
+    "rock"
+   ],
+   "textures": 0
+  },
+  "env_rock_b": {
+   "file": "env_rock_b.glb",
+   "bytes": 74644,
+   "triangles": 720,
+   "size": [
+    2.22,
+    0.6,
+    1.65
+   ],
+   "nodes": [
+    "env_rock_b"
+   ],
+   "materials": [
+    "rock"
+   ],
+   "textures": 0
+  },
+  "env_spinifex": {
+   "file": "env_spinifex.glb",
+   "bytes": 138744,
+   "triangles": 588,
+   "size": [
+    1.91,
+    0.91,
+    1.95
+   ],
+   "kind": "spinifex",
+   "nodes": [
+    "env_spinifex"
+   ],
+   "materials": [
+    "spinifex"
+   ],
+   "textures": 1
+  },
+  "env_termite": {
+   "file": "env_termite.glb",
+   "bytes": 26860,
+   "triangles": 1080,
+   "size": [
+    1.7,
+    2.3,
+    1.41
+   ],
+   "nodes": [
+    "env_termite"
+   ],
+   "materials": [
+    "termite"
+   ],
+   "textures": 0
+  },
+  "env_tyres": {
+   "file": "env_tyres.glb",
+   "bytes": 57528,
+   "triangles": 2560,
+   "size": [
+    2.16,
+    0.81,
+    1.46
+   ],
+   "nodes": [
+    "env_tyres"
+   ],
+   "materials": [
+    "tyres"
+   ],
+   "textures": 0
+  },
+  "env_windmill": {
+   "file": "env_windmill.glb",
+   "bytes": 127288,
+   "triangles": 2324,
+   "size": [
+    6.54,
+    10.06,
+    5.25
+   ],
+   "spin": "fan.rotation.z",
+   "nodes": [
+    "env_windmill",
+    "fan"
+   ],
+   "materials": [
+    "windmill"
+   ],
+   "textures": 0
+  }
+ }
+}
