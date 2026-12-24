@@ -821,6 +821,8 @@ async function showResult(r, rec, dailyRec, unlocked) {
     if (canFix && f.key) { c.dataset.key = f.key; c.setAttribute("aria-label", "Practise " + f.label); }
     chips.appendChild(c);
   });
+  // the ones got wrong that need working out, with the working
+  if (typeof Q.methodFor === "function" && !check) for (const f of facts.filter((x) => x.cls === "miss").slice(0, 2)) { const q = f.key && Q.questionForKey(f.key), how = q && Q.methodFor(q); if (how) { const line = el("p", "howto"); line.append(el("b", "", q.text + ": "), how + (q.choices ? "" : " Answer: " + q.answer + ".")); chips.appendChild(line); } }
   if (facts.length > MAXF) chips.appendChild(el("span", "fact more", "+" + (facts.length - MAXF) + " more"));
   const keysForFix = fixKeys.length ? fixKeys : check ? facts.map((f) => f.key).filter(Boolean).slice(0, 3) : [];
   $("btnFix").hidden = !canFix || !keysForFix.length;

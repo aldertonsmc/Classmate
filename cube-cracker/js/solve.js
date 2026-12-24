@@ -10,7 +10,7 @@ import {
   SLOW_FACT_MS, FEEDBACK_MS, FEEDBACK_MIN_MS, HINT_WORDS_TIMES, VERSUS, DEFAULT_NAME,
 } from "./config.js";
 import { scramble, invert, makeRng, cubeFromMoves, apply, isSolved, sizeOfType } from "./cube.js";
-import { buildQuestions, checkAnswer, nextQuestion, questionForKey, fixPuzzle, getPuzzle } from "./questions.js";
+import { buildQuestions, checkAnswer, nextQuestion, questionForKey, methodFor, fixPuzzle, getPuzzle } from "./questions.js";
 import * as learn from "./learn.js";
 import * as store from "./store.js";
 import audio from "./audio.js";
@@ -148,7 +148,7 @@ export function createSolve({ getStage, onDone, onPhase, onVersus }) {
   function elapsed() {
     if (S.finalMs != null) return S.finalMs;
     if (S.phase === "inspect" || S.phase === "idle" || S.t0 == null) return S.handicapMs || 0;
-    const t = S.phase === "paused" ? S.pauseAt : now();
+    const t = S.phase === "paused" || S.phase === "teach" ? S.pauseAt : now();
     return t - S.t0 + S.penalties * PENALTY_MS + (S.handicapMs || 0);
   }
 
@@ -517,7 +517,7 @@ export function createSolve({ getStage, onDone, onPhase, onVersus }) {
 
   // A wrong answer: +2.00, the wrong digits stay red for a moment, and the keys wait so one slip
   // can never be counted twice.
-  function wrong(swap) {
+  function wrong(swap, force) {
     if (isCheck()) return miss(false);
     const q = S.q, tok = S.qTok;
     const first = S.misses === 0;
@@ -551,6 +551,28 @@ export function createSolve({ getStage, onDone, onPhase, onVersus }) {
       }
     }
     renderTimer(elapsed());
+    if (first && !force) teach(q, swap);
+  }
+  // The clock stops and one line shows how to work it out. The last step is left to the player.
+  let teachEl = null;
+  function teach(q, swap) {
+    const how = methodFor(q); if (!how) return;
+    clearTimeout(S.swapT); S.pauseAt = now(); S.phase = "teach";
+    teachEl = el("div", "teach");
+    teachEl.setAttribute("role", "status");
+    teachEl.append(el("b", "", "Clock stopped"), el("p", "", how));
+    const go = el("button", "btn go", swap ? "Next one" : "Try it now"); go.type = "button";
+    go.addEventListener("click", endTeach); teachEl.append(go);
+    els.keypad.parentElement.append(teachEl);
+    setTimeout(() => { if (go.isConnected && matchMedia("(hover: hover)").matches) go.focus({ preventScroll: true }); }, 250);
+  }
+  function endTeach() {
+    if (teachEl) { teachEl.remove(); teachEl = null; }
+    if (S.phase !== "teach") return;
+    const d = now() - S.pauseAt;
+    S.t0 += d; S.qStart += d; S.lastKeyAt = now(); if (S.tenseAt) S.tenseAt += d;
+    S.phase = "run"; unlock();
+    if (S.swapPending) swapNow();
   }
   function unlock() {
     clearTimeout(S.lockT);
@@ -634,7 +656,7 @@ export function createSolve({ getStage, onDone, onPhase, onVersus }) {
     S.typed += key; S.lastKeyAt = t;
     const r = checkAnswer(S.q, S.typed);
     if (r === "right") { renderSlot(); right(); }
-    else if (r === "wrong") wrong(false);
+    else if (r === "wrong") wrong(false, force);
     else { renderSlot(); audio.key(); }
   }
   function choose(c, force) {
@@ -644,7 +666,7 @@ export function createSolve({ getStage, onDone, onPhase, onVersus }) {
     if (checkAnswer(S.q, c) === "right") return right();
     const two = S.q.choices.length <= 2;
     for (const b of els.choices.children) if (b.dataset.c === c) b.classList.add("no");
-    wrong(two);
+    wrong(two, force);
   }
 
   // ---------- flow
@@ -864,6 +886,7 @@ export function createSolve({ getStage, onDone, onPhase, onVersus }) {
     return { button: "Give up today's go", title: "Leave?", text: "Today's go will be used up.", stay: "Keep playing", leave: "Leave" };
   }
   function pause() {
+    if (S.phase === "teach") endTeach();
     if (S.phase === "run") {
       S.pauseAt = now(); S.resumeTo = "run";
       clearTimeout(S.gapT); clearTimeout(S.swapT); clearTimeout(S.lockT);
@@ -1105,6 +1128,7 @@ export function createSolve({ getStage, onDone, onPhase, onVersus }) {
     reset();
   }
   function reset() {
+    if (teachEl) { teachEl.remove(); teachEl = null; }
     S.token++;
     loop(false);
     skipNow = null;

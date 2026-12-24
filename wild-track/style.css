@@ -233,15 +233,10 @@ label.lab{font-weight:800;font-size:.85rem;color:var(--soft);display:block;margi
 .top .cmhome+.logo{margin-right:auto;margin-left:8px}
 
 /* the sign to find */
-.spot{position:absolute;width:5rem;height:5rem;margin:-2.5rem 0 0 -2.5rem;padding:.6rem;border-radius:50%;background:radial-gradient(circle,rgba(255,240,190,.75),rgba(255,226,150,.35) 60%,transparent 72%);z-index:2;transition:transform .35s,opacity .35s}
-.spot svg{width:100%;height:100%;display:block;filter:drop-shadow(0 .15rem .2rem rgba(0,0,0,.5))}
-.spot::after{content:"";position:absolute;inset:.3rem;border-radius:50%;border:.18rem solid #fff;animation:ping 1.6s ease-out infinite}
-@keyframes ping{0%{transform:scale(.8);opacity:.9}100%{transform:scale(1.35);opacity:0}}
-.spot.got{transform:scale(2.2);opacity:0}
-.spot.edge{background:var(--gold);width:3.4rem;height:3.4rem;margin:-1.7rem 0 0 -1.7rem}
-.spot.edge svg{visibility:hidden}
-.spot.edge::before{content:"";position:absolute;left:50%;top:50%;width:.9rem;height:.9rem;border:solid var(--ink);border-width:0 .28rem .28rem 0;transform:translate(-70%,-50%) rotate(-45deg)}
-.spot.edge[data-side=left]::before{transform:translate(-30%,-50%) rotate(135deg)}
+.spot{position:absolute;transform:translate(-50%,-50%);border-radius:50%;background:none;z-index:2;touch-action:none}
+.spot.here::after{content:"";position:absolute;inset:0;border-radius:50%;border:.22rem solid #ffd257;animation:ping 1.3s ease-out infinite}
+@keyframes ping{from{transform:scale(.7);opacity:1}to{transform:scale(1.35);opacity:0}}
+.spot:focus-visible{outline:.2rem solid #fff}
 .seek{display:grid;gap:.6rem;justify-items:center;text-align:center;margin:auto 0}
 #track.seeking{grid-template-rows:minmax(0,66fr) minmax(0,34fr)}
 .next.last{position:sticky;bottom:0;background:var(--paper);padding:.5rem 0 .2rem}
@@ -249,3 +244,16 @@ label.lab{font-weight:800;font-size:.85rem;color:var(--soft);display:block;margi
 .top .logo{white-space:nowrap}
 @media (orientation:landscape){#track.seeking{grid-template-rows:none}.opts{margin-top:0}}
 .pic img{transform:scale(1.4)}.links .pic{overflow:visible}
+
+/* food web, Years 5 and 6 */
+.web{position:relative;display:grid;grid-template-areas:"n4 n4" "n1 n3" "n0 n2";gap:2.6rem 5rem;justify-items:center;margin:auto;padding:.4rem}
+.web.one{grid-template-areas:"n4 n4" "n1 n3" "n0 n0"}
+.web .node{width:8.2rem;height:5.6rem;z-index:1;padding:.3rem}.web .node b{min-height:0;font-size:.82rem}.web .pic,.web .pic img,.web .pic svg{height:3.1rem;min-height:0}
+.web .node.more{transform:scale(1.12)}.web .node.fewer{transform:scale(.76);opacity:.75}
+.web>svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.web>svg path{fill:none;stroke:#ffd257;stroke-width:3.4;vector-effect:non-scaling-stroke;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 0 .2rem rgba(0,0,0,.6))}
+.web>svg path.cut{stroke:#fff;opacity:.3;stroke-dasharray:5 7}
+@media (orientation:portrait){.web{gap:2.6rem 2rem}}
+@media (orientation:portrait) and (max-height:760px){.web{gap:1.7rem 2rem}.web .node{height:4.4rem}.web .pic,.web .pic img,.web .pic svg{height:2.3rem}}
+@media (orientation:landscape){.web{grid-template-areas:"n0 n1 n4" "n2 n3 n4";gap:1.6rem 4.6rem;align-items:center}.web.one{grid-template-areas:"n0 n1 n4" "n0 n3 n4"}}
+@media (orientation:landscape){.web~#after .opts{grid-template-columns:repeat(3,1fr)}.web~#after{width:min(60rem,94vw)}}

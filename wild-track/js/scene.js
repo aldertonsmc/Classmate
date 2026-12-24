@@ -131,10 +131,11 @@ export async function loadHabitat(id, progress = () => {}) {
 
 function disposeHabitat() {
   if (!scene) return;
+  clearSigns();
   removePet();
   scene.traverse((o) => { if (o.geometry) o.geometry.dispose(); const ms = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : []; for (const m of ms) { for (const k in m) if (m[k] && m[k].isTexture) m[k].dispose(); m.dispose(); } });
   if (scene.background) scene.background.dispose(); if (scene.environment) scene.environment.dispose();
-  scene = null; hab = null;
+  scene = null; hab = null; reedRoot = null;
 }
 
 // ---------- the animal
@@ -147,7 +148,7 @@ function worldBox(obj) {
 // Load a model and wrap it so that: it faces +Z, its longest side is `m` metres, its feet are at y = 0 and it is centred.
 export async function loadAnimal(a) {
   let g = cache.get(a.id);
-  if (!g) { g = await loadGLB(BASE + "animals/" + a.id + ".glb"); cache.set(a.id, g); }
+  if (!g) { g = a.move === "hover" ? { scene: a.id === "butterfly" ? buildButterfly() : buildDragonfly(a.id === "dragonfly_red"), animations: [] } : await loadGLB(BASE + "animals/" + a.id + ".glb"); if (a.id === "shark") whiteBelly(g.scene); cache.set(a.id, g); }
   const model = g.scene, fix = FIX[a.id] || {};
   model.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; const ms = Array.isArray(o.material) ? o.material : [o.material]; for (const m of ms) { m.envMapIntensity = 1; if (m.metalness > 0.5) m.metalness = 0; } } });
   const mixer = g.animations.length ? new THREE.AnimationMixer(model) : null, acts = {};
@@ -169,6 +170,83 @@ export async function loadAnimal(a) {
   const root = new THREE.Group(); root.add(turn);
   return { a, root, turn, mixer, acts, cur: first, len: size.z * s, wide: size.x * s, tall: size.y * s, t: 0, next: 3, fade: 1, startle: 0 };
 }
+
+// Dragonflies are built here: four clear veined wings held out flat, a jointed body and very big eyes.
+function veins(tint) {
+  const c = document.createElement("canvas"); c.width = 512; c.height = 128; const x = c.getContext("2d");
+  const edge = () => { x.beginPath(); x.moveTo(6, 70); x.bezierCurveTo(90, 22, 330, 8, 470, 22); x.bezierCurveTo(514, 36, 510, 84, 440, 104); x.bezierCurveTo(300, 126, 100, 118, 6, 78); x.closePath(); };
+  edge(); x.fillStyle = tint; x.fill(); x.save(); x.clip(); x.strokeStyle = "rgba(38,34,28,.85)";
+  x.lineWidth = 3; for (const k of [0.18, 0.36, 0.55, 0.75]) { x.beginPath(); x.moveTo(6, 74); x.bezierCurveTo(120, 30 + k * 90, 320, 6 + k * 108, 512, 22 + k * 84); x.stroke(); }
+  x.lineWidth = 1.4; for (let i = 0; i < 34; i++) { const u = 40 + i * 14; x.beginPath(); x.moveTo(u, 0); x.lineTo(u + (i % 2 ? 9 : -7), 128); x.stroke(); }
+  x.restore(); edge(); x.lineWidth = 5; x.strokeStyle = "rgba(38,34,28,.95)"; x.stroke();
+  x.fillStyle = "#4a2f1c"; x.fillRect(418, 18, 34, 13); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
+}
+function buildDragonfly(red) {
+  const g = new THREE.Group(), mat = (c, r = 0.5) => new THREE.MeshStandardMaterial({ color: c, roughness: r, flatShading: true }), put = (geo, m, x, y, z, rx = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.rotation.x = rx; g.add(o); return o; };
+  const body = mat(red ? 0xc8341f : 0x3d6b3a), band = mat(red ? 0x8d1f14 : 0x2f86b8), dark = mat(0x2a2018), eye = mat(red ? 0x7a1c12 : 0x2f8f8a, 0.15);
+  put(new THREE.IcosahedronGeometry(0.075, 1), body, 0, 0, 0.1).scale.set(0.9, 1.05, 1.45);
+  put(new THREE.IcosahedronGeometry(0.05, 1), dark, 0, -0.005, 0.245);
+  for (const sx of [-1, 1]) put(new THREE.IcosahedronGeometry(0.048, 1), eye, sx * 0.036, 0.016, 0.26);
+  for (let i = 0; i < 9; i++) { const r = 0.03 - Math.abs(i - 6) * (i > 6 ? 0.004 : 0.0012); put(new THREE.CylinderGeometry(r, r * 0.94, 0.078, 7), i % 2 ? band : body, 0, -0.004 - i * 0.002, -0.03 - i * 0.076, Math.PI / 2); }
+  for (const sx of [-1, 1]) for (let i = 0; i < 3; i++) { const l = put(new THREE.CylinderGeometry(0.006, 0.004, 0.13, 4), dark, sx * 0.045, -0.085, 0.17 - i * 0.045, 0.5); l.rotation.z = sx * 0.5; }
+  const tex = veins(red ? "rgba(255,238,214,.34)" : "rgba(214,238,246,.34)"), wm = new THREE.MeshStandardMaterial({ map: tex, transparent: true, side: THREE.DoubleSide, roughness: 0.2, depthWrite: false, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.18 });
+  g.userData.wings = [];
+  for (const sx of [-1, 1]) for (const [z, len, w, sweep] of [[0.13, 0.56, 0.14, 0.1], [0.045, 0.54, 0.17, -0.12]]) {
+    const geo = new THREE.PlaneGeometry(len, w); geo.translate(len / 2, 0, 0); geo.rotateX(-Math.PI / 2);
+    const hinge = new THREE.Group(); hinge.position.set(sx * 0.03, 0.065, z); const wing = new THREE.Mesh(geo, wm); if (sx < 0) wing.scale.x = -1; wing.rotation.y = sx * sweep; hinge.add(wing); g.add(hinge); g.userData.wings.push({ hinge, sx, front: z > 0.1 });
+  }
+  return g;
+}
+// A large white: creamy wings with dark tips, and two dark spots on each front wing.
+function buildButterfly() {
+  const g = new THREE.Group(), dark = new THREE.MeshStandardMaterial({ color: 0x3a342c, roughness: 0.9, flatShading: true }), add = (geo, x, y, z, rx = 0, rz = 0) => { const o = new THREE.Mesh(geo, dark); o.position.set(x, y, z); o.rotation.set(rx, 0, rz); g.add(o); return o; };
+  add(new THREE.CapsuleGeometry(0.028, 0.3, 2, 6), 0, 0, 0, Math.PI / 2); add(new THREE.IcosahedronGeometry(0.036, 1), 0, 0.005, 0.2);
+  for (const sx of [-1, 1]) { add(new THREE.CylinderGeometry(0.004, 0.004, 0.2, 4), sx * 0.045, 0.05, 0.29, 1.1, -sx * 0.4); add(new THREE.IcosahedronGeometry(0.011, 0), sx * 0.082, 0.095, 0.375); }
+  const facet = (pts, tris, cols) => { const P = [], C = [], c = new THREE.Color(); tris.forEach((t, i) => { c.set(cols[i]); for (const k of t) { P.push(pts[k][0], 0, pts[k][1]); C.push(c.r, c.g, c.b); } }); const b = new THREE.BufferGeometry(); b.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); b.setAttribute("color", new THREE.Float32BufferAttribute(C, 3)); b.computeVertexNormals(); return b; };
+  const wm = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.8, emissive: 0xfff6e0, emissiveIntensity: 0.12 });
+  // points are [out from the body, forward]
+  const front = facet([[0, 0.1], [0.2, 0.27], [0.4, 0.34], [0.5, 0.27], [0.45, 0.1], [0.3, 0], [0, -0.02], [0.25, 0.28], [0.37, 0.09]], [[0, 1, 6], [1, 5, 6], [1, 7, 5], [7, 8, 5], [8, 4, 5], [1, 2, 7], [2, 3, 7], [3, 8, 7], [3, 4, 8]], [0xfffbef, 0xf3ecd8, 0xfffbef, 0xf7f1de, 0xefe6cd, 0xf3ecd8, 0x2c2823, 0x3b362f, 0x2c2823]);
+  const back = facet([[0, 0], [0.28, 0.02], [0.37, -0.1], [0.32, -0.25], [0.16, -0.31], [0, -0.16]], [[0, 1, 5], [1, 2, 5], [2, 3, 5], [3, 4, 5]], [0xf8f1da, 0xefe6c6, 0xf8f1da, 0xe9deb8]);
+  g.userData.wings = [];
+  for (const sx of [-1, 1]) { const hinge = new THREE.Group(); hinge.position.set(sx * 0.018, 0.02, 0); for (const f of [front, back]) { const w = new THREE.Mesh(f, wm); w.scale.x = sx; hinge.add(w); }
+    for (const [x, z] of [[0.2, 0.18], [0.23, 0.07]]) { const d = new THREE.Mesh(new THREE.CircleGeometry(0.026, 7), dark); d.material.side = THREE.DoubleSide; d.rotation.x = -Math.PI / 2; d.position.set(sx * x, 0.004, z); hinge.add(d); }
+    g.add(hinge); g.userData.wings.push({ hinge, sx, slow: true }); }
+  return g;
+}
+// A great white is dark on top and white underneath. The model is one colour, so the belly is painted from its shape.
+function whiteBelly(model) {
+  model.updateMatrixWorld(true); const box = worldBox(model), mid = lerp(box.min.y, box.max.y, 0.36), v = new THREE.Vector3(), n = new THREE.Vector3();
+  model.traverse((o) => { if (!o.isMesh) return; const p = o.geometry.attributes.position, N = o.geometry.attributes.normal, k = new Float32Array(p.count), q = new THREE.Matrix3().getNormalMatrix(o.matrixWorld);
+    for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); if (o.isSkinnedMesh) o.applyBoneTransform(i, v); v.applyMatrix4(o.matrixWorld); n.fromBufferAttribute(N, i).applyMatrix3(q).normalize(); k[i] = clamp(0.5 - n.y * 1.6 + (mid - v.y) / (box.max.y - box.min.y) * 3, 0, 1); }
+    o.geometry.setAttribute("belly", new THREE.BufferAttribute(k, 1));
+    for (const m of [].concat(o.material)) { m.onBeforeCompile = (sh) => {
+      sh.vertexShader = "attribute float belly; varying float vBelly;\n" + sh.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n vBelly = belly;");
+      sh.fragmentShader = "varying float vBelly;\n" + sh.fragmentShader.replace("#include <map_fragment>", "#include <map_fragment>\n float gr = dot(diffuseColor.rgb, vec3(.33)); diffuseColor.rgb = mix(vec3(gr) * vec3(.82, .92, 1.0), vec3(.86, .89, .9), smoothstep(.42, .62, vBelly));"); }; m.needsUpdate = true; } });
+}
+// Reeds beside a hovering insect, so its photograph shows where it lives.
+let reedRoot = null;
+function reedsBy(p) {
+  if (reedRoot) { scene.remove(reedRoot); reedRoot = null; } if (hab.id !== "pond" || p.a.move !== "hover") return;
+  reedRoot = new THREE.Group(); const s = p.span, stem = [0x7f9a4a, 0x68853c, 0x93a85a].map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.9, flatShading: true })), head = new THREE.MeshStandardMaterial({ color: 0x6b4527, roughness: 1, flatShading: true });
+  if (p.a.id === "butterfly") { // over a patch of meadow flowers
+    const petal = [0xe58ab0, 0xf4c542, 0xb48be0, 0xf2f0ea].map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.9, flatShading: true })), cone = new THREE.ConeGeometry(s * 0.1, s * 0.05, 7);
+    for (let i = 0; i < 70; i++) { const h = Math.max(s, p.base.y - s * (0.45 + rndIn(i + 40) * 1.3)), g = new THREE.Group(), st = new THREE.Mesh(new THREE.CylinderGeometry(s * 0.012, s * 0.018, h, 4), stem[i % 3]); st.position.y = h / 2; g.add(st);
+      const f = new THREE.Mesh(cone, petal[i % 4]); f.position.y = h; f.rotation.x = Math.PI + 0.25; f.castShadow = true; g.add(f); const eyeOf = new THREE.Mesh(new THREE.IcosahedronGeometry(s * 0.032, 0), petal[(i % 4) === 1 ? 3 : 1]); eyeOf.position.y = h + s * 0.03; g.add(eyeOf);
+      for (const r of [0, 2.2, 4.1]) { const l = new THREE.Mesh(new THREE.ConeGeometry(s * 0.05, h * 0.7, 3), stem[(i + 1) % 3]); l.position.set(Math.cos(r) * s * 0.07, h * 0.25, Math.sin(r) * s * 0.07); l.rotation.set(Math.sin(r) * 0.35, 0, -Math.cos(r) * 0.35); g.add(l); }
+      g.position.copy(p.base).addScaledVector(hab.right, (rndIn(i) - 0.5) * s * 6).addScaledVector(hab.dir, s * (rndIn(i + 20) * 5 - 0.3)).setY(0); reedRoot.add(g); }
+    scene.add(reedRoot); return; }
+  { // over the edge of the pond
+    const n = 30, pool = new THREE.Mesh(new THREE.CircleGeometry(s * 14, n), new THREE.MeshStandardMaterial({ color: 0x1f5c66, roughness: 0.3, metalness: 0.1, flatShading: true, envMapIntensity: 0.7 })); const q = pool.geometry.attributes.position; for (let i = 1; i < q.count - 1; i++) { const k = 0.86 + rndIn(i) * 0.2; q.setXY(i, q.getX(i) * k, q.getY(i) * k); } q.setXY(q.count - 1, q.getX(1), q.getY(1));
+    pool.rotation.x = -Math.PI / 2; pool.position.copy(p.base).addScaledVector(hab.dir, s * 7).setY(0.006); pool.receiveShadow = true; reedRoot.add(pool);
+    const pad = new THREE.MeshStandardMaterial({ color: 0x5f9a48, roughness: 0.8, flatShading: true, side: THREE.DoubleSide });
+    for (let i = 0; i < 12; i++) { const o = new THREE.Mesh(new THREE.CircleGeometry(s * (0.22 + rndIn(i + 9) * 0.25), 10, rndIn(i) * 6, 5.7), pad); o.rotation.x = -Math.PI / 2; o.position.copy(p.base).addScaledVector(hab.right, (rndIn(i + 30) - 0.5) * s * 8).addScaledVector(hab.dir, s * (0.6 + rndIn(i + 50) * 7)).setY(0.012); reedRoot.add(o); } }
+  for (let i = 0; i < 26; i++) { const side = i % 2 ? 1 : -1, x = side * s * (0.8 + rndIn(i) * 1.7), back = s * (0.6 + rndIn(i + 20) * 3), h = p.base.y + s * (0.5 + rndIn(i + 40) * 1.6), lean = (rndIn(i + 60) - 0.5) * 0.24, g = new THREE.Group();
+    const st = new THREE.Mesh(new THREE.ConeGeometry(s * 0.045, h, 4), stem[i % 3]); st.position.y = h / 2; st.castShadow = true; g.add(st);
+    if (i % 4 < 2) { const c = new THREE.Mesh(new THREE.CapsuleGeometry(s * 0.055, s * 0.32, 2, 7), head); c.position.y = h * 0.93; g.add(c); }
+    g.position.copy(p.base).addScaledVector(hab.right, x).addScaledVector(hab.dir, back).setY(0); g.rotation.z = lean; reedRoot.add(g); }
+  scene.add(reedRoot);
+}
+const rndIn = (i) => { const x = Math.sin(i * 91.7 + 4.1) * 43758.5; return x - Math.floor(x); };
 
 // The polar bear model came with no eyes or nose, so they are added here, in the model's own units.
 function addFace(model) {
@@ -192,7 +270,7 @@ export async function placeAnimal(a) {
   p.root.position.copy(p.base);
   p.face = hab.yaw + p.side * (Math.PI / 2 + (a.move === "perch" ? 1.1 : 0.45)); p.root.rotation.y = p.face;   // side on, turned a little towards the lens
   p.root.visible = false; p.fade = 0;
-  scene.add(p.root); pet = p;
+  scene.add(p.root); pet = p; reedsBy(p);
   scene.fog.density = hab.fogDensity * (p.d > 14 ? 0.45 : 1);
   // clear plants that would stand inside the animal or right in front of the lens
   const clear = Math.max(p.len, p.wide) * 0.55 + 0.05, zero = new THREE.Matrix4().makeScale(0, 0, 0), touched = new Set();
@@ -206,7 +284,7 @@ export async function placeAnimal(a) {
   view.camH = land ? clamp(p.tall * 0.62, 0.07, 1.25) : clamp(p.base.y * 0.8, 0.3, 1.6);
   if (land && p.tall < p.span * 0.3) view.camH = Math.max(view.camH, p.span * 0.24);   // look down a little on long flat animals
   if (sea) view.camH = Math.max(view.camH, 0.5);
-  if (a.move === "hover") view.camH = p.base.y + p.d * 0.32;   // look down a little on insects, so the wings show
+  if (a.move === "hover") view.camH = p.base.y + p.d * (a.id === "butterfly" ? 0.36 : 0.3);   // look down a little on insects, so the wings show
   scene.backgroundBlurriness = p.d < 3 ? 0.1 : 0.03;
   if (a.id === "manta_ray") { p.base.y = p.d * 0.34; p.root.position.y = p.base.y; view.camH = 0.6; view.lookH = p.base.y; }
   view.lookH = p.base.y + (land ? p.tall * 0.5 : 0);
@@ -217,7 +295,7 @@ export async function placeAnimal(a) {
   const g = scene.children.find((o) => o.geometry && o.geometry.type === "RingGeometry"), k = (p.d < 1.5 ? 6 : p.d < 4 ? 2.5 : 1) * 40 / hab.M.ground.tileSizeM;
   if (g) for (const t of [g.material.map, g.material.normalMap, g.material.roughnessMap]) t.repeat.set(k, k);
   frameFor(p);
-  view.zoom = view.zoomTo = 0; view.aimX = view.aimY = 0; view.sway = 0; view.pan = null; spot = null;
+  view.zoom = view.zoomTo = 0; view.aimX = view.aimY = 0; view.sway = 0; view.pan = null; clearSigns();
   // start looking a little off to one side: the lens finds the animal as the clues come in
   view.offYaw = (Math.random() < 0.5 ? -1 : 1) * 0.5; view.offPitch = 0;
   return p;
@@ -236,19 +314,61 @@ export function showEmpty() { removePet(); view.fovWide = view.fovTele = 40; vie
 export function setZoom(z) { view.zoomTo = clamp(z, 0, 1); }
 export function reveal() { if (pet) { pet.glimpse = 0; pet.enter = 0.001; pet.root.visible = true; pet.fade = 0.001; setFade(pet, 0); } }
 // A blurred shape crosses the view, as a reward for reading a sign correctly.
-export function glimpse() { if (pet) { pet.glimpse = 0.001; pet.root.visible = true; pet.fade = 0; } }
+export function glimpse(secs = 1.5) { if (pet) { pet.pass = secs; pet.glimpse = 0.001; pet.root.visible = true; pet.fade = 0; } }
 export const glimpsing = () => !!(pet && pet.glimpse);
 
-// ----- a sign hidden somewhere in the scene, for the player to find by looking around
-let spot = null;
-export function hideSign() {
-  const f = view.fovWide * D2R, hw = Math.atan(Math.tan(f / 2) * camera.aspect), from = view.aimX, side = from > 0.25 ? -1 : from < -0.25 ? 1 : Math.random() < 0.5 ? -1 : 1;
-  const a = clamp(from + side * hw * (0.55 + Math.random() * 0.75), -0.6, 0.6), d = 3.2 + Math.random() * 2, yaw = view.baseYaw + a, floor = hab.M.underwater || Math.random() < 0.6;
-  spot = new THREE.Vector3(hab.camPos.x + Math.sin(yaw) * d, floor ? Math.max(0.12, view.camH - d * Math.tan(f * 0.2)) : view.camH + d * 0.05, hab.camPos.z + Math.cos(yaw) * d); spot.a = a;
+// ----- signs and ordinary things lying in the scene, for the player to find by looking around
+let signs = [], signRoot = null;
+const artTex = new Map(), PATCH = { woodland: 0x6e5236, pond: 0x77603c, savannah: 0xb48d58, reef: 0xd9c79a, rainforest: 0x5d4830, polar: 0xdfeaf2 };
+function artTexture(key, svgText, print) {
+  const id = key + (print ? hab.id : ""); if (artTex.has(id)) return artTex.get(id);
+  const c = document.createElement("canvas"); c.width = c.height = 256; const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; artTex.set(id, t);
+  if (print) { const dark = hab.id === "polar" ? "#8fabc0" : hab.id === "reef" ? "#9c8658" : hab.id === "savannah" ? "#7a5a30" : "#33240f"; svgText = svgText.replace(/#4a3825|#6b5338|#8a7050/g, dark); }
+  const im = new Image(); im.onload = () => { c.getContext("2d").drawImage(im, 0, 0, 256, 256); t.needsUpdate = true; };
+  im.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 64 64">${svgText}</svg>`);
+  return t;
 }
-export function clearSign() { spot = null; }
-export function signAt() { if (!spot) return null; _v.copy(spot).project(camera); return { x: _v.x, y: _v.y }; }
-export function panTo(what) { view.pan = what === "sign" && spot ? { x: spot.a, y: 0 } : { x: 0, y: 0 }; }
+// a low bank of bare earth, sand or snow, tipped towards the lens so a print in it can be read
+function bank(size, col) {
+  const n = 11, top = [], low = [], tilt = 25 * D2R, r = size * 0.72, P = [], idx = [];
+  for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2, k = r * (0.92 + 0.16 * Math.sin(i * 2.4)); const x = Math.cos(a) * k * 1.12, u = Math.sin(a) * k;
+    top.push([x, (u + r) * Math.sin(tilt) + size * 0.04, -u * Math.cos(tilt)]); low.push([x * 1.5, -0.01, -u * Math.cos(tilt) * 1.35 + (u < 0 ? size * 0.12 : -size * 0.3)]); }
+  const mid = [0, r * Math.sin(tilt) + size * 0.04, 0];
+  for (let i = 0; i < n; i++) { const j = (i + 1) % n; P.push(...mid, ...top[i], ...top[j], ...top[i], ...low[i], ...low[j], ...top[i], ...low[j], ...top[j]); }
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); g.computeVertexNormals();
+  const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: col, flatShading: true, roughness: 1, side: THREE.DoubleSide })); m.receiveShadow = true;
+  return { m, mid, tilt };
+}
+export function hideSigns(list) {
+  clearSigns(); signRoot = new THREE.Group(); scene.add(signRoot);
+  const f = view.fovWide * D2R, hw = Math.atan(Math.tan(f / 2) * camera.aspect), pitch = Math.atan2(view.lookH - view.camH, pet ? pet.d : 10), reach = clamp(hw * 1.25, 0.42, 0.62), gap = (reach * 2) / Math.max(1, list.length - 1);
+  // at least one end of the row is out of view, so there is always some looking to do
+  signs = list.map((it, i) => {
+    const a = clamp(-reach + gap * i + (Math.random() - 0.5) * gap * 0.3, -0.62, 0.62), down = f * (0.2 + Math.random() * 0.09) - pitch;
+    const d = clamp(view.camH / Math.tan(Math.max(0.05, down)), 0.35, 7), size = 2 * d * Math.tan(f / 2) * (it.print ? 0.27 : 0.21) * Math.min(1, camera.aspect * 1.25), yaw = view.baseYaw + a;
+    const g = new THREE.Group(); g.position.set(hab.camPos.x + Math.sin(yaw) * d, 0, hab.camPos.z + Math.cos(yaw) * d); g.rotation.y = yaw + Math.PI;
+    const mat = new THREE.MeshBasicMaterial({ map: artTexture(it.key, it.svg, it.print), transparent: true, alphaTest: 0.02, toneMapped: false, fog: false, color: hab.M.underwater ? 0xc4e4ea : 0xf2ece0, side: THREE.DoubleSide });
+    const pl = new THREE.Mesh(new THREE.PlaneGeometry(size, size), mat);
+    if (it.print) { const b = bank(size, PATCH[hab.id]); g.add(b.m); pl.position.set(0, b.mid[1] + Math.cos(b.tilt) * size * 0.012, b.mid[2] + Math.sin(b.tilt) * size * 0.012); pl.rotation.x = -(Math.PI / 2 - b.tilt); pl.scale.setScalar(0.92); mat.color.set(0xffffff); }
+    else { const tip = -0.12; pl.position.y = size * 0.45; pl.rotation.x = tip; pl.rotation.z = (Math.random() - 0.5) * 0.12;
+      const sh = new THREE.Mesh(new THREE.CircleGeometry(size * 0.46, 20), new THREE.MeshBasicMaterial({ color: 0x0c0a06, transparent: true, opacity: 0.3, depthWrite: false })); sh.rotation.x = -Math.PI / 2; sh.scale.y = 0.45; sh.position.y = 0.006 + d * 0.001; g.add(sh); }
+    g.add(pl); signRoot.add(g);
+    return { g, a, size, sign: it.sign, mid: new THREE.Vector3(g.position.x, size * (it.print ? 0.34 : 0.42), g.position.z), d };
+  });
+  // nothing may stand in front of them
+  const zero = new THREE.Matrix4().makeScale(0, 0, 0), touched = new Set();
+  for (const sp of hab.spots) for (const s of signs) {
+    const dx = sp.pos.x - hab.camPos.x, dz = sp.pos.z - hab.camPos.z, along = dx * Math.sin(view.baseYaw + s.a) + dz * Math.cos(view.baseYaw + s.a), across = Math.abs(dx * Math.cos(view.baseYaw + s.a) - dz * Math.sin(view.baseYaw + s.a));
+    if (along > 0 && along < s.d + s.size && across < s.size * 0.6 + 0.35) { sp.im.setMatrixAt(sp.i, zero); touched.add(sp.im); }
+  }
+  touched.forEach((im) => (im.instanceMatrix.needsUpdate = true));
+}
+export function clearSigns() { if (signRoot) { signRoot.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); scene.remove(signRoot); } signRoot = null; signs = []; }
+export function dropSign(i) { if (signs[i]) signs[i].leave = 0.001; }                       // an ordinary thing that has been looked at
+export function setSign(i) { if (i !== null && signs[i]) signs[i].take = 0.001; }              // the sign itself, picked up
+export function signAt(i) { const s = signs[i]; if (!s) return null; _v.copy(s.mid).project(camera); return { x: _v.x, y: _v.y, r: (s.size / (2 * s.d * Math.tan(view.fov * D2R / 2))) * canvas.clientHeight }; }
+function moveSigns(dt) { for (const s of signs) { if (s.leave && s.leave < 1) { s.leave = Math.min(1, s.leave + dt * 3); s.g.scale.setScalar(Math.max(0.001, 1 - ease(s.leave))); } if (s.take && s.take < 1) { s.take = Math.min(1, s.take + dt * 2.6); const k = 1 + 0.5 * ease(s.take); s.g.scale.setScalar(k); s.g.position.y = s.size * 0.25 * ease(s.take); } } }
+export function panTo(what) { const s = signs.find((x) => x.sign); view.pan = what === "sign" && s ? { x: s.a, y: 0 } : { x: 0, y: 0 }; }
 export function setSway(s) { view.sway = s; }
 export function nudge(dx, dy) { // finger drag, in fractions of the viewfinder
   view.pan = null; const f = view.fov * D2R; view.aimX = clamp(view.aimX - dx * f * camera.aspect, -0.6, 0.6); view.aimY = clamp(view.aimY + dy * f, -0.4, 0.4);
@@ -269,7 +389,7 @@ function animate(p, dt, t) {
   if (p.mixer) p.mixer.update(dt);
   if (p.fade > 0 && p.fade < 1) { p.fade = Math.min(1, p.fade + dt / 0.9); setFade(p, ease(p.fade)); }
   const pos = p.root.position, b = p.base;
-  if (p.glimpse) { p.glimpse += dt / 1.5; if (p.glimpse >= 1) { p.glimpse = 0; p.root.visible = false; pos.copy(b); return; }
+  if (p.glimpse) { p.glimpse += dt / (p.pass || 1.5); if (p.glimpse >= 1) { p.glimpse = 0; p.root.visible = false; pos.copy(b); return; }
     const k = p.glimpse, w = view.baseYaw + view.aimX, far = p.d * 1.5, x = (k - 0.5) * 2.6 * p.span * p.side; if (p.acts.run || p.acts.gallop) play(p, p.acts.gallop ? "gallop" : "run", 0.05);
     pos.set(hab.camPos.x + Math.sin(w) * far + Math.cos(w) * x, b.y + Math.abs(Math.sin(k * 14)) * p.tall * 0.06, hab.camPos.z + Math.cos(w) * far - Math.sin(w) * x); p.root.rotation.y = w + p.side * Math.PI / 2; setFade(p, Math.sin(k * Math.PI)); return; }
   if (p.enter) { p.enter = Math.min(1, p.enter + dt / 1.5); const k = 1 - ease(p.enter), land = ["stand", "graze", "hop"].includes(a.move);
@@ -279,7 +399,7 @@ function animate(p, dt, t) {
   if (a.move === "graze") { if (p.t > p.next) { p.next = p.t + 4 + Math.random() * 4; const opts = ["idle", "eating", "idle_2", "idle_headlow", "idle_2_headlow", "survey"].filter((n) => p.acts[n]); play(p, opts[Math.floor(Math.random() * opts.length)], 0.8); } }
   else if (a.move === "hop") { if (p.t > p.next && p.acts.frog_idle) { p.next = p.t + 5; } p.turn.scale.y = p.turn.scale.x * (1 + 0.03 * Math.sin(t * 3)); }
   else if (a.move === "stand" || a.move === "perch") { p.turn.scale.y = p.turn.scale.x * (1 + 0.008 * Math.sin(t * 1.7)); p.root.rotation.y = p.face + 0.05 * Math.sin(t * 0.4); }
-  else if (a.move === "hover") { pos.set(b.x + hab.right.x * 0.4 * p.span * Math.sin(t * 0.9), b.y + 0.2 * p.span * Math.sin(t * 2.3), b.z + hab.right.z * 0.4 * p.span * Math.sin(t * 0.9)); p.root.rotation.z = 0.12 * Math.sin(t * 1.4); if (!p.mixer) p.turn.scale.y = p.turn.scale.x * (1 + 0.25 * Math.sin(t * 38)); }
+  else if (a.move === "hover") { pos.set(b.x + hab.right.x * 0.4 * p.span * Math.sin(t * 0.9), b.y + 0.2 * p.span * Math.sin(t * 2.3), b.z + hab.right.z * 0.4 * p.span * Math.sin(t * 0.9)); p.root.rotation.z = 0.12 * Math.sin(t * 1.4); const W = p.turn.children[0].userData.wings; if (W) for (const w of W) w.hinge.rotation.z = w.slow ? w.sx * (0.42 + 0.5 * Math.sin(t * 11)) : w.sx * (0.1 + 0.16 * Math.sin(t * 46 + (w.front ? 0 : 1.6))); else if (!p.mixer) p.turn.scale.y = p.turn.scale.x * (1 + 0.25 * Math.sin(t * 38)); }
   else if (a.move === "fly") { const r = p.len * 0.45, ang = t * 0.55; pos.set(b.x + hab.right.x * r * Math.sin(ang), b.y + 0.4 * Math.sin(ang * 2), b.z + hab.right.z * r * Math.sin(ang)); p.root.rotation.y = hab.yaw + (Math.cos(ang) > 0 ? 1 : -1) * (Math.PI / 2 - 0.3); p.root.rotation.z = 0.25 * Math.sin(ang * 2); }
   else if (a.move === "swim") { const r = p.len * 0.3, ang = t * (a.m > 3 ? 0.22 : 0.45); pos.set(b.x + hab.right.x * r * Math.sin(ang), b.y + p.tall * 0.25 * Math.sin(t * 0.7), b.z + hab.right.z * r * Math.sin(ang));
     p.root.rotation.y = hab.yaw + (Math.cos(ang) > 0 ? 1 : -1) * (Math.PI / 2 - 0.4) * Math.min(1, Math.abs(Math.cos(ang)) * 4) ; if (!p.mixer) p.turn.rotation.y = (p.turn.userData.y0 ??= p.turn.rotation.y) + 0.09 * Math.sin(t * 4); }
@@ -301,6 +421,7 @@ function frame() {
   const dt = Math.min(clock.getDelta(), 0.1), t = clock.elapsedTime;
   if (!scene) return;
   if (pet) animate(pet, dt, t);
+  if (signs.length) moveSigns(dt);
   view.zoom += (view.zoomTo - view.zoom) * Math.min(1, dt * 2.2);
   const z = ease(view.zoom);
   view.fov = lerp(view.fovWide, view.fovTele, z); camera.fov = view.fov; camera.updateProjectionMatrix();

@@ -172,3 +172,4 @@ body[data-screen=play]::after{content:"";position:fixed;left:0;right:0;top:0;hei
   .res{bottom:auto;top:50%;transform:translate(110%,-50%)}.res.show{transform:translateY(-50%)}
 }
 @media (min-aspect-ratio:1/1) and (max-height:31rem){#home .logo{top:.8rem;font-size:2.4rem;justify-content:center;pointer-events:none}.bottom{top:auto;bottom:.4rem}}
+.legs b{text-align:right}.legs small{display:block;font:600 .72rem "Outfit",sans-serif;color:#5b6f8f;white-space:nowrap}

@@ -51,7 +51,19 @@ const tuft = (a, b) => L("#7a5a3a", 4, "M4 52L60 40") + ["M18 46Q14 26 22 10", "
 const eggs = (c, d, n) => (n ? G("#8a6b42", "4,44 18,34 46,34 60,44 48,58 16,58") + L("#6a4f2e", 2, "M8 46L56 50M12 54L52 42") : "") + [[20, 36], [44, 36], [32, 32]].map(([x, y]) => E(c, x, y, 10, 13) + E(d, x + 2, y + 3, 7, 9)).join("");
 const bone = L("#f3ead6", 6, "M14 48L48 18") + [[12, 46], [16, 51], [46, 15], [51, 19]].map(([x, y]) => E("#f3ead6", x, y, 4.6)).join("");
 const lens = (inner) => E("#ffffffcc", 28, 28, 22) + `<g transform="translate(6 6) scale(.68)">${inner}</g>` + L("#4a3825", 4, "M44 44L58 58") + `<circle cx="28" cy="28" r="22" fill="none" stroke="#4a3825" stroke-width="4"/>`;
+const cutStem = L("#5f8f3c", 3.4, "M14 60L18 30M26 60L25 22M40 60L39 27M50 60L47 36") + [[18, 30], [25, 22], [39, 27], [47, 36]].map(([x, y]) => E("#dcebb5", x, y, 3.2, 2)).join("") + leaf("#6dbb55", "#418d3f", 26, 44, 55, 0.9) + leaf("#5fae4d", "#3f8a3c", 40, 48, -50, 0.8);
+const rib = L("#f3ead6", 3.4, "M8 34H46") + [16, 23, 30, 37].map((x, i) => L("#f3ead6", 2.6, `M${x} ${20 + i * 2.5}Q${x + 3} 34 ${x} ${48 - i * 2.5}`)).join("") + G("#f3ead6", "44,34 58,22 55,34 58,46") + G("#e3d8bd", "10,24 2,34 10,44 16,34") + E("#4a3825", 8, 32, 1.8);
+const wing = (x, y, r) => `<g transform="translate(${x} ${y}) rotate(${r})">${P("#dfeef2", "M0 0Q6 -10 24 -8Q30 -2 22 3Q8 5 0 0")}${L("#7f9aa3", 1.2, "M0 0Q12 -4 26 -4M6 -2L14 2M12 -4L20 1")}</g>`;
+const berry = [[40, 44], [50, 40], [47, 51]].map(([x, y]) => E("#8e2440", x, y, 5.4) + E("#c65070", x - 1.6, y - 1.8, 1.7)).join("") + L("#4f7a38", 2.4, "M44 36L50 28");
+const bloom = L("#4f9a42", 3.6, "M32 62V34") + [0, 60, 120, 180, 240, 300].map((r) => `<g transform="rotate(${r} 32 24)">${G("#f2a9c4", "32,24 25,10 32,5")}${G("#dd7ba3", "32,24 39,10 32,5")}</g>`).join("") + E("#f6c445", 32, 24, 6);
+const half = (a, b) => `<g transform="translate(-2 10) scale(.62)">${a}</g><g transform="translate(26 14) scale(.62)">${b}</g>`;
 export const SIGNS = {
+  nibbled: cutStem, fishbone: rib, bugwings: wing(8, 26, 8) + wing(26, 46, -14) + wing(30, 22, 30) + L("#3b3f45", 2, "M14 50l8-4M18 54l2-8"), boneberry: half(bone, "") + `<g transform="translate(2 2)">${berry}</g>`,
+  bloom, wingbloom: half(bloom, wing(4, 24, 8) + wing(18, 44, -14)), weed: weed("#2f8f6b", "#58b884", "#27795b") + G("#f3ecda", "12,10 26,4 24,14") + G("#f3ecda", "30,2 42,2 36,12"), plankton: LIFE["Animal plankton"], krill: LIFE.Krill,
+  oneegg: E("#e9e0c6", 32, 36, 16, 21) + E("#fffaf0", 27, 28, 6, 9) + L("#8a7a58", 2, "M24 22l6 5 4-6 6 6"), barkeggs: G("#8a6239", "8,4 56,4 54,60 10,60") + G("#6f4c2a", "42,4 56,4 54,60 44,60") + E("#fffaf0", 24, 34, 8.500, 9.500) + E("#fffaf0", 40, 38, 8.500, 9.500) + L("#8a7a58", 1.8, "M35 34l4 3 3-4 4 4"),
+  nymph: G("#7a6a45", "26,18 38,18 42,34 36,56 28,56 22,34") + G("#5f5234", "38,18 42,34 36,56 32,40") + E("#8c7a50", 32, 13, 9, 7) + E("#2a2418", 25, 11, 3) + E("#2a2418", 39, 11, 3) + L("#5f5234", 2.6, "M25 24L10 16M23 30L7 32M24 36L10 48M39 24L54 16M41 30L57 32M40 36L54 48M30 56l-3 6M34 56l3 6"),
+  pins: [[8, 44], [15, 50], [20, 40], [27, 46], [32, 36], [39, 42], [44, 31], [51, 37], [56, 26]].map(([x, y]) => E("#4a3825", x, y, 2.6, 3.6)).join("") + [[10, 28], [17, 33], [23, 24], [29, 29], [35, 20], [41, 25], [47, 15], [53, 20]].map(([x, y]) => E("#4a3825", x, y, 2.6, 3.6)).join(""),
+  shed: P("#e6e2cdcc", "M6 26Q18 10 34 20Q48 28 58 16Q56 34 40 36Q22 36 10 44Z") + L("#b9b394", 1.4, "M14 24l6 12M22 19l6 16M31 20l5 15M40 25l3 10M48 25l1 8") + L("#5da646", 6, "M16 56Q30 46 38 54T56 50"),
   hoof2: hoof(true), hoof1: hoof(false), paw: paw(true), pawbig: paw(true, true), catpaw: paw(false, true),
   bigfoot: E("#4a3825", 32, 34, 22, 25) + E("#6b5338", 32, 36, 14, 17) + [14, 23, 32, 41, 50].map((x) => E("#8a7050", x, 12 + Math.abs(x - 32) * 0.35, 3.4)).join(""),
   birdfoot: L("#4a3825", 4.4, "M32 54V34L16 14M32 34V8M32 34L48 14"), drag: L("#4a3825", 9, "M6 50Q22 30 34 38T60 18") + L("#4a3825", 3, "M12 34l-4-7M24 24l-3-8M30 52l4 7M46 40l6 6"),
@@ -73,5 +85,24 @@ export const SIGNS = {
   meatteeth: G("#e79b93", "6,14 58,14 58,24 6,24") + ["8,24 18,24 14,38", "20,24 30,24 25,54", "34,24 44,24 39,54", "46,24 56,24 51,38"].map((p) => G("#fffaf0", p)).join(""), flatteeth: G("#e79b93", "6,14 58,14 58,24 6,24") + [8, 21, 34, 47].map((x) => G("#fffaf0", `${x},24 ${x + 10},24 ${x + 9},44 ${x + 1},44`) + L("#d9ccb0", 1.4, `M${x + 3} 39h4`)).join(""),
   bothteeth: G("#e79b93", "6,14 58,14 58,24 6,24") + G("#fffaf0", "8,24 18,24 13,52") + [21, 34, 47].map((x) => G("#fffaf0", `${x},24 ${x + 10},24 ${x + 9},42 ${x + 1},42`)).join(""), bark: G("#8a6239", "16,4 48,4 46,60 18,60") + G("#6f4c2a", "36,4 48,4 46,60 38,60") + L("#f1ddb8", 3.6, "M22 18l6 22M29 16l6 24M36 18l5 21"), sound: E("#f2c14e", 14, 32, 6) + L("#f2c14e", 4, "M26 20q8 12 0 24M36 12q14 20 0 40M46 5q20 27 0 54"), shadow: E("#10202a88", 32, 40, 28, 9) + L("#dff1fa", 3, "M6 22q7-6 14 0t14 0t14 0t14 0"), leaves: LIFE["Bramble leaves"], bamboo: LIFE.Bamboo, shells: LIFE.Mussel, magnify: lens(paw(true)),
 };
+// Ordinary things lying about, which no animal left behind.
+export const ODDMENTS = {
+  stone: G("#9a948a", "6,50 12,30 30,20 50,28 60,50 34,58") + G("#7b756c", "34,58 60,50 50,28 38,40") + G("#b8b2a7", "12,30 30,20 38,40 18,44"),
+  mushroom: G("#efe3cc", "26,32 38,32 41,60 23,60") + G("#d6c6a6", "33,32 38,32 41,60 34,60") + G("#a9502f", "6,34 14,16 32,8 50,16 58,34 32,38") + G("#8a3d22", "58,34 32,38 36,10 50,16") + E("#f3e3cf", 22, 22, 3.4, 2.6) + E("#f3e3cf", 38, 18, 3, 2.2) + E("#f3e3cf", 44, 28, 2.6, 2),
+  stick: L("#7a5a3a", 6, "M4 48L60 28") + L("#7a5a3a", 4, "M26 40L34 20M42 34L54 44") + L("#a07c52", 2, "M6 46L58 27"),
+  leaf: G("#c98a35", "6,52 14,26 34,12 58,10 52,34 34,50") + G("#a96c25", "6,52 58,10 52,34 34,50") + L("#7d4d18", 2, "M2 58L56 12M20 44l-2-14M32 34l0-14M28 38l14 2"),
+  pod: G("#8b5a2f", "6,40 16,24 34,18 56,22 60,30 44,34 26,44 12,50") + G("#6e4422", "12,50 26,44 44,34 60,30 56,38 36,48") + [[20, 33], [32, 27], [45, 25]].map(([x, y]) => E("#a87443", x, y, 4, 3)).join(""),
+  reed: L("#6f8f45", 3.4, "M20 62Q22 34 14 10M34 62Q34 30 40 4M46 62Q44 40 54 22") + G("#6b4527", "36,8 44,8 43,26 36,26"),
+  ice: G("#e6f3fa", "8,50 16,24 34,10 52,22 58,48 34,58") + G("#b8d8e8", "34,58 58,48 52,22 38,34") + G("#ffffff", "16,24 34,10 38,34 20,38"),
+  seagrass: LIFE["Sea grass"],
+};
+const ODD_NAMES = { stone: "a stone", mushroom: "a mushroom", stick: "a stick", leaf: "a fallen leaf", pod: "a seed pod", reed: "a clump of reeds", ice: "a lump of ice", seagrass: "sea grass" };
+export const ODD_BY = { woodland: ["stone", "mushroom", "stick", "leaf"], pond: ["stone", "stick", "reed", "leaf"], savannah: ["stone", "stick", "pod"], reef: ["stone", "seagrass", "stick"], rainforest: ["stone", "mushroom", "stick", "leaf"], polar: ["stone", "ice"] };
+export const oddName = (k) => ODD_NAMES[k];
+// Prints are pressed into a patch of ground. Everything else stands up in the scene.
+export const PRINTS = ["hoof1", "hoof2", "paw", "pawbig", "catpaw", "bigfoot", "birdfoot", "drag", "pins"];
+// Signs that are something the animal does, not something it leaves: these are watched for, not searched for.
+export const WATCH = ["spine", "puff", "bubbles", "holes", "milk", "beak", "fin", "chain", "magnify", "damp", "legs6", "arms", "sound", "shadow", "soft"];
+export const picture = (k) => (SIGNS[k] || ODDMENTS[k] || SIGNS.magnify);
 export const sign = (k) => svg(SIGNS[k] || SIGNS.magnify);
 export const life = (name) => (LIFE[name] ? svg(LIFE[name]) : "");

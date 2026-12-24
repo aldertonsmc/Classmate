@@ -64,13 +64,13 @@ export const ANIMALS = [
     fact: "A frog starts life as a tadpole with a tail and gills. It grows legs and lungs as it changes.",
     adapt: { q: "A frog has long, strong back legs and webbed feet. What are they for?", opts: ["Jumping far and swimming well", "Digging deep burrows", "Climbing tall trees"], a: 0 } }),
   A("dragonfly", "Hawker dragonfly", "pond", 0.1, "insect", "shell", "carnivore", "meta", "air", 6, "hover", {
-    eats: "midges, flies and mosquitoes", role: "predator",
+    eats: "midges, flies and mosquitoes", role: "both",
     track: "An empty brown case clinging to a reed, split open down the back.",
     verb: "hovered", line: "The dragonfly ___ over the water, hanging in one spot.", not: ["plodded", "burrowed"],
     fact: "A dragonfly lives under water as a nymph for a year or more before it ever flies.",
     adapt: { q: "A dragonfly's huge eyes cover most of its head. How does that help it?", opts: ["It can see prey in almost every direction", "It can see in the dark", "It scares away fish"], a: 0 } }),
   A("dragonfly_red", "Common darter", "pond", 0.06, "insect", "shell", "carnivore", "meta", "air", 6, "hover", {
-    eats: "small flying insects", role: "predator",
+    eats: "small flying insects", role: "both",
     track: "A flash of red that keeps coming back to the same sunny twig.",
     verb: "darted", line: "The darter ___ out from its twig, snatched a fly and zipped back.", not: ["lumbered", "waddled"],
     fact: "Darters sit on a favourite perch in the sun and dash out to grab passing insects.",
@@ -131,13 +131,13 @@ export const ANIMALS = [
     verb: "drifted", line: "The lionfish ___ along the reef wall with its spines spread wide.", not: ["galloped", "scuttled"],
     fact: "The long spines on a lionfish carry venom. Its bold stripes are a warning to stay away.",
     adapt: { q: "A lionfish has bright stripes that are easy to see. Why would that help it?", opts: ["They warn predators that it is venomous", "They help it hide", "They keep it warm"], a: 0 } }),
-  A("shark", "Great white shark", "reef", 4.5, "fish", "wetscales", "carnivore", "live", "gills", 0, "swim", {
-    eats: "seals, fish and sea birds", role: "predator",
+  A("shark", "Great white shark", "reef", 4.5, "fish", "rough", "carnivore", "live", "gills", 0, "swim", {
+    eats: "seals, fish and sea birds", role: "none",
     track: "A tall grey fin cutting the surface, and every other fish suddenly gone.",
     verb: "cruised", line: "The shark ___ past, slow and steady, watching us with one dark eye.", not: ["fluttered", "hopped"],
     fact: "A shark's skeleton is made of bendy cartilage, like your ears, and it grows new teeth all its life.",
     adapt: { q: "A shark is dark on top and white underneath. How does that help it hunt?", opts: ["From above it blends with deep water, from below with the bright surface", "It keeps it warm", "It helps it float"], a: 0 } }),
-  A("manta_ray", "Manta ray", "reef", 5.0, "fish", "wetscales", "carnivore", "live", "gills", 0, "swim", {
+  A("manta_ray", "Manta ray", "reef", 5.0, "fish", "rough", "carnivore", "live", "gills", 0, "swim", {
     eats: "plankton, tiny animals that drift in the sea", role: "both",
     track: "A huge diamond shadow sliding over the sand.",
     verb: "soared", line: "The manta ray ___ overhead on wings wider than a car.", not: ["scurried", "stomped"],
@@ -168,19 +168,19 @@ export const ANIMALS = [
     fact: "A jellyfish has no brain, no heart and no bones. Its body is mostly water.",
     adapt: { q: "A jellyfish trails long stinging tentacles. What are they for?", opts: ["Catching food and keeping predators away", "Steering", "Holding on to rocks"], a: 0 } }),
   A("starfish", "Starfish", "reef", 0.6, "echinoderm", "spiny", "carnivore", "larva", "none", 5, "crawl", {
-    eats: "mussels, clams and oysters", role: "predator",
+    eats: "mussels, clams and oysters", role: "both",
     track: "Empty mussel shells pulled wide open on the sea bed.",
     verb: "crept", line: "The starfish ___ over the rock on hundreds of tiny tube feet.", not: ["galloped", "swooped"],
     fact: "If a starfish loses an arm, it can grow a new one.",
     adapt: { q: "Under each arm a starfish has rows of tiny suckers. What do they do?", opts: ["Grip the rocks and pull open shells", "Help it breathe air", "Make it glow"], a: 0 } }),
   A("dolphin", "Bottlenose dolphin", "reef", 2.8, "mammal", "skin", "carnivore", "live", "lungs", 0, "swim", {
-    eats: "fish and squid", role: "predator",
+    eats: "fish and squid", role: "both",
     track: "Clicks and whistles under water, and a puff of spray at the surface.",
     verb: "leapt", line: "The dolphin ___ clear of the water and dived back in.", not: ["trudged", "scuttled"],
     fact: "A dolphin finds fish by making clicks and listening for the echo. It breathes through a blowhole.",
     adapt: { q: "A dolphin has a blowhole on top of its head. Why is it there?", opts: ["So it can breathe air quickly at the surface", "To squirt water at fish", "To smell food"], a: 0 } }),
   A("whale", "Humpback whale", "reef", 14, "mammal", "skin", "carnivore", "live", "lungs", 0, "swim", {
-    eats: "krill and small fish", role: "predator",
+    eats: "krill and small fish", role: "none",
     track: "A fountain of mist far out to sea, and a long song that carries for miles.",
     verb: "surged", line: "The whale ___ up from the deep and blew a tall cloud of spray.", not: ["scuttled", "fluttered"],
     fact: "A humpback swims thousands of kilometres each year from cold seas, where it feeds, to warm seas, where its calf is born.",
@@ -210,10 +210,10 @@ export const ANIMALS = [
     verb: "clung", line: "The tree frog ___ to the wet leaf with its sticky toes.", not: ["galloped", "soared"],
     fact: "A red-eyed tree frog sleeps all day with its eyes shut. If something disturbs it, it flashes its red eyes to startle the attacker.",
     adapt: { q: "A tree frog has round sticky pads on its toes. What are they for?", opts: ["Gripping wet leaves and branches", "Tasting food", "Digging holes"], a: 0 } }),
-  A("gecko", "Day gecko", "rainforest", 0.25, "reptile", "dryscales", "carnivore", "egg", "lungs", 4, "stand", {
+  A("gecko", "Day gecko", "rainforest", 0.25, "reptile", "dryscales", "omnivore", "egg", "lungs", 4, "stand", {
     eats: "insects, spiders and sweet nectar", role: "both",
     track: "A papery shed skin stuck to a branch, and a tail left twitching on its own.",
-    verb: "scurried", line: "The gecko ___ up the trunk and froze, flat against the bark.", not: ["lumbered", "soared"],
+    verb: "scurried", line: "The gecko ___ over the ground and froze, flat and still.", not: ["lumbered", "soared"],
     fact: "A gecko can drop its tail to escape a predator. A new one grows back.",
     adapt: { q: "A gecko can drop its tail when it is grabbed. How does that help it?", opts: ["The predator is left holding the tail while the gecko escapes", "It runs faster without it", "The tail grows into a new gecko"], a: 0 } }),
   // ---------- polar
@@ -236,7 +236,7 @@ export const ANIMALS = [
     fact: "A fur seal has small ear flaps and can turn its back flippers forward to walk on land.",
     adapt: { q: "A seal's body is smooth and shaped like a torpedo. What is that shape called and why is it useful?", opts: ["Streamlined: it slips through water easily", "Camouflaged: it hides on rocks", "Insulated: it stays warm"], a: 0 } }),
   A("seagull", "Gull", "polar", 1.4, "bird", "feathers", "omnivore", "egg", "lungs", 2, "fly", {
-    eats: "fish, eggs and scraps", role: "both",
+    eats: "fish, eggs, seaweed and scraps", role: "both",
     track: "A sharp cry overhead, and white feathers caught on the ice.",
     verb: "wheeled", line: "The gull ___ in wide circles above the ice edge.", not: ["trudged", "burrowed"],
     fact: "Gulls can drink sea water. A gland above their eyes gets rid of the salt.",
@@ -266,8 +266,8 @@ export const VERBS = {
 // The drawing shown with each animal's last sign.
 export const TRACK_PIC = {
   red_deer_stag: "hoof2", deer_doe: "hoof2", red_fox: "paw", wolf: "pawbig", owl: "pellet", brown_bear: "bigfoot", frog_static: "jelly", dragonfly: "case", dragonfly_red: "legs6", butterfly: "tinyeggs",
-  lion: "catpaw", elephant: "bigfoot", giraffe: "leaves", zebra: "hoof1", crocodile: "drag", clownfish: "fishscale", blue_tang: "plants", lionfish: "shadow", shark: "fin", manta_ray: "shadow", sea_turtle: "drag",
-  octopus: "shells", crab_animated: "claw", jellyfish: "soft", starfish: "shells", dolphin: "sound", whale: "puff", orca: "fin", tiger: "bark", panda: "bamboo", frog: "sound", gecko: "scale", penguin: "birdfoot", polar_bear: "pawbig", sea_lion: "drag", seagull: "whitefeather",
+  lion: "catpaw", elephant: "bigfoot", giraffe: "leaves", zebra: "hoof1", crocodile: "drag", clownfish: "fishscale", blue_tang: "weed", lionfish: "shadow", shark: "fin", manta_ray: "shadow", sea_turtle: "drag",
+  octopus: "shells", crab_animated: "pins", jellyfish: "soft", starfish: "shells", dolphin: "sound", whale: "puff", orca: "fin", tiger: "bark", panda: "bamboo", frog: "sound", gecko: "shed", penguin: "birdfoot", polar_bear: "pawbig", sea_lion: "drag", seagull: "whitefeather",
 };
 
 // Why each adaptation helps, shown after the adaptation question.
@@ -287,7 +287,7 @@ export const ADAPT_WHY = {
 export const CHAINS = {
   woodland: [
     ["Bramble leaves", "Roe deer", "Grey wolf"], ["Grass", "Vole", "Red fox"], ["Oak tree", "Wood mouse", "Eagle owl"],
-    ["Heather", "Red deer stag", "Grey wolf"], ["Oak tree", "Caterpillar", "Blue tit", "Eagle owl"],
+    ["Heather", "Red deer", "Grey wolf"], ["Oak tree", "Caterpillar", "Blue tit", "Eagle owl"],
   ],
   pond: [
     ["Pond weed", "Tadpole", "Hawker dragonfly"], ["Algae", "Water flea", "Common darter", "Common frog"], ["Grass", "Slug", "Common frog"],
@@ -310,4 +310,20 @@ export const CHAINS = {
     ["Plant plankton", "Krill", "Emperor penguin"], ["Plant plankton", "Krill", "Fish", "Fur seal"], ["Plant plankton", "Krill", "Fish", "Emperor penguin"],
     ["Plant plankton", "Krill", "Fish", "Gull"],
   ],
+};
+
+// One tile that does not belong is mixed in with each chain. `not` says what it really eats.
+export const ODD = {
+  woodland: [["Blue tit", "caterpillars and seeds"], ["Blue tit", "caterpillars and seeds"], ["Blue tit", "caterpillars and seeds"], ["Blue tit", "caterpillars and seeds"], ["Grey wolf", "deer and hares"]],
+  pond: [["Large white butterfly", "nectar"], ["Large white butterfly", "nectar"], ["Water flea", "algae"], ["Water flea", "algae"], ["Large white butterfly", "nectar"]],
+  savannah: [["Eagle", "lizards and other small animals"], ["Plains zebra", "grass"], ["Lizard", "insects"], ["Lion", "zebra and antelope"], ["Plains zebra", "grass"]],
+  reef: [["Starfish", "mussels and clams"], ["Starfish", "mussels and clams"], ["Green turtle", "sea grass"], ["Green turtle", "sea grass"], ["Starfish", "mussels and clams"], ["Green turtle", "sea grass"], ["Green turtle", "sea grass"], ["Green turtle", "sea grass"]],
+  rainforest: [["Tiger", "deer and wild pigs"], ["Tiger", "deer and wild pigs"], ["Tiger", "deer and wild pigs"], ["Day gecko", "insects and nectar"], ["Tiger", "deer and wild pigs"]],
+  polar: [["Polar bear", "seals, at the other end of the world"], ["Starfish", "mussels and clams"], ["Starfish", "mussels and clams"], ["Starfish", "mussels and clams"]],
+};
+
+// A small food web for Years 5 and 6: two plants, two plant eaters and one hunter that eats both.
+export const WEBS = {
+  woodland: ["Grass", "Vole", "Oak tree", "Wood mouse", "Eagle owl"], pond: ["Algae", "Water flea", "Pond weed", "Tadpole", "Stickleback"], savannah: ["Grass", "Plains zebra", "Acacia tree", "Giraffe", "Lion"],
+  reef: ["Algae", "Blue tang", "Sea grass", "Green turtle", "Great white shark"], rainforest: ["Leaves and shoots", "Cricket", "Flowering plant", "Moth", "Red-eyed tree frog"], polar: ["Plant plankton", "Krill", "Plant plankton", "Animal plankton", "Fish"],
 };

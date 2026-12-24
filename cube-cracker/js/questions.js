@@ -790,6 +790,74 @@ export function questionForKey(key, form = "plain", rng = Math.random) {
   return null;
 }
 
+const factorPair = (n) => { for (let i = 2; i * i <= n; i++) if (n % i === 0) return [i, n / i]; return null; };
+const factorsOf = (n) => Array.from({ length: n }, (_, i) => i + 1).filter((i) => n % i === 0);
+
+/**
+ * One line on how to work a question out, with the last step left for the player.
+ * Times tables facts return null: those are for remembering, not for working out.
+ */
+export function methodFor(q) {
+  const k = String(q && q.key), text = String((q && q.text) || "");
+  let m;
+  if ((m = /^pct:(\d+),(\d+)$/.exec(k))) {
+    const p = Number(m[1]), n = Number(m[2]), ten = n / 10;
+    if (p === 1) return `1% is one hundredth: ${n} ÷ 100.`;
+    if (p === 10) return `10% is one tenth: ${n} ÷ 10.`;
+    if (p === 50) return `50% is a half: ${n} ÷ 2.`;
+    if (p === 25) return `25% is a quarter: ${n} ÷ 4.`;
+    if (p === 75) return `A quarter is ${n} ÷ 4 = ${n / 4}. 75% is three of those: ${n / 4} × 3.`;
+    if (p === 5) return `10% is ${n} ÷ 10 = ${ten}. 5% is half of that.`;
+    if (p === 15) return `10% is ${ten} and 5% is ${ten / 2}. Add them.`;
+    if (p === 90) return `10% is ${n} ÷ 10 = ${ten}. Take that away from ${n}.`;
+    return `10% is ${n} ÷ 10 = ${ten}. Then ${ten} × ${p / 10}.`;
+  }
+  if ((m = /^frac:(\d+),(\d+),(\d+)$/.exec(k))) {
+    const a = Number(m[1]), b = Number(m[2]), n = Number(m[3]);
+    return a === 1 ? `Share ${n} into ${b} equal parts: ${n} ÷ ${b}.` : `One part is ${n} ÷ ${b} = ${n / b}. You need ${a} parts: ${n / b} × ${a}.`;
+  }
+  if ((m = /^alg:(\d+)([+−])(\d+)=(\d+)$/.exec(k))) {
+    const a = Number(m[1]), plus = m[2] === "+", b = Number(m[3]), c = Number(m[4]);
+    if (!b) return `${a}n means ${a} × n, so n is ${c} ÷ ${a}.`;
+    const undo = plus ? `${c} − ${b}` : `${c} + ${b}`, was = plus ? `+ ${b}` : `− ${b}`;
+    return a === 1 ? `Undo the ${was}: ${undo}.` : `Undo the ${was}: ${undo} = ${plus ? c - b : c + b}. Then ${plus ? c - b : c + b} ÷ ${a}.`;
+  }
+  if ((m = /^mean:([\d,]+)$/.exec(k))) {
+    const nums = m[1].split(",").map(Number), sum = nums.reduce((s, x) => s + x, 0);
+    return `${nums.join(" + ")} = ${sum}. There are ${nums.length} numbers, so ${sum} ÷ ${nums.length}.`;
+  }
+  if ((m = /^(hcf|lcm):(\d+),(\d+)$/.exec(k))) {
+    const a = Math.min(Number(m[2]), Number(m[3])), b = Math.max(Number(m[2]), Number(m[3]));
+    return m[1] === "hcf" ? `Factors of ${a}: ${factorsOf(a).join(", ")}. Which is the biggest that goes into ${b} too?`
+      : `Count up in ${b}s: ${b}, ${b * 2}, ${b * 3}… Stop at the first one that ${a} goes into.`;
+  }
+  if (k.startsWith("ooo:")) {
+    const spaced = k.slice(4).replace(/([+−×÷])/g, " $1 ");
+    if ((m = /\(([^)]+)\)/.exec(spaced))) { const v = evaluate(m[1]); return `Brackets first: ${m[1]} = ${v}. Then ${spaced.replace(m[0], v)}.`; }
+    if ((m = /(\d+)²/.exec(spaced))) { const v = Number(m[1]) ** 2; return `Squares first: ${m[1]}² = ${v}. Then ${spaced.replace(m[0], v)}.`; }
+    const parts = spaced.match(/\d+ [×÷] \d+/g) || [];
+    if (!parts.length) return null;
+    return `${/÷/.test(parts[0]) ? "Divide" : "Times"} first: ${parts.map((p) => `${p} = ${evaluate(p)}`).join(" and ")}. Then ${parts.reduce((s, p) => s.replace(p, evaluate(p)), spaced)}.`;
+  }
+  if ((m = /^tens:(\d+)([xd])(\d+)$/.exec(k))) {
+    const n = Number(m[1]), p = Number(m[3]), z = String(p).length - 1, places = `${z} place${z > 1 ? "s" : ""}`;
+    if (text.startsWith("?")) return m[2] === "x" ? `Work backwards: ${n * p} ÷ ${p}. Every digit moves ${places} to the right.` : `Work backwards: ${n / p} × ${p}. Every digit moves ${places} to the left.`;
+    if (/[×÷] \?/.test(text)) return "How many places have the digits moved? One place is 10, two is 100, three is 1000.";
+    return m[2] === "x" ? `× ${p} moves every digit ${places} to the left. Zeros fill the gaps.` : `÷ ${p} moves every digit ${places} to the right.`;
+  }
+  if ((m = /^cube:(\d+)$/.exec(k))) {
+    const n = Number(m[1]);
+    return text.startsWith("?") ? "Which number times itself, then times itself again, makes this?" : `${n} × ${n} = ${n * n}. Then ${n * n} × ${n}.`;
+  }
+  if ((m = /^(\d+)x\1$/.exec(k)) && /²/.test(text)) return text.startsWith("?") ? `Which number times itself makes ${Number(m[1]) ** 2}?` : `${m[1]}² means ${m[1]} × ${m[1]}.`;
+  if ((m = /^prime:(\d+)$/.exec(k))) {
+    if (q.choices && q.choices.length > 2) return q.choices.filter((c) => c !== String(q.answer)).map((c) => { const f = factorPair(Number(c)); return `${c} = ${f[0]} × ${f[1]}`; }).join(", ") + ". So those are not prime.";
+    const n = Number(m[1]), f = factorPair(n);
+    return n === 1 ? "A prime number has exactly two factors. 1 has only one, so it is not prime." : f ? `${n} = ${f[0]} × ${f[1]}, so it is not prime.` : `Only 1 and ${n} divide into it, so ${n} is prime.`;
+  }
+  return null;
+}
+
 /** The pretend puzzle for a "Fix these" mini solve. Give it to solve.start(). */
 export function fixPuzzle(keys) {
   const list = [...new Set((Array.isArray(keys) ? keys : []).map(String))].filter((k) => questionForKey(k)).slice(0, FIX.facts);

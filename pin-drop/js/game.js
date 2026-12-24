@@ -126,24 +126,24 @@ function dropPin() { if (!flight || flight.state !== 'aim' || !flight.guess) ret
   }, res.fit || 0);
   $('resKm').textContent = '0'; $('resKm').parentElement.classList.toggle('long', km >= 1000); $('resKick').textContent = km === 0 ? 'Right on it' : 'You were';
   const near = km >= 1000 ? Math.round(km / 100) * 100 : Math.round(km / 10) * 10;
-  $('resSub').textContent = km === 0 ? (res.outline ? `Your pin is in ${/ocean|sea|lake|alps|andes|mountains|district|rainforest|wight/i.test(pl.name) && !/^(The|Lake)/.test(pl.name) ? 'the ' : ''}${pl.name.replace(/^The /, 'the ')}.` : pl.r ? 'Your pin is inside the gold ring.' : 'A perfect pin.') : km < 10 ? 'out. Hardly anything in it.' : `out. About ${fmt(near)} km to the nearest ${km >= 1000 ? '100' : '10'}.`;
+  $('resSub').textContent = km === 0 ? (res.outline ? `Your pin is in ${/ocean|sea|lake|alps|andes|mountains|district|rainforest|wight|united|netherlands/i.test(pl.name) && !/^(The|Lake)/.test(pl.name) ? 'the ' : ''}${pl.name.replace(/^The /, 'the ')}.` : pl.r ? 'Your pin is inside the gold ring.' : 'A perfect pin.') : km < 10 ? 'out. Hardly anything in it.' : near === km ? 'out.' : `out. About ${fmt(near)} km to the nearest ${km >= 1000 ? '100' : '10'}.`;
   if (again) $('resSub').textContent = nowStamped ? 'Got it. Half of that miss comes off your total.' : `out. You were ${fmt(flight.legs[again.leg].km)} km out before.`; else if (km > cap) $('resSub').textContent = `out. It only adds ${fmt(cap)} km to your flight.`;
   $('medalTitle').textContent = ratingFor(km, pl.pack); $('medal').className = 'medal ' + (km <= 300 * scaleOf(pl.pack) ? 'good' : km <= 1000 * scaleOf(pl.pack) ? 'mid' : 'far');
   $('medalSub').innerHTML = prev == null ? (nowStamped ? 'Stamped in<br>your passport' : 'First try here') : isBest && km < prev ? `New best<br>was ${fmt(prev)} km` : `Your best<br>${fmt(prev)} km`;
-  $('factName').textContent = pl.name + (pl.where ? ', ' + pl.where + '.' : '.'); $('factText').textContent = !nowStamped && !flight.clue ? clueFor(pl, ALL) : pl.fact || '';
+  $('factName').textContent = pl.name + (pl.where ? ', ' + pl.where + '.' : '.'); $('factText').textContent = !nowStamped && !flight.clue ? clueFor(pl, ALL).replace(`${(pl.where || '').replace(/, UK$/, '')}. `, '') : pl.fact || '';
   if (!again && flight.i === PINS - 1) { const worst = flight.legs.map((l, k) => ({ ...l, k })).filter((l) => l.km > AGAIN_KM * s).sort((a, b) => b.km - a.km)[0]; flight.next = worst ? { ...flight.places[worst.k], leg: worst.k } : null; }
   $('btnNext').textContent = again || flight.i === PINS - 1 ? (!again && flight.next ? `One more go at ${flight.next.name}` : 'See how you did') : 'Next pin';
 }
 function afterPin() { if (!flight || flight.state !== 'reveal') return; if (!flight.again && flight.next) { flight.again = flight.next; sfx('tap'); flight.i++; nextPin(); return; } flight.i++; if (flight.i < PINS && !flight.again) { sfx('tap'); nextPin(); } else finish(); }
-function finish() { const p = flight.pack, total = flight.total, stars = starsFor(total, p.id); const rec = save.packs[p.id] || { best: null, stars: 0, plays: 0 }; const prev = rec.best; const newBest = prev == null || total < prev;
+function finish() { const p = flight.pack, total = flight.total, again = !!flight.again, stars = Math.min(again ? 2 : 3, starsFor(total, p.id)); const rec = save.packs[p.id] || { best: null, stars: 0, plays: 0 }; const prev = rec.best; const newBest = prev == null || total < prev;
   rec.plays++; if (newBest) rec.best = total; rec.stars = Math.max(rec.stars, stars); save.packs[p.id] = rec;
   if (flight.daily && (save.daily.best == null || total < save.daily.best)) { save.daily.best = total; save.daily.stars = stars; }
   if (save.streak.last !== today()) { save.streak.n = save.streak.last === yesterday() ? save.streak.n + 1 : 1; save.streak.last = today(); }
   store(); flight.state = 'done';
   $('sumKick').textContent = flight.daily ? "Today's flight complete" : 'Flight complete'; $('sumName').textContent = p.name; $('sumStars').innerHTML = starRow(stars); $('sumKm').textContent = fmt(total);
-  const s = scaleOf(p.id); const nextStar = stars < 3 ? `Get under ${fmt(STAR_KM[stars] * s)} km for ${stars + 1} star${stars + 1 > 1 ? 's' : ''}.` : 'Three stars. Top flying.';
+  const s = scaleOf(p.id); let nextStar = stars < 3 ? `Get under ${fmt(STAR_KM[stars] * s)} km for ${stars + 1} star${stars + 1 > 1 ? 's' : ''}.` : 'Three stars. Top flying.'; if (again && stars === 2) nextStar = 'For 3 stars, get all five without a second chance.';
   $('sumSub').textContent = (prev == null ? 'Your first best for this flight. ' : newBest && total < prev ? `New best. It was ${fmt(prev)} km. ` : `Your best is ${fmt(prev)} km. `) + nextStar;
-  $('legs').innerHTML = flight.legs.map((l) => `<li><span>${esc(l.name)}${l.stamp ? ' <em>stamped</em>' : ''}${l.fixed ? ' <em>fixed</em>' : ''}</span><b>${l.count === 0 ? 'Bullseye' : fmt(l.count) + ' km'}</b></li>`).join('');
+  $('legs').innerHTML = flight.legs.map((l) => `<li><span>${esc(l.name)}${l.stamp ? ' <em>stamped</em>' : ''}${l.fixed ? ' <em>fixed</em>' : ''}</span><b>${l.km === 0 ? 'Bullseye' : fmt(l.km) + ' km'}${l.count !== l.km ? `<small>${l.clue && l.count === l.km + CLUE_KM * s ? `+${fmt(CLUE_KM * s)} for the clue` : `adds ${fmt(l.count)} km`}</small>` : ''}</b></li>`).join('');
   globe.clearMarks(); hideLabels(); globe.autoSpin = true; globe.setOffset(...(wide() ? [0, 0.17] : [0.24, 0])); globe.setView({ dist: globe.homeDist() }, 900); show('done'); sfx(stars >= 2 ? 'win' : 'good');
   if (stars === 3) confetti(140); else if (stars === 2) confetti(60);
   [...$('sumStars').children].forEach((el, k) => { el.style.animationDelay = (0.25 + k * 0.22) + 's'; });

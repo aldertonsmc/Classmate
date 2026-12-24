@@ -97,7 +97,8 @@
       const hero = btn("hero a-" + (m.id === "run" ? "side" : m.id === "shoot" ? "behind" : m.art), () => sheet(x.pack, x.mode),
         el("span", "k", x.played ? "Win more stars" : "Next match"), el("span", "t", x.pack.name), x.pack.name === m.name ? null : el("span", "d", m.name), el("span", "play", "Play"));
       const tiles = el("div", "modes");
-      for (const k of MODES) tiles.append(btn("mode a-" + k.art, () => go("mode", k.id), el("span", "t", k.name)));
+      // a game with only one exercise this year goes straight to its match sheet
+      for (const k of MODES) tiles.append(btn("mode a-" + k.art, () => { const only = G.fixtures(year()).filter((f) => k.plays.includes(f.mode)); only.length === 1 ? sheet(only[0].pack, only[0].mode) : go("mode", k.id); }, el("span", "t", k.name)));
       tiles.append(btn("mode a-cup", () => go("cup"), el("span", "t", "Times Table Cup")));
       return [[logo(), line, hero], [tiles]];
     },

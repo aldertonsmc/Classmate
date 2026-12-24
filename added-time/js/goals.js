@@ -121,6 +121,7 @@
 
   // ----- the player card -----
   const rating = (points) => Math.floor(points <= POINTS[1] ? 40 + (40 * points) / POINTS[1] : 80 + (19 * (points - POINTS[1])) / (POINTS[2] - POINTS[1]));
+  const UNPLAYED = 40;
   const mean = (a) => a.reduce((n, x) => n + x, 0) / a.length;
   function card(year) {
     const all = fixtures(year).concat(cup(year).ties);
@@ -128,7 +129,9 @@
       const mine = all.filter((x) => s.topics.test(x.pack.id)), done = mine.filter((x) => x.played);
       return { name: s.name, maths: s[year] || s.maths, list: mine, value: done.length ? rating(mean(done.map((x) => x.points))) : null };
     });
-    const known = skills.filter((s) => s.value !== null), overall = known.length ? Math.floor(mean(known.map((s) => s.value))) : null;
+    const known = skills.filter((s) => s.value !== null);
+    // a skill not played yet counts as the lowest mark, so the card climbs as more of them are played
+    const overall = known.length ? Math.floor(mean(skills.map((s) => (s.value === null ? UNPLAYED : s.value)))) : null;
     const at = TIERS.findIndex(([, from]) => (overall || 0) >= from), better = TIERS[at - 1];
     const low = known.filter((s) => s.value < 80).sort((a, b) => a.value - b.value)[0] || null;
     return { year, skills, overall, tier: TIERS[at][0], next: better && overall !== null ? { tier: better[0], more: better[1] - overall } : null, low };

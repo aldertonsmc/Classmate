@@ -11,8 +11,7 @@
   const at = (n) => new URL("art/" + n + ".webp", document.baseURI).href;
   const url = (n) => (ready() ? at(n) : (ownKey === key() && own[n]) || "");
   function paint() {
-    for (const [k, f] of Object.entries(FILES)) { const u = url(f); document.documentElement.style.setProperty("--art-" + k, u ? `url("${u}")` : "none"); }
-    document.documentElement.classList.toggle("photos", Object.values(FILES).some((f) => !url(f))); // still being taken
+    for (const [k, f] of Object.entries(FILES)) { document.documentElement.style.setProperty("--art-" + k, `url("${url(f) || at(WR.store.data.player.kind === "girl" ? "flood_empty" : f)}")`); } // the pictures that come with the game stand in until his own are drawn
   }
   // drawn pictures are kept on the device, one set, for the player they show
   const db = (how, run) => new Promise((ok) => {
