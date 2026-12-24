@@ -1,6 +1,7 @@
 // Pin Drop: the game. Flights of five pins, scoring in kilometres, stars, stamps and personal bests.
-import { Globe, kmBetween, EARTH_KM } from './globe.js';
+import { Globe } from './globe.js';
 import { PACKS } from './places.js';
+import { scorePin, clueFor } from './score.js';
 import { sfx, setSound } from './audio.js';
 
 const $ = (id) => document.getElementById(id);
@@ -14,16 +15,11 @@ const scaleOf = (packId) => SCALE[packId] || 1;
 const STAR_KM = [8000, 3500, 1250];   // total for five pins: 1, 2, 3 stars (times scale)
 const STAMP_KM = 300;                 // a place is stamped at or under this (times scale)
 const RATINGS = [[0, 'Bullseye!'], [100, 'So close!'], [300, 'Close!'], [1000, 'Not far'], [Infinity, 'Long way off']];
-// Extra circles for places that one circle fits badly. A pin inside any circle is 0 km out.
-const EXTRA = {
-  england: [[51.2, -1.0, 110], [54.3, -2.0, 90], [50.7, -3.8, 70], [52.4, 0.6, 80]], scotland: [[57.5, -4.0, 100], [55.6, -3.5, 70]], wales: [[51.8, -3.6, 50], [53.0, -3.7, 45]],
-  'europe-continent': [[42, 5, 1100], [60, 20, 1100], [55, 40, 1100]], asia: [[60, 100, 2200], [25, 80, 1500], [33, 50, 1300], [10, 110, 1500]], africa: [[20, 8, 1900], [-17, 25, 1800]],
-  'north-america': [[60, -110, 2000], [28, -100, 1300]], 'south-america': [[-35, -65, 1500], [0, -65, 1500]], oceania: [[-40, 172, 600], [-6, 145, 700]], antarctica: [[-80, 90, 1500], [-80, -90, 1500], [-80, 180, 1500]],
-  'pacific-ocean': [[30, -160, 3000], [-30, -130, 3000], [15, 160, 2500]], 'atlantic-ocean': [[-25, -15, 2000], [42, -40, 1500], [-45, -25, 1500]], 'indian-ocean': [[-5, 70, 2000]], 'arctic-ocean': [[84, 0, 900]],
-  'southern-ocean': [[-62, 0, 2000], [-62, 180, 2000], [-62, -90, 2000]],
-  andes: [[-33, -70, 500], [0, -78, 400], [-23, -68, 500]], 'rocky-mountains': [[39, -106, 450], [51, -116, 450]], 'lake-baikal': [[55.3, 109.3, 90], [51.9, 104.8, 70]], canada: [[55, -75, 800], [60, -125, 800]], usa: [[38, -82, 600], [40, -115, 600]],
-  'mediterranean-sea': [[38, 5, 450], [34, 28, 450]], 'amazon-rainforest': [[-8, -70, 500]], 'great-barrier-reef': [[-14, 144.5, 200], [-21, 151, 250]],
-};
+const PIN_CAP = 2000;                 // the most one pin can add to the total, so one slip does not sink a flight (times scale)
+const CLUE_KM = 100;                  // what a clue costs (times scale)
+const AGAIN_KM = 1000;                // a place missed by more than this comes back once at the end (times scale)
+// Where the globe looks at the start of every pin: the middle of the pack's part of the world, and how much to fit in (radians).
+const VIEWS = { uk: { lat: 54.9, lon: -4.2, fit: 0.2 }, europe: { lat: 50, lon: 11, fit: 0.66 }, americas: { lat: 8, lon: -82, fit: 2 }, world: { lat: 20, lon: 5 }, peaks: { lat: 20, lon: 25 }, fire: { lat: 20, lon: 10 }, lines: { lat: 15, lon: 10 }, wonders: { lat: 20, lon: 60 } };
 
 // ---------- saved progress (on this device only) ----------
 const KEY = 'pindrop.v1';
@@ -38,13 +34,6 @@ const stampsIn = (pack) => pack.places.filter((x) => isStamped({ ...x, pack: pac
 const starsFor = (km, packId) => { const s = scaleOf(packId); return km <= STAR_KM[2] * s ? 3 : km <= STAR_KM[1] * s ? 2 : km <= STAR_KM[0] * s ? 1 : 0; };
 
 // ---------- scoring ----------
-export function scorePin(place, g) {
-  if (place.line === 'lat') { const target = { lat: place.value, lon: g.lon, r: 0 }; return { km: Math.abs(g.lat - place.value) * (Math.PI / 180) * EARTH_KM, target, line: place }; }
-  if (place.line === 'lon') { const target = { lat: g.lat, lon: place.value, r: 0 }; return { km: kmBetween(g, target), target, line: place }; }
-  const zones = [{ lat: place.lat, lon: place.lon, r: place.r || 0 }, ...(EXTRA[place.id] || []).map(([lat, lon, r]) => ({ lat, lon, r }))];
-  let best = Infinity, near = zones[0]; for (const z of zones) { const d = Math.max(0, kmBetween(g, z) - z.r); if (d < best) { best = d; near = z; } }
-  return { km: best, target: near, zones, main: zones[0] };
-}
 const ratingFor = (km, packId) => RATINGS.find(([lim]) => km <= lim * scaleOf(packId))[1];
 
 // ---------- picking places ----------
@@ -61,7 +50,13 @@ const starSvg = '<svg viewBox="0 0 24 24"><path fill="currentColor" d="M12 2.500
 const starRow = (n) => [0, 1, 2].map((i) => `<i class="${i < n ? 'on' : ''}">${starSvg}</i>`).join('');
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
+// On a wide screen the title and the panel share the right-hand side, so the globe moves over to the left.
+const wide = () => innerWidth >= innerHeight;
+const homeOffset = () => (wide() ? [0, 0.17] : [0.13, 0]);
+const playView = () => { const v = VIEWS[flight.pack.id] || {}; return { lat: v.lat ?? globe.view.lat, lon: v.lon ?? globe.view.lon, dist: v.fit ? globe.fitDist(v.fit) : globe.homeDist() }; };
+
 function goHome() {
+  bits = [];
   if (save.daily.day !== today()) save.daily = { day: today(), best: null, stars: 0 };
   const d = dailyFlight();
   $('whoName').textContent = save.name || 'Explorer'; $('av').textContent = (save.name || 'E')[0].toUpperCase();
@@ -70,12 +65,12 @@ function goHome() {
   $('stampCount').textContent = ALL.filter(isStamped).length + ' of ' + ALL.length;
   const order = [...packsForYear(), ...PACKS.filter((p) => !packsForYear().includes(p))].slice(0, 3);
   $('quick').innerHTML = order.map((p) => { const rec = save.packs[p.id]; return `<button class="pk" data-pack="${p.id}"><span class="st">${starRow(rec ? rec.stars : 0)}</span><b>${esc(p.name)}</b><small>${rec && rec.best != null ? 'Best ' + fmt(rec.best) + ' km' : 'New'}</small></button>`; }).join('');
-  globe.clearMarks(); hideLabels(); globe.setDots(ALL.filter((x) => !x.line && isStamped(x))); globe.interactive = true; globe.autoSpin = !globe.touchedHome; globe.setOffset(0.13); globe.setView({ dist: globe.homeDist() }, 700);
+  globe.clearMarks(); hideLabels(); globe.setDots(ALL.filter((x) => !x.line && isStamped(x))); globe.interactive = true; globe.autoSpin = !globe.touchedHome; globe.setOffset(...homeOffset()); globe.setView({ dist: globe.homeDist() }, 700);
   show('home'); setTab('globe');
 }
 const yesterday = () => { const d = new Date(Date.now() - 864e5); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
 function setTab(t) { document.querySelectorAll('.tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === t)); if (t === 'flights') openFlights(); else if (t === 'bests') openBests(); else $('sheet').classList.remove('show'); }
-function openSheet(title, html) { $('sheetTitle').textContent = title; $('sheetBody').innerHTML = html; $('sheet').classList.add('show'); $('sheetBody').scrollTop = 0; }
+function openSheet(title, html) { bits = []; $('sheetTitle').textContent = title; $('sheetBody').innerHTML = html; $('sheet').classList.add('show'); $('sheetBody').scrollTop = 0; }
 function openFlights() { const y = save.year || 3; const mine = packsForYear();
   const row = (p) => { const rec = save.packs[p.id]; return `<button class="flight" data-pack="${p.id}"><span><b>${esc(p.name)}</b><small>${esc(p.blurb)}</small><em>${rec && rec.best != null ? 'Best ' + fmt(rec.best) + ' km' : 'Not flown yet'} · ${stampsIn(p)} of ${p.places.length} stamped</em></span><span class="st">${starRow(rec ? rec.stars : 0)}</span></button>`; };
   const rest = PACKS.filter((p) => !mine.includes(p));
@@ -103,39 +98,43 @@ function fxStep() { const x = fx.getContext('2d'); x.clearRect(0, 0, fx.width, f
 
 // ---------- a flight ----------
 let flight = null;
-function startFlight(pack, places, daily) { sfx('start'); globe.setDots(null); flight = { pack, places: places || pickPlaces(pack, Math.random), daily: !!daily, i: 0, total: 0, legs: [] }; $('sheet').classList.remove('show'); show('play'); globe.autoSpin = false; nextPin(); }
-function nextPin() { const pl = flight.places[flight.i]; flight.guess = null; flight.state = 'aim';
-  $('pips').innerHTML = flight.places.map((_, k) => `<i class="${k < flight.i ? 'd' : k === flight.i ? 'n' : ''}"></i>`).join('') + `<span>Pin ${flight.i + 1} of ${PINS}</span>`;
+function startFlight(pack, places, daily) { sfx('start'); globe.setDots(null); flight = { pack, places: places || pickPlaces(pack, Math.random), daily: !!daily, i: 0, total: 0, legs: [], again: null }; bits = []; $('sheet').classList.remove('show'); show('play'); globe.autoSpin = false; nextPin(); }
+function nextPin() { bits = []; const pl = flight.again || flight.places[flight.i]; flight.guess = null; flight.state = 'aim'; flight.clue = !!flight.again;
+  $('pips').innerHTML = flight.places.map((_, k) => `<i class="${k < flight.i ? 'd' : k === flight.i ? 'n' : ''}"></i>`).join('') + `<span>${flight.again ? 'One more go' : `Pin ${flight.i + 1} of ${PINS}`}</span>`;
   $('soFar').textContent = fmt(flight.total) + ' km';
-  const text = pl.ask.replace(/^Find\s+/, ''); $('askKick').textContent = 'Find'; const at = $('askText'); at.textContent = text.charAt(0).toUpperCase() + text.slice(1); at.className = text.length > 34 ? 'xs' : text.length > 20 ? 'sm' : text.length > 12 ? 'md' : '';
+  const text = pl.ask.replace(/^Find\s+/, ''); $('askKick').textContent = flight.again ? 'Second chance: find' : 'Find'; $('btnClue').hidden = flight.clue; $('btnClue').textContent = `Clue  +${fmt(CLUE_KM * scaleOf(flight.pack.id))} km`; $('clue').hidden = !flight.clue; $('clue').textContent = flight.clue ? clueFor(pl, ALL) : ''; const at = $('askText'); at.textContent = text.charAt(0).toUpperCase() + text.slice(1); at.className = text.length > 34 ? 'xs' : text.length > 20 ? 'sm' : text.length > 12 ? 'md' : '';
   $('ask').classList.remove('away'); $('res').classList.remove('show'); $('aim').classList.add('show'); $('btnDrop').disabled = true; $('aimHint').textContent = flight.i === 0 ? 'Spin the globe. Pinch to zoom. Tap to place your pin.' : 'Tap the globe to place your pin.';
-  globe.clearMarks(); hideLabels(); globe.interactive = true; globe.pinDrag = true; globe.setOffset(0.02);
-  if (flight.i > 0) globe.setView({ dist: Math.max(globe.view.dist, Math.min(globe.homeDist(), 2.6)) }, 600);
+  globe.clearMarks(); hideLabels(); globe.interactive = true; globe.pinDrag = true; globe.setOffset(0.02); globe.setView(playView(), flight.i ? 700 : 1100);
 }
-globe.onTap = (lat, lon) => { if (document.body.dataset.screen === 'home') { globe.touchedHome = true; globe.autoSpin = false; return; } if (!flight || flight.state !== 'aim') return; flight.guess = { lat, lon }; globe.setPin(lat, lon); sfx('place'); if (globe.view.dist > 2.3) { globe.setView({ lat: Math.max(-80, Math.min(80, lat)), lon, dist: Math.max(1.7, globe.view.dist * 0.5) }, 650); $('aimHint').textContent = 'Zoomed in. Drag the pin or tap again to move it.'; $('btnDrop').disabled = false; return; } $('btnDrop').disabled = false; $('aimHint').textContent = 'Happy? Drop it. Or drag the pin to nudge it.'; };
+globe.onTap = (lat, lon) => { if (document.body.dataset.screen === 'home') { globe.touchedHome = true; globe.autoSpin = false; return; } if (!flight || flight.state !== 'aim') return; flight.guess = { lat, lon }; globe.setPin(lat, lon); sfx('place'); if (globe.view.dist > 2.3 && !globe.tween) { globe.setView({ lat: Math.max(-80, Math.min(80, lat)), lon, dist: Math.max(1.7, globe.view.dist * 0.5) }, 650); $('aimHint').textContent = 'Zoomed in. Drag the pin or tap again to move it.'; $('btnDrop').disabled = false; return; } $('btnDrop').disabled = false; $('aimHint').textContent = 'Happy? Drop it. Or drag the pin to nudge it.'; };
 globe.onPinMove = (lat, lon) => { if (flight && flight.state === 'aim') flight.guess = { lat, lon }; };
 globe.onMove = () => { if (document.body.dataset.screen === 'home') { globe.touchedHome = true; globe.autoSpin = false; } };
 
-function dropPin() { if (!flight || flight.state !== 'aim' || !flight.guess) return; flight.state = 'reveal'; const pl = flight.places[flight.i], g = flight.guess; const res = scorePin(pl, g); const km = Math.round(res.km);
+function useClue() { if (!flight || flight.state !== 'aim' || flight.clue) return; flight.clue = true; sfx('tap'); $('btnClue').hidden = true; $('clue').textContent = clueFor(flight.places[flight.i], ALL); $('clue').hidden = false; }
+function dropPin() { if (!flight || flight.state !== 'aim' || !flight.guess) return; flight.state = 'reveal'; const again = flight.again, pl = again || flight.places[flight.i], g = flight.guess, s = scaleOf(pl.pack); const res = scorePin(pl, g); const km = Math.round(res.km);
   globe.interactive = false; globe.pinDrag = false; try { if (navigator.vibrate) navigator.vibrate(km === 0 ? [30, 40, 60] : 25); } catch (e) { /* no buzz */ } $('aim').classList.remove('show'); $('ask').classList.add('away'); sfx('drop'); globe.thump();
   const prev = save.places[pl.id]; const isBest = prev == null || km < prev; if (isBest) save.places[pl.id] = km; const wasStamped = prev != null && prev <= STAMP_KM * scaleOf(pl.pack); const nowStamped = km <= STAMP_KM * scaleOf(pl.pack);
-  flight.total += km; flight.legs.push({ name: pl.name, km, stamp: nowStamped && !wasStamped }); store();
-  const mark = res.main || res.target; globe.setOffset(0.17);
+  const cap = PIN_CAP * s, extra = flight.clue && !again ? CLUE_KM * s : 0;
+  if (again) { const leg = flight.legs[again.leg]; leg.stamp = leg.stamp || (nowStamped && !wasStamped); if (nowStamped) { const less = Math.round(leg.count / 2); flight.total -= less; leg.count -= less; leg.fixed = true; } }
+  else { const count = Math.min(km, cap) + extra; flight.total += count; flight.legs.push({ name: pl.name, id: pl.id, km, count, clue: !!extra, stamp: nowStamped && !wasStamped }); }
+  $('soFar').textContent = fmt(flight.total) + ' km'; store();
+  const mark = res.main, spot = res.target, hit = km === 0 && !!(res.outline || (res.zones && pl.r)); globe.setOffset(0.17, wide() ? 0.12 : 0);
   const showCard = () => { $('resKm').textContent = fmt(km); if (kmLabel) kmLabel.el.textContent = fmt(km) + ' km'; $('res').classList.add('show'); if (km <= 100 * scaleOf(pl.pack)) confetti(km === 0 ? 90 : 40); sfx(km === 0 ? 'bullseye' : km <= 300 * scaleOf(pl.pack) ? 'good' : 'ok'); };
-  const zoneFit = (res.target && res.target.r ? res.target.r : 0) / EARTH_KM * 2.3;
-  globe.frame(g, km === 0 && zoneFit ? res.target : mark, 900, () => {
-    addLabel('spot', pl.name, mark.lat, mark.lon, 0, true); const pa = globe.project(g.lat, g.lon, 0), pb = globe.project(mark.lat, mark.lon, 0), gap = Math.hypot(pa.x - pb.x, pa.y - pb.y); const mid = globe.midpoint(g, mark); if (gap > 110) addLabel('you', 'Your pin', g.lat, g.lon, 0.115, false); kmLabel = gap > 70 ? { el: addLabel('km', '0 km', mid.lat, mid.lon, 0.03, false), km } : null;
-    globe.showResult(g, mark, { zone: res.zones, line: res.line ? pl : null, onProgress: (t) => { $('resKm').textContent = fmt(km * t); if (kmLabel) kmLabel.el.textContent = fmt(km * t) + ' km'; if (Math.random() < 0.3) sfx('tick'); }, onDone: showCard });
-  }, zoneFit);
-  $('resKm').textContent = '0'; $('resKick').textContent = km === 0 ? 'Right on it' : 'You were';
+  globe.frame(hit ? spot : g, res.outline ? mark : spot, 900, () => {
+    const at = res.outline ? mark : spot; addLabel('spot', pl.name, at.lat, at.lon, 0, true); const pa = globe.project(g.lat, g.lon, 0), pb = globe.project(spot.lat, spot.lon, 0), gap = Math.hypot(pa.x - pb.x, pa.y - pb.y); const mid = globe.midpoint(g, spot); if (gap > 190) addLabel('you', 'Your pin', g.lat, g.lon, 0.115, false); kmLabel = gap > 70 && km > 0 ? { el: addLabel('km', '0 km', mid.lat, mid.lon, 0.03, false), km } : null;
+    globe.showResult(g, hit ? mark : spot, { still: hit, outline: res.outline, zone: res.zones, line: res.line ? pl : null, onProgress: (t) => { $('resKm').textContent = fmt(km * t); if (kmLabel) kmLabel.el.textContent = fmt(km * t) + ' km'; if (Math.random() < 0.3) sfx('tick'); }, onDone: showCard });
+  }, res.fit || 0);
+  $('resKm').textContent = '0'; $('resKm').parentElement.classList.toggle('long', km >= 1000); $('resKick').textContent = km === 0 ? 'Right on it' : 'You were';
   const near = km >= 1000 ? Math.round(km / 100) * 100 : Math.round(km / 10) * 10;
-  $('resSub').textContent = km === 0 ? (pl.r ? 'Your pin is inside the gold ring.' : 'A perfect pin.') : km < 10 ? 'out. Hardly anything in it.' : `out. About ${fmt(near)} km to the nearest ${km >= 1000 ? '100' : '10'}.`;
+  $('resSub').textContent = km === 0 ? (res.outline ? `Your pin is in ${/ocean|sea|lake|alps|andes|mountains|district|rainforest|wight/i.test(pl.name) && !/^(The|Lake)/.test(pl.name) ? 'the ' : ''}${pl.name.replace(/^The /, 'the ')}.` : pl.r ? 'Your pin is inside the gold ring.' : 'A perfect pin.') : km < 10 ? 'out. Hardly anything in it.' : `out. About ${fmt(near)} km to the nearest ${km >= 1000 ? '100' : '10'}.`;
+  if (again) $('resSub').textContent = nowStamped ? 'Got it. Half of that miss comes off your total.' : `out. You were ${fmt(flight.legs[again.leg].km)} km out before.`; else if (km > cap) $('resSub').textContent = `out. It only adds ${fmt(cap)} km to your flight.`;
   $('medalTitle').textContent = ratingFor(km, pl.pack); $('medal').className = 'medal ' + (km <= 300 * scaleOf(pl.pack) ? 'good' : km <= 1000 * scaleOf(pl.pack) ? 'mid' : 'far');
   $('medalSub').innerHTML = prev == null ? (nowStamped ? 'Stamped in<br>your passport' : 'First try here') : isBest && km < prev ? `New best<br>was ${fmt(prev)} km` : `Your best<br>${fmt(prev)} km`;
-  $('factName').textContent = pl.name + (pl.where ? ', ' + pl.where + '.' : '.'); $('factText').textContent = pl.fact || '';
-  $('btnNext').textContent = flight.i === PINS - 1 ? 'See how you did' : 'Next pin';
+  $('factName').textContent = pl.name + (pl.where ? ', ' + pl.where + '.' : '.'); $('factText').textContent = !nowStamped && !flight.clue ? clueFor(pl, ALL) : pl.fact || '';
+  if (!again && flight.i === PINS - 1) { const worst = flight.legs.map((l, k) => ({ ...l, k })).filter((l) => l.km > AGAIN_KM * s).sort((a, b) => b.km - a.km)[0]; flight.next = worst ? { ...flight.places[worst.k], leg: worst.k } : null; }
+  $('btnNext').textContent = again || flight.i === PINS - 1 ? (!again && flight.next ? `One more go at ${flight.next.name}` : 'See how you did') : 'Next pin';
 }
-function afterPin() { if (!flight || flight.state !== 'reveal') return; flight.i++; if (flight.i < PINS) { sfx('tap'); nextPin(); } else finish(); }
+function afterPin() { if (!flight || flight.state !== 'reveal') return; if (!flight.again && flight.next) { flight.again = flight.next; sfx('tap'); flight.i++; nextPin(); return; } flight.i++; if (flight.i < PINS && !flight.again) { sfx('tap'); nextPin(); } else finish(); }
 function finish() { const p = flight.pack, total = flight.total, stars = starsFor(total, p.id); const rec = save.packs[p.id] || { best: null, stars: 0, plays: 0 }; const prev = rec.best; const newBest = prev == null || total < prev;
   rec.plays++; if (newBest) rec.best = total; rec.stars = Math.max(rec.stars, stars); save.packs[p.id] = rec;
   if (flight.daily && (save.daily.best == null || total < save.daily.best)) { save.daily.best = total; save.daily.stars = stars; }
@@ -144,8 +143,8 @@ function finish() { const p = flight.pack, total = flight.total, stars = starsFo
   $('sumKick').textContent = flight.daily ? "Today's flight complete" : 'Flight complete'; $('sumName').textContent = p.name; $('sumStars').innerHTML = starRow(stars); $('sumKm').textContent = fmt(total);
   const s = scaleOf(p.id); const nextStar = stars < 3 ? `Get under ${fmt(STAR_KM[stars] * s)} km for ${stars + 1} star${stars + 1 > 1 ? 's' : ''}.` : 'Three stars. Top flying.';
   $('sumSub').textContent = (prev == null ? 'Your first best for this flight. ' : newBest && total < prev ? `New best. It was ${fmt(prev)} km. ` : `Your best is ${fmt(prev)} km. `) + nextStar;
-  $('legs').innerHTML = flight.legs.map((l) => `<li><span>${esc(l.name)}${l.stamp ? ' <em>stamped</em>' : ''}</span><b>${l.km === 0 ? 'Bullseye' : fmt(l.km) + ' km'}</b></li>`).join('');
-  globe.clearMarks(); hideLabels(); globe.autoSpin = true; globe.setOffset(0.24); globe.setView({ dist: globe.homeDist() }, 900); show('done'); sfx(stars >= 2 ? 'win' : 'good');
+  $('legs').innerHTML = flight.legs.map((l) => `<li><span>${esc(l.name)}${l.stamp ? ' <em>stamped</em>' : ''}${l.fixed ? ' <em>fixed</em>' : ''}</span><b>${l.count === 0 ? 'Bullseye' : fmt(l.count) + ' km'}</b></li>`).join('');
+  globe.clearMarks(); hideLabels(); globe.autoSpin = true; globe.setOffset(...(wide() ? [0, 0.17] : [0.24, 0])); globe.setView({ dist: globe.homeDist() }, 900); show('done'); sfx(stars >= 2 ? 'win' : 'good');
   if (stars === 3) confetti(140); else if (stars === 2) confetti(60);
   [...$('sumStars').children].forEach((el, k) => { el.style.animationDelay = (0.25 + k * 0.22) + 's'; });
 }
@@ -177,14 +176,14 @@ document.addEventListener('click', (e) => { const pk = e.target.closest('[data-p
 $('sheetClose').onclick = () => setTab('globe');
 $('btnDaily').onclick = () => { const d = dailyFlight(); startFlight(d.pack, d.places, true); };
 $('btnWho').onclick = () => openSetup(false);
-$('btnDrop').onclick = dropPin; $('btnNext').onclick = afterPin;
+$('btnDrop').onclick = dropPin; $('btnClue').onclick = useClue; $('btnNext').onclick = afterPin;
 $('btnHome').onclick = () => { sfx('tap'); goHome(); }; $('btnAgain').onclick = () => startFlight(flight.pack);
 $('btnQuit').onclick = () => $('confirm').classList.add('show'); $('cNo').onclick = () => $('confirm').classList.remove('show'); $('cYes').onclick = () => { $('confirm').classList.remove('show'); flight = null; goHome(); };
 $('zin').onclick = () => globe.zoomBy(0.72); $('zout').onclick = () => globe.zoomBy(1.4);
 addEventListener('keydown', (e) => { if (e.key === 'Enter' && document.body.dataset.screen === 'play') { if (flight && flight.state === 'aim') dropPin(); else if ($('res').classList.contains('show')) afterPin(); } });
 
 setSound(save.sound !== false);
-globe.view.dist = globe.homeDist(); globe.setOffset(0.13);
+globe.view.dist = globe.homeDist(); globe.setOffset(...homeOffset());
 globe.ready.then(() => { if (!save.name || !save.year) { show('home'); goHome(); openSetup(true); } else goHome(); }).catch((err) => { $('loadmsg').textContent = 'The globe could not load. Check your connection and try again.'; console.error(err); });
 // Back to Classmate: when the player came from the Classmate home screen, go back to it rather than forward,
 // so the back gesture on the home screen closes the app and does not re-open this game.

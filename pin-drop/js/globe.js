@@ -183,10 +183,12 @@ export class Globe {
     tg.add(ground); tg.add(body); this._placeGround(tg, target.lat, target.lon); tg.scale.setScalar(this.markScale); this.root.add(tg); this.marks.push(tg); this.target = tg; this.spin = { gem, pulse };
     this._anim(480, (t) => { body.scale.setScalar(Math.min(1, t * 1.3) * (1 + Math.sin(Math.min(1, t * 1.3) * Math.PI) * 0.25)); });
     for (const z of (opts.zone || [])) if (z.r > 0) this._ribbon(this._circlePoints(z.lat, z.lon, z.r), clamp(z.r / EARTH_KM * 0.05, 0.0025, 0.012), gold, 0.85);
+    // the real outline of a country, continent or sea
+    if (opts.outline) { const width = clamp((this.view.dist - 1) * 0.0032, 0.0005, 0.008); for (const ring of opts.outline) { const pts = []; for (let i = 0; i < ring.length; i += 2) pts.push(toVec(ring[i], ring[i + 1], 1.004 + this.heightAt(ring[i], ring[i + 1]))); this._ribbon(pts, width, gold, 0.95); } }
     if (opts.line) { const pts = []; if (opts.line.line === 'lat') for (let i = 0; i <= 240; i++) pts.push(toVec(opts.line.value, i / 240 * 360 - 180, 1.012)); else for (let i = 0; i <= 120; i++) pts.push(toVec(i / 120 * 180 - 90, opts.line.value, 1.012)); this._ribbon(pts, 0.012, gold, 0.9); }
     // a dotted line along the ground between the two exact spots, and a paper plane that flies it
     const a = toVec(guess.lat, guess.lon), b = toVec(target.lat, target.lon), w = a.angleTo(b); const beads = []; let path = null;
-    if (w > 0.0006) { const n = clamp(Math.round(w * 70), 5, 44), lift = Math.min(0.16, w * 0.16), h0 = 1 + this.heightAt(guess.lat, guess.lon), h1 = 1 + this.heightAt(target.lat, target.lon);
+    if (w > 0.0006 && !opts.still) { const n = clamp(Math.round(w * 70), 5, 44), lift = Math.min(0.16, w * 0.16), h0 = 1 + this.heightAt(guess.lat, guess.lon), h1 = 1 + this.heightAt(target.lat, target.lon);
       path = (t) => a.clone().multiplyScalar(Math.sin((1 - t) * w) / Math.sin(w)).addScaledVector(b, Math.sin(t * w) / Math.sin(w)).normalize().multiplyScalar((1 - t) * h0 + t * h1 + Math.sin(Math.PI * t) * lift + 0.003);
       const geo = new THREE.SphereGeometry(1, 8, 6), mat = new THREE.MeshBasicMaterial({ color: 0xffffff, depthTest: false, depthWrite: false });
       for (let i = 1; i < n; i++) { const m = new THREE.Mesh(geo, mat); m.position.copy(path(i / n)); m.renderOrder = 2; m.userData.p = 0; m.userData.isBead = true; m.scale.setScalar(0); this.root.add(m); this.marks.push(m); beads.push(m); }
@@ -199,14 +201,16 @@ export class Globe {
 
   // ----- view -----
   homeDist() { const v = this.camera.fov * D2R / 2, h = Math.atan(Math.tan(v) * this.camera.aspect); return 1.13 / Math.sin(Math.min(h, v * 0.6)); }
+  // how far out to be so that something this wide (radians) fits the screen
+  fitDist(w) { const v = this.camera.fov * D2R / 2, half = Math.min(Math.atan(Math.tan(v) * this.camera.aspect), v * 0.62); return clamp(1 + (w / 2) / Math.tan(half), this.minDist, this.homeDist()); }
   setView(v, ms = 0, done) { const to = { lat: v.lat ?? this.view.lat, lon: v.lon ?? this.view.lon, dist: clamp(v.dist ?? this.view.dist, this.minDist, 12) }; this.vel.lat = this.vel.lon = 0;
     if (!ms) { Object.assign(this.view, to); this.tween = null; if (done) done(); return; }
     let dl = ((to.lon - this.view.lon + 540) % 360) - 180; this.tween = { from: { ...this.view }, to: { lat: to.lat, lon: this.view.lon + dl, dist: to.dist }, t0: performance.now(), ms, done }; }
   // frame two places: centre between them, far enough out to see both
   frame(a, b, ms = 900, done, minAngle = 0) { const va = toVec(a.lat, a.lon), vb = toVec(b.lat, b.lon), w = Math.max(va.angleTo(vb), minAngle); const mid = toLatLon(va.add(vb).lengthSq() < 1e-6 ? toVec(a.lat, a.lon) : va);
     const v = this.camera.fov * D2R / 2, half = Math.min(Math.atan(Math.tan(v) * this.camera.aspect), v * 0.55); const need = 1 + (w / 2 + 0.035) / Math.tan(half) * 1.2;
-    this.setView({ lat: clamp(mid.lat, -80, 80), lon: mid.lon, dist: clamp(need, 1.5, this.homeDist()) }, ms, done); }
-  setOffset(f) { this.offsetTo = f; }
+    this.setView({ lat: clamp(mid.lat, -80, 80), lon: mid.lon, dist: clamp(need, 1.26, this.homeDist()) }, ms, done); }
+  setOffset(f, x = 0) { this.offsetTo = f; this.offX = x; this._needOffset = true; }
   midpoint(a, b) { const v = toVec(a.lat, a.lon).add(toVec(b.lat, b.lon)); return v.lengthSq() < 1e-9 ? a : toLatLon(v); }
   resize() { const w = this.canvas.clientWidth || innerWidth, h = this.canvas.clientHeight || innerHeight; const dpr = Math.min(window.devicePixelRatio || 1, 2); this.renderer.setPixelRatio(dpr); this.renderer.setSize(w, h, false); this.w = w; this.h = h; this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); this.view.dist = clamp(this.view.dist, this.minDist, Math.max(this.homeDist(), this.minDist)); this._needOffset = true; }
   project(lat, lon, lift = 0) { const p = this.surface(lat, lon, lift).applyQuaternion(this.root.quaternion); const front = p.clone().sub(this.camera.position).dot(p) < 0; const q = p.project(this.camera); return { x: (q.x * 0.5 + 0.5) * this.w, y: (1 - (q.y * 0.5 + 0.5)) * this.h, front }; }
@@ -232,7 +236,7 @@ export class Globe {
     if (this.tween) { const tw = this.tween, t = clamp((now - tw.t0) / tw.ms, 0, 1), k = ease(t); this.view.lat = tw.from.lat + (tw.to.lat - tw.from.lat) * k; this.view.lon = tw.from.lon + (tw.to.lon - tw.from.lon) * k; this.view.dist = tw.from.dist + (tw.to.dist - tw.from.dist) * k; if (t >= 1) { this.tween = null; if (tw.done) tw.done(); } }
     else if (this.pointers.size === 0) { if (this.autoSpin) this.view.lon += dt * 5; else if (Math.abs(this.vel.lon) + Math.abs(this.vel.lat) > 0.002) { this.view.lon += this.vel.lon; this.view.lat = clamp(this.view.lat + this.vel.lat, -85, 85); const f = Math.pow(0.0025, dt); this.vel.lon *= f; this.vel.lat *= f; } }
     this.view.lon = ((this.view.lon + 540) % 360) - 180;
-    if (Math.abs(this.offset - this.offsetTo) > 0.0005 || this._needOffset) { this.offset += (this.offsetTo - this.offset) * Math.min(1, dt * 7); if (Math.abs(this.offset - this.offsetTo) < 0.001) this.offset = this.offsetTo; this.camera.setViewOffset(this.w, this.h, 0, this.offset * this.h, this.w, this.h); this._needOffset = false; }
+    if (Math.abs(this.offset - this.offsetTo) > 0.0005 || this._needOffset) { this.offset += (this.offsetTo - this.offset) * Math.min(1, dt * 7); if (Math.abs(this.offset - this.offsetTo) < 0.001) this.offset = this.offsetTo; this.ox = (this.ox || 0) + ((this.offX || 0) - (this.ox || 0)) * Math.min(1, dt * 7); this.camera.setViewOffset(this.w, this.h, this.ox * this.w, this.offset * this.h, this.w, this.h); this._needOffset = Math.abs((this.offX || 0) - (this.ox || 0)) > 0.0005; }
     this.root.quaternion.setFromEuler(new THREE.Euler(this.view.lat * D2R, 0, 0)).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(0, -this.view.lon * D2R - Math.PI / 2, 0)));
     this.camera.position.set(0, 0, this.view.dist); this.camera.lookAt(0, 0, 0);
     const sc = this.markScale;
