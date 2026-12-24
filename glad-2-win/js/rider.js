@@ -112,6 +112,29 @@ function helmetCentre(src) {
 const POSE_XF = { attack: [0, 0, 0, 0, 0], seated: [-0.08, 0.36, 0.06, -0.04, -0.05], jump: [-0.08, 0.36, 0.1, 0, 0.06], superman: [0.34, 1.02, -1.05, 0, 0.05], nohander: [-0.08, 0.36, 0.5, 0, 0.05], heelclicker: [0.34, 1.02, -0.35, 0, 0.22], whip: [-0.08, 0.36, 0.12, 0, 0.05], tailwhip: [0.3, 0.9, 0.1, 0, 0.35], crash: [0, 0.8, 0, 0, 0] };
 const FEET = { mx: [-0.08, 0.36], bmx: [-0.1, 0.29], scooter: [0, 0.12] };
 
+// Helmet off: the goggles, strap and anything else that sat on the helmet belong to other materials and would be left floating on the
+// face. Per pose model (cached): geometries with those triangles dropped, and the pitch of the head read from where the goggles sat.
+const bareAt = new WeakMap();
+function bareHead(src) {
+  if (bareAt.has(src)) return bareAt.get(src);
+  const out = { geo: [], tilt: 0 }, c = helmetCentre(src); bareAt.set(src, out); if (!c) return out;
+  const box = new THREE.Box3(), v = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3(), list = []; src.updateMatrixWorld(true);
+  src.traverse(o => { if (o.isMesh) list.push(o); });
+  for (const o of list) { if ((Array.isArray(o.material) ? o.material[0] : o.material).name !== 'helmet') continue; const pos = o.geometry.attributes.position; for (let i = 0; i < pos.count; i++) box.expandByPoint(v.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld)); }
+  if (box.isEmpty()) return out;
+  const half = box.getSize(new THREE.Vector3()).multiplyScalar(0.5), R = Math.max(half.x, half.y, half.z) * 1.2, rIn = Math.min(half.x, half.y, half.z) * 0.72; let fx = 0, fy = 0, fw = 0;
+  list.forEach((o, n) => { const mat = Array.isArray(o.material) ? o.material[0] : o.material; if (mat.name === 'helmet' || Array.isArray(o.material)) return;
+    const g = o.geometry, pos = g.attributes.position, idx = g.index; if (!idx) return; const arr = idx.array, keep = []; let cut = 0;
+    for (let i = 0; i + 2 < arr.length; i += 3) {
+      v.fromBufferAttribute(pos, arr[i]).applyMatrix4(o.matrixWorld); a.fromBufferAttribute(pos, arr[i + 1]).applyMatrix4(o.matrixWorld); b.fromBufferAttribute(pos, arr[i + 2]).applyMatrix4(o.matrixWorld);
+      const far = Math.max(v.distanceTo(c), a.distanceTo(c), b.distanceTo(c)), near = Math.min(v.distanceTo(c), a.distanceTo(c), b.distanceTo(c));
+      if (far < R && near > rIn) { cut++; const w = a.clone().sub(v).cross(b.clone().sub(v)).length(); fx += ((v.x + a.x + b.x) / 3 - c.x) * w; fy += ((v.y + a.y + b.y) / 3 - c.y) * w; fw += w; }
+      else keep.push(arr[i], arr[i + 1], arr[i + 2]);
+    }
+    if (cut) { const ng = g.clone(); ng.setIndex(keep); out.geo[n] = ng; } });
+  if (fw > 0 && Math.hypot(fx, fy) / fw > 0.02) out.tilt = Math.max(-0.3, Math.min(0.15, Math.atan2(fy, fx) * 0.5));
+  return out;
+}
 // `scale` (the crew: about 0.86 for an 8 year old, 1 for 11+) shrinks rider and vehicle together about the ground point under the bike,
 // so the tyres still sit on the dirt; the physics underneath is the same for everyone. `character` adds skin / hair colours.
 export function createRider(assets, { vehicle = 'mx', colours = {}, shadow = false, number = '', lod = false, ghost = false, tint = null, scale = 1, character = null, head = false } = {}) {
@@ -137,9 +160,12 @@ export function createRider(assets, { vehicle = 'mx', colours = {}, shadow = fal
   // helmet off (character select): hide the helmet and mount this character's head on the neck, in every pose
   const headSrc = head && character && assets.heads && assets.heads[character.id], crewC = headSrc && assets.crew[character.id];
   if (headSrc) { const drop = (assets.manifest.crew.neck_to_helmet_centre || 0.172);
-    for (const k in set) { const c = meshes[k] && helmetCentre(set[k]); if (!c) continue;
-      meshes[k].traverse(o => { if (o.isMesh) for (const m of (Array.isArray(o.material) ? o.material : [o.material])) if (m.name === 'helmet' || m.name === 'lens') m.visible = false; });
-      const h = headSrc.clone(true); h.traverse(o => { if (o.isMesh) { o.castShadow = shadow; o.frustumCulled = false; } }); h.scale.setScalar(crewC.head_scale || 1.2); h.position.set(c.x, c.y - drop, c.z); meshes[k].add(h); } }
+    for (const k in set) { const c = meshes[k] && helmetCentre(set[k]); if (!c) continue; const bare = bareHead(set[k]), cl = [];
+      meshes[k].traverse(o => { if (o.isMesh) cl.push(o); });
+      cl.forEach((o, i) => { for (const m of (Array.isArray(o.material) ? o.material : [o.material])) if (m.name === 'helmet' || m.name === 'lens') m.visible = false; if (bare.geo[i]) o.geometry = bare.geo[i]; });
+      // the head keeps its middle where the helmet's middle was and tips with the pose (the goggles gave away which way the face points)
+      const h = headSrc.clone(true), hold = new THREE.Group(); h.traverse(o => { if (o.isMesh) { o.castShadow = shadow; o.frustumCulled = false; } }); h.scale.setScalar(crewC.head_scale || 1.2);
+      const hs = (crewC.head_scale || 1.2) / 1.2, d = drop * hs; hold.rotation.z = bare.tilt; hold.position.set(c.x + Math.sin(bare.tilt) * d, c.y - Math.cos(bare.tilt) * d, c.z); hold.add(h); meshes[k].add(hold); } }
   const fit = new THREE.Vector3(); if (vehicle !== 'mx' && !(assets.riders[vehicle] && assets.riders[vehicle].attack) && !useLod) fit.set(vehicle === 'scooter' ? 0.05 : 0.02, vehicle === 'scooter' ? -0.12 : -0.05, 0);
   if (ghost) group.traverse(o => { if (!o.isMesh) return; const conv = m => { const c = m.clone(); c.transparent = true; c.opacity = tint ? 0.46 : 0.34; c.depthWrite = false; if (c.color) c.color.lerp(new THREE.Color(tint || '#bfe6ff'), tint ? 0.72 : 0.6); if (c.emissive) { c.emissive.set(tint || '#3a6a8a'); if (tint) c.emissive.multiplyScalar(0.35); } return c; }; o.material = Array.isArray(o.material) ? o.material.map(conv) : conv(o.material); o.castShadow = false; o.renderOrder = 3; });
   const headP = new THREE.Vector3(); if (front) { bike.updateMatrixWorld(true); front.getWorldPosition(headP); }

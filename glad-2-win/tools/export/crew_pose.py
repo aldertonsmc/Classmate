@@ -11,6 +11,11 @@ for a, b in (("pole = s['elbow'] * V(1, k, 1)", "pole = s.get('elbows', {}).get(
              ("body_yaw = s['yawp'] if pose == 'stand' else 0", "body_yaw = s['yawp'] if s.get('standing', pose == 'stand') else 0")):
     assert a in src, a; src = src.replace(a, b)
 exec(src, rider.__dict__)
+src = inspect.getsource(rider.number_image)      # round 7: two-digit numbers were cramped (glyphs nearly touching): wider pitch, a little smaller
+for a, b in (("dh = min(box * .74, wmax / (n * .80 + .1)); u = dh / 7.4; dw = 5.6 * u", "dh = min(box * .74, wmax / (n * 1.0 + .1)); u = dh / 7.4; dw = (5.6 if n == 1 else 6.9) * u"),
+             ("[::-1].astype(np.float32)", "[::-1].astype(np.float32); px[:, S:] = px[:, S:][:, ::-1].copy()   # the chest print came out mirrored (11 and 10 read backwards)")):
+    assert a in src, a; src = src.replace(a, b)
+exec(src, rider.__dict__)
 _orig = rider.pose_spec
 POSE = 'crew1'          # bump the digit when the spec changes (the kit caches geometry by pose name)
 HELMET_AT = dict(pos=(.03, -.335, .80), yaw=-14, roll=-10, pitch=6)       # where the carried helmet sits (rider space, before the age scale)

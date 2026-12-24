@@ -15,8 +15,24 @@ sc.add(new THREE.HemisphereLight(0xbfd8ff, 0x9a5a3a, 1.6));
 const sun = new THREE.DirectionalLight(0xfff0d8, 3.2); sun.position.set(2, 4, 3); if (q.has('sun')) sun.position.fromArray(q.get('sun').split(':').map(Number)).multiplyScalar(6); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
 Object.assign(sun.shadow.camera, { left: -4, right: 4, top: 4, bottom: -4 }); sun.shadow.bias = -0.0005; sc.add(sun);
 const g = new THREE.Mesh(new THREE.PlaneGeometry(40, 40), new THREE.MeshStandardMaterial({ color: 0xb5562e, roughness: 1 })); g.rotation.x = -Math.PI / 2; g.receiveShadow = true; sc.add(g);
+// Reference for the game: remove the whole helmet (shell, peak, liner, grille, goggles, strap, bolts) from a rider scene; returns the helmet centre.
+// The pieces share materials with the body, so they are found as welded islands whose bounding-box centre lies within `radius` of the helmet centre.
+function dropHelmet(scene, radius = 0.21) {
+  scene.updateMatrixWorld(true); const meshes = []; scene.traverse(o => { if (o.isMesh && o.material.name !== 'number') meshes.push(o); });
+  const box = new THREE.Box3(), v = new THREE.Vector3(), ids = new Map(), par = [], find = a => { while (par[a] !== a) a = par[a] = par[par[a]]; return a; }, tri = [];
+  for (const o of meshes) { const pos = o.geometry.attributes.position, ix = o.geometry.index, vid = new Int32Array(pos.count);
+    for (let k = 0; k < pos.count; k++) { v.fromBufferAttribute(pos, k); const key = Math.round(v.x / 2e-4) + ',' + Math.round(v.y / 2e-4) + ',' + Math.round(v.z / 2e-4); let id = ids.get(key); if (id === undefined) { id = par.length; par.push(id); ids.set(key, id); } vid[k] = id;
+      if (o.material.name === 'helmet') box.expandByPoint(v); }
+    for (let k = 0; k < ix.count; k += 3) { const a = find(vid[ix.getX(k)]), b = find(vid[ix.getX(k + 1)]), c = find(vid[ix.getX(k + 2)]); par[b] = a; par[find(c)] = a; }
+    tri.push([o, vid]); }
+  const c = box.getCenter(new THREE.Vector3()), bb = new Map();
+  for (const [o, vid] of tri) { const pos = o.geometry.attributes.position; for (let k = 0; k < pos.count; k++) { const r = find(vid[k]); let b = bb.get(r); if (!b) bb.set(r, b = new THREE.Box3()); b.expandByPoint(v.fromBufferAttribute(pos, k)); } }
+  const gone = new Set(); for (const [r, b] of bb) if (b.getCenter(v).distanceTo(c) < radius) gone.add(r);
+  for (const [o, vid] of tri) { const ix = o.geometry.index, keep = []; for (let k = 0; k < ix.count; k += 3) if (!gone.has(find(vid[ix.getX(k)]))) keep.push(ix.getX(k), ix.getX(k + 1), ix.getX(k + 2)); o.geometry = o.geometry.clone(); o.geometry.setIndex(keep); }
+  return c.applyMatrix4(new THREE.Matrix4().copy(meshes[0].matrixWorld).invert()).applyMatrix4(meshes[0].matrixWorld);
+}
 const names = (q.get('m') || 'mx').split(','), grid = num('grid', 0), L = new GLTFLoader(), info = [];
-let i = 0;
+let i = 0, hn = 0;
 for (const n of names) {
   const sets = n.split('+'), grp = new THREE.Group();
   for (const s0 of sets) {
@@ -36,6 +52,10 @@ for (const n of names) {
         tex.flipY = false; tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4; set.graphic.map = tex;
       }
     }
+    if (q.has('heads') && s.startsWith('rider_')) {   // heads=c1,c2,.. (one per m entry): helmet off, that crew head on the neck, scaled as the game does (manifest `crew`)
+      const man = await (await fetch('../../models/manifest.json')).json(), id = q.get('heads').split(',')[hn++], cc = man.crew.characters[id];
+      if (cc) { const c = dropHelmet(gl.scene, man.crew.helmet_hide.radius), hd = (await L.loadAsync((q.get('dir') || '../../models') + '/' + cc.head_file)).scene; hd.traverse(o => { if (o.isMesh) o.castShadow = true; });
+        hd.scale.setScalar(cc.head_scale); hd.position.set(c.x + num('hx', 0), c.y - num('drop', man.crew.neck_to_helmet_centre), c.z); gl.scene.add(hd); gl.scene.scale.setScalar(cc.scale); } }
     info.push(s + ' ' + t + ' tris'); if (q.has('roll')) { gl.scene.rotation.x = num('roll', 0); gl.scene.rotation.y = num('yaw', 0); gl.scene.position.y = num('lift', 0); } if (at) gl.scene.position.fromArray(at.split(':').map(Number)); grp.add(gl.scene);
   }
   if (grid) grp.position.set((i % grid - (Math.min(grid, names.length) - 1) / 2) * num('gap', 2.3), 0, -Math.floor(i / grid) * num('rowgap', 2.5));

@@ -109,7 +109,7 @@ export async function createGame(canvas, opts = {}) {
     const mk = (i, isPlayer, name, vehicle, colours, params, ai, ch = null, num = null) => {
       const bike = createBike(track, params, track.startX - 0.25 * i); bike.frozen = true;
       const vis = createRider(assets, { vehicle, colours, shadow: world.hi, lod: !isPlayer, number: isPlayer ? (pl.number || '8') : (num || String(11 + i * 13)), scale: ch && ch.scale, character: ch }); vis.setSag(params.sag); world.scene.add(vis.group);
-      const r = { bike, vis, isPlayer, name, ai, vehicle, sc: vis.scale, character: ch && ch.id || null, colour: colours && colours.main || '#ff7a3d', number: isPlayer ? String(pl.number || '8') : (num || String(11 + i * 13)), tagT: 0, side: 0, z: LANE_Z[i % LANE_Z.length], inp: { gas: 0, brake: 0, lean: 0, nitro: false, top: 1 }, blob: world.makeBlob(), finished: false, timeMs: 0, lap: 1, pose: null, poseT: 0, roostT: 0, progress: 0, impact: 0, react: 0, wheelie: 0, cheerT: 0 };
+      const r = { bike, vis, isPlayer, name, ai, vehicle, sc: vis.scale, character: ch && ch.id || null, colour: colours && colours.main || '#ff7a3d', colours: { ...(colours || {}) }, number: isPlayer ? String(pl.number || '8') : (num || String(11 + i * 13)), tagT: 0, side: 0, z: LANE_Z[i % LANE_Z.length], inp: { gas: 0, brake: 0, lean: 0, nitro: false, top: 1 }, blob: world.makeBlob(), finished: false, timeMs: 0, lap: 1, pose: null, poseT: 0, roostT: 0, progress: 0, impact: 0, react: 0, wheelie: 0, cheerT: 0 };
       r.blob.userData.k = 0.55 + 0.45 * r.sc; riders.push(r); return r;
     };
     const player = mk(0, true, pl.name || 'You', pv, lookOf(pl), playerParams(pv, stats, diff, hc), null, pl.character || null);
@@ -290,7 +290,7 @@ export async function createGame(canvas, opts = {}) {
   function ghostX(g, t) { const hz = g.hz || 10, u = Math.min(g.x.length - 1, t * hz), i = Math.floor(u); return (g.x[i] + ((g.x[Math.min(g.x.length - 1, i + 1)] - g.x[i]) * (u - i))) / 20; }
   function finishRace() {
     const R = race; R.finished = true; if (R.gate) dropGate(R);
-    const total = R.track.length * R.laps, res = R.riders.map(r => ({ name: r.name, vehicle: r.vehicle, isPlayer: r.isPlayer, character: r.character, number: r.number, colour: r.colour, timeMs: r.finished ? r.timeMs : Math.round(R.time * 1000 * total / Math.max(50, r.progress)) })).sort((a, b) => a.timeMs - b.timeMs);
+    const total = R.track.length * R.laps, res = R.riders.map(r => ({ name: r.name, vehicle: r.vehicle, isPlayer: r.isPlayer, character: r.character, number: r.number, colour: r.colour, colours: r.colours, timeMs: r.finished ? r.timeMs : Math.round(R.time * 1000 * total / Math.max(50, r.progress)) })).sort((a, b) => a.timeMs - b.timeMs);
     const pos = res.findIndex(r => r.isPlayer) + 1, me = res[pos - 1], near = res.filter(r => !r.isPlayer).reduce((m, r) => Math.min(m, Math.abs(r.timeMs - me.timeMs)), 1e9);
     const photo = near < 450; slowmo(photo ? 1.1 : 0.6, photo ? 0.2 : 0.35, photo ? 0.66 : 0.76); fx('finish', R.player.bike.x, R.player.bike.y, 0, pos === 1 ? 1 : 0.5);
     const fin = { position: pos, character: R.playerChar, gates: R.gateStats || { offered: 0, correct: 0 }, timeMs: R.player.timeMs, bestLapMs: Math.round((R.bestLap || R.time) * 1000), trickPoints: R.trickPoints, bestCombo: R.bestCombo, trickTarget: R.trickTarget, trickTargetMet: R.trickPoints >= R.trickTarget, perfectLandings: R.perfect, crashes: R.crashes, results: res, trackId: R.def.id, mode: R.mode, photoFinish: photo,
@@ -316,7 +316,7 @@ export async function createGame(canvas, opts = {}) {
   }
   // ---- nitro gates: three lit rings with answers float ahead on a straight while time runs slow; pick one (tap it, keys 1 2 3, or
   // pickGate), it drops onto the track and the rider goes through it: right = big nitro refill and a burst, wrong = a puff of dust ----
-  const GATE_TS = 0.4;                       // time scale while a gate choice is open
+  const GATE_TS = 0.75;                       // time scale while a gate choice is open
   const GATE_COL = { idle: ['#ff7a3d', '#ffd9c2'], picked: ['#ffd24a', '#fff2c0'], right: ['#3dff8a', '#d6ffe6'], wrong: ['#ff4a4a', '#ffd0d0'], dim: ['#7c8794', '#c9d0d8'] };
   function paintGate(bd, mode) { if (bd.mode === mode) return; bd.mode = mode; const g = bd.cv.getContext('2d'), S = 256, [ring, ink] = GATE_COL[mode]; g.clearRect(0, 0, S, S);
     g.beginPath(); g.arc(128, 128, 104, 0, TAU); g.fillStyle = 'rgba(11,13,18,0.82)'; g.fill();
@@ -343,8 +343,8 @@ export async function createGame(canvas, opts = {}) {
     G.picked = i | 0; G.state = 'picked'; G.ringX = Math.max(G.boards[i].x, pb.x + 5.5); paintGate(G.boards[i], 'picked'); for (const bd of G.boards) if (bd.i !== i) paintGate(bd, 'dim'); emit('gatePick', { picked: G.picked }); return true; }
   function stepGate(R, h) {      // game time
     const G = R.gate, pb = R.player.bike;
-    if (G.state === 'armed') { G.wait += h; const room = !pb.airborne && !pb.crashed && pb.groundTime > 0.12 && pb.respawnT <= 0 ? onStraight(R, pb.x, 13 + pb.speed * 0.45) : 0;
-      if (room) { G.state = 'open'; G.t = 0; G.limit = Math.min(G.timeout, Math.max(1.4, (room - 7) / Math.max(6, pb.speed) / GATE_TS)); emit('gateOffer', { choices: G.choices, timeoutMs: Math.round(G.limit * 1000) }); }
+    if (G.state === 'armed') { G.wait += h; const room = !pb.airborne && !pb.crashed && pb.groundTime > 0.12 && pb.respawnT <= 0 ? onStraight(R, pb.x, 13 + pb.speed * 0.9) : 0;
+      if (room) { G.state = 'open'; G.t = 0; G.limit = Math.min(G.timeout, Math.max(2, (room - 7) / Math.max(6, pb.speed) / GATE_TS)); emit('gateOffer', { choices: G.choices, timeoutMs: Math.round(G.limit * 1000) }); }
       else if (G.wait > 25) { emit('gateResult', { correct: false, picked: -1, correctIndex: G.correct, answer: G.choices[G.correct], cancelled: true }); dropGate(R); }
       return; }
     if (G.state === 'picked' && (pb.x >= G.ringX || pb.crashed)) {
@@ -360,9 +360,9 @@ export async function createGame(canvas, opts = {}) {
     const G = R.gate, pb = R.player.bike, n = G.boards.length; if (G.state === 'armed') return;
     if (G.state === 'open') { G.t += rdt; if (pb.crashed) { gateDone(R, false, { cancelled: true }); } else if (G.t >= G.limit) { paintGate(G.boards[G.correct], 'right'); for (const bd of G.boards) if (bd.i !== G.correct) paintGate(bd, 'dim'); gateDone(R, false, { timeout: true }); } }
     if (G.state === 'done') { G.doneT += rdt; if (G.doneT > 1.15) { dropGate(R); return; } }
-    const size = Math.min(viewW * 0.17, viewH * 0.4), gy = R.track.heightAt(G.ringX), out = [];
+    const size = Math.min(viewW * 0.15, viewH * 0.36), gy = R.track.heightAt(G.ringX), out = [];
     for (const bd of G.boards) {
-      const hx = tx + viewW * (0.06 + (bd.i - (n - 1) / 2 + 1) * 0.19 - 0.05), hy = ty + viewH * 0.06 + Math.sin(clock * 3 + bd.i * 1.7) * 0.07; let a = 1, sc = size;
+      const hx = tx + viewW * (0.085 + (bd.i - (n - 1) / 2) * 0.16), hy = ty + viewH * 0.02 + Math.sin(clock * 3 + bd.i * 1.7) * 0.07; let a = 1, sc = size;
       bd.k = Math.min(1, bd.k + rdt * 5);
       if (G.state === 'open') { bd.x = hx; bd.y = hy + (1 - bd.k) * (1 - bd.k) * viewH * 0.5; sc = size * (0.6 + 0.4 * bd.k); }
       else if (bd.i === G.picked && (G.state === 'picked' || G.state === 'done')) { const e = Math.min(1, rdt * 12); bd.x += (G.ringX - bd.x) * e; bd.y += (gy + 1.2 - bd.y) * e; sc = Math.min(size, 2.5) * (G.state === 'done' ? 1 + G.doneT * 0.5 : 1); a = G.state === 'done' ? Math.max(0, 1 - G.doneT / 0.9) : 1; }

@@ -30,8 +30,8 @@ export function createHud(root, cb = {}) {
     <div class="h-coach" hidden><div class="cc"><small></small><b></b><span></span></div></div>
     <div class="hp h-keys">${KEY_HELP.map(([a, k]) => `${k} ${a.replace(/ \(.*\)/, '').toLowerCase()}`).join(' · ')} · P pause</div>
     <div class="hp h-flip"><svg viewBox="0 0 60 60"><circle cx="30" cy="30" r="25"/><circle class="k" cx="30" cy="30" r="25" pathLength="100"/></svg><b>Flip</b></div>
-    <button class="tc t-lb" data-k="back">${ICON.back}<em>Lean back</em></button>
-    <button class="tc t-lf" data-k="fwd">${ICON.fwd}<em>Lean forward</em></button>
+    <button class="tc t-lb" data-k="back">${ICON.back}<em>Back</em></button>
+    <button class="tc t-lf" data-k="fwd">${ICON.fwd}<em>Fwd</em></button>
     <button class="tc t-brk" data-k="brake">Brake</button>
     <button class="tc t-nit" data-k="nitro">Nitro</button>
     <button class="tc t-trk" data-k="trick">Trick<em>tap or swipe</em></button>

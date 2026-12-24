@@ -107,7 +107,9 @@ function topbar(title, back) {
     ${p ? `<span class="pill who5">${p.crew ? crewArt(store.crewLook(p.crew), { head: true }) : ''}${esc(p.name)}<b>Yr ${p.year}</b></span><span class="pill money">Prize money<b>$${p.money}</b></span>` : ''}
     <button class="ib" data-act="mute" aria-label="Sound">${audio.muted ? IC.mute : IC.snd}</button></div>`;
 }
-const plate = (p, cls = '') => `<div class="plate ${cls} ${p.style?.plate || ''}" style="--m:${p.colours.main};--a:${p.colours.accent === p.colours.main ? '#fff' : lightOr(p.colours.accent)}">${esc(p.number)}</div>`;
+const isDark = c => { const m = /^#?([0-9a-f]{6})$/i.exec(String(c || '')); if (!m) return false; const n = parseInt(m[1], 16); return (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) < 110; };
+// the plate is the kit's accent with the main colour as its edge; a dark accent takes white numbers, a pale main colour a dark edge line
+const plate = (p, cls = '') => { const a = p.colours.accent === p.colours.main ? '#fff' : p.colours.accent === '#15181d' ? '#e9e6df' : p.colours.accent; return `<div class="plate ${cls} ${p.style?.plate || ''}" style="--m:${p.colours.main};--a:${a}${!p.style?.plate && isDark(a) ? ';color:#fff' : ''}">${esc(p.number)}</div>`; };
 const lightOr = c => (c === '#15181d' ? '#e9e6df' : c);
 const medalCount = p => { const c = [0, 0, 0, 0]; Object.values(p.best).forEach(b => { if (b.medal) c[b.medal]++; }); return c; };
 const vehicle = id => G.VEHICLES.find(v => v.id === id) || G.VEHICLES[0];
@@ -217,8 +219,10 @@ screens.profiles = (arg = {}) => {
   if (!cs.sel || !(CREW.find(c => c.id === cs.sel) || mine.find(p => p.id === cs.sel))) cs.sel = cur ? (cur.crew || cur.id) : 'c1';
   const si = CREW.findIndex(c => c.id === cs.sel);
   // the live line-up behind the cards when the game can stand the crew side by side
-  let live = false;
-  if (game && can('lineup')) { try { if (!lineupOn) { sc.off(); live = sc.show(game, { lineup: looks.map(L => ({ character: charOfLook(L), vehicle: L.vehicle, colours: L.colours, number: L.number, name: L.name })), focus: si, radius: Math.max(10.5, Math.min(16, 25 / (innerWidth / innerHeight))) }); lineupOn = live; } else { live = true; game.setShowcase?.({ focus: si }); } } catch (e) { live = false; lineupOn = false; } }
+  // (painted portraits carry the screen on their own: with all four in, the cards are the show and the 3D line-up stays off unless ?lineup asks)
+  let live = false; const painted = !Q.has('lineup') && CREW.every(c => crewImg[c.id]);
+  if (painted && lineupOn) { lineupOn = false; sc.off(); }
+  if (!painted && game && can('lineup')) { try { if (!lineupOn) { sc.off(); live = sc.show(game, { lineup: looks.map(L => ({ character: charOfLook(L), vehicle: L.vehicle, colours: L.colours, number: L.number, name: L.name })), focus: si, radius: Math.max(10.5, Math.min(16, 25 / (innerWidth / innerHeight))) }); lineupOn = live; } else { live = true; game.setShowcase?.({ focus: si }); } } catch (e) { live = false; lineupOn = false; } }
   setBg(live ? 'live' : 'dim'); screen.className = 'cs' + (live ? ' live' : '');
   const seed = seedName();
   const card = (L, i) => { const p = L.profile, m = p ? medalCount(p) : null, on = cs.sel === L.id;
@@ -504,7 +508,7 @@ screens.gate = async () => {
       : { ghost: shiftGhost(vs.ghost, delay), ghosts: [{ name: opp?.name || 'Ghost', colours: opp ? store.coloursFor(opp) : {}, data: shiftGhost(vs.ghost, delay) }], handicap: { startDelayMs: 0, powerScale: 1 } }; }
   else if (state.mode === 'timetrial' && store.settings.ghost !== false) { const g = store.ghostOf(p, t.id); if (g) ghostBits = { ghost: g }; }
   const opts = boost => ({ trackId: t.id, mode: state.mode, laps: t.laps, player: { vehicle: v.id, colours: store.coloursFor(p), number: p.number, name: p.name, stats: store.statsFor(p, v), style: { ...p.style }, character: charOf(p), scale: store.scaleOf(p) },
-    rivals: state.mode === 'race' ? (can('rivalList') ? crewRivals(p) : 3) : 0, rivalCount: 3, difficulty: Math.min(1, 0.1 + (t.difficulty - 1) * 0.2), startBoost: boost, ...ghostBits });
+    rivals: state.mode === 'race' ? (can('rivalList') ? crewRivals(p) : 3) : 0, rivalCount: 3, difficulty: gentle(p) ? 0.04 : Math.min(1, 0.1 + (t.difficulty - 1) * 0.2), startBoost: boost, ...ghostBits });
   const ready = () => new Promise(r => { let fired = false; readyCb = () => { if (!fired) { fired = true; r(); } }; setTimeout(readyCb, Q.has('fast') ? 300 : 2500); });
   let rd = ready();
   await game.resume?.(); await game.startRace(opts(0));
@@ -539,6 +543,8 @@ screens.gate = async () => {
   requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(stamp)));
   await wait(900); if (current === 'race' && alive()) screen.innerHTML = '';
 };
+// the youngest riders (six and under) always meet the gentlest rivals, whatever the track
+const gentle = p => { const a = p && (p.crew ? store.crewLook(p.crew).age : p.age); return !!a && a <= 6; };
 // the crew as rivals: the other three characters, on the bikes and in the colours they have saved
 const crewRivals = p => CREW.filter(c => c.id !== p.crew).slice(0, 3).map(c => { const L = store.crewLook(c.id); return { name: L.name, vehicle: L.vehicle, colours: L.colours, number: L.number, character: charOfLook(L) }; });
 // ---------- nitro gates: up to three quick questions a race, each on a straight; the right gate is a nitro hit ----------
@@ -546,7 +552,7 @@ const GATES_PER_RACE = 3;
 function onStraight(e) {
   const c = raceCtx; if (!c || current !== 'race' || c.gate || c.gates >= GATES_PER_RACE || typeof game.offerGate !== 'function' || Q.has('nogates') || (coach && coach.step < 3) || hud.paused) return;
   if (e && e.lengthM != null && e.lengthM < 45) return;
-  const p = store.current(), q = quickQuestion(c.year, p && p.quick), timeoutMs = c.year <= 3 ? 5500 : 4500;
+  const p = store.current(), q = quickQuestion(c.year, p && p.quick), timeoutMs = c.year <= 3 ? 6500 : 5500;
   let ok = false; try { ok = game.offerGate({ choices: q.choices, correctIndex: q.answerIndex, timeoutMs, question: q.prompt }) !== false; } catch (x) {}
   if (!ok) return;
   c.gates++; c.gate = { q, t0: 0, token: c.token, shown: false }; window.__gq = q;
@@ -618,7 +624,10 @@ screens.results = r => {
   const res = mode === 'race' ? (e.results || []).slice(0, 3) : [{ name: p.name, timeMs: e.timeMs, isPlayer: true }], order = mode === 'race' ? [1, 0, 2] : [0];
   // a crew rival stands on the podium as themselves: their bike, their colours, their number
   const crewOf = x => { const c = CREW.find(c => c.id === x.character || store.crewLook(c.id).name === x.name); if (!c || c.id === p.crew) return null; const L = store.crewLook(c.id); return { name: L.name, number: L.number, vehicle: L.vehicle, colours: L.colours, style: L.style || {} }; };
-  const who = (x, k) => x.isPlayer ? p : crewOf(x) || rivalLook(x.name, k, p.colours.main);
+  // every rider on the podium wears what they wore on the track: the game's finish rows carry each rider's kit colours, number and bike
+  const kitOf = (x, k) => { const b = crewOf(x) || rivalLook(x.name, k, p.colours.main), c = x.colours && x.colours.main ? x.colours : x.colour ? { main: x.colour, accent: '#ffffff', helmet: x.colour } : null;
+    return c ? { ...b, name: x.name, number: x.number != null ? String(x.number) : b.number, vehicle: x.vehicle || b.vehicle, colours: { ...c, helmet: c.helmet || c.main } } : b; };
+  const who = (x, k) => x.isPlayer ? p : kitOf(x, k);
   const onPodium = mode !== 'race' || e.position <= 3;
   const podium = `<div class="pod5 ${mode === 'race' ? '' : 'solo'}">${order.map(k => res[k] ? `<div class="pd p${k + 1} ${res[k].isPlayer ? 'me' : ''}" style="--d:${0.25 + [0.5, 0.95, 0.15][k]}s"><div class="rd">${riderArt(who(res[k], k))}</div><span class="who">${esc(res[k].name)}</span><div class="blk"><b>${mode === 'race' ? k + 1 : (medal ? MEDAL[medal][0] : '')}</b><span class="tm">${fmtTime(res[k].timeMs, 2)}</span></div></div>` : '<div class="pd"></div>').join('')}</div>`;
   // one headline and one next goal

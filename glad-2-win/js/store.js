@@ -31,15 +31,16 @@ export const UPGRADE_STEP = 0.06;
 export const upgradeCost = level => 200 + level * 150;
 
 // ---- the crew: four built-in characters. Looks only; display names live on the device (never in this file).
-// build: 1 sturdy .. 0 wiry; hair: [colour, style]; freckles 0..2. Scale by age: 0.86 (8), 0.93 (10), 1.0 (11+).
+// build: 1 sturdy .. 0 wiry; hair: [colour, style]; freckles 0..2. Scale by age: 0.78 (5), 0.8 (6), 0.83 (7), 0.86 (8), 0.9 (9), 0.93 (10), 1.0 (11+).
+// Kit colours and numbers match the painted portraits (models/manifest.json `crew`).
 export const CREW = [
-  { id: 'c1', age: 11, year: 6, number: '11', vehicle: 'mx', build: 1, hair: ['#b08a55', 'fringe'], skin: '#f3cfb3', freckles: 1, smile: 'warm', colours: { main: '#2f7bff', accent: '#ffc83d', dark: '#15181d', helmet: '#2f7bff' } },
-  { id: 'c2', age: 8, year: 3, number: '2', vehicle: 'bmx', build: 0, hair: ['#e8cf8a', 'short'], skin: '#f6d6bd', freckles: 2, smile: 'grin', ears: 1, colours: { main: '#ff7a3d', accent: '#ffffff', dark: '#15181d', helmet: '#ff7a3d' } },
-  { id: 'c3', age: 8, year: 3, number: '8', vehicle: 'bmx', build: 0.4, hair: ['#6b4a2f', 'short'], skin: '#eec7a6', freckles: 0, smile: 'grin', colours: { main: '#7ed321', accent: '#15181d', dark: '#15181d', helmet: '#7ed321' } },
-  { id: 'c4', age: 10, year: 5, number: '10', vehicle: 'scooter', build: 0.6, hair: ['#2a2320', 'short'], skin: '#e9c1a0', freckles: 0, smile: 'warm', colours: { main: '#e8312a', accent: '#ffffff', dark: '#15181d', helmet: '#e8312a' } },
+  { id: 'c1', age: 11, year: 6, number: '11', vehicle: 'mx', build: 1, hair: ['#b08a55', 'fringe'], skin: '#f3cfb3', freckles: 1, smile: 'warm', colours: { main: '#ff6a14', accent: '#f4f5f7', dark: '#14203f', helmet: '#ff6a14' } },
+  { id: 'c2', age: 8, year: 3, number: '8', vehicle: 'bmx', build: 0, hair: ['#e8cf8a', 'short'], skin: '#f6d6bd', freckles: 2, smile: 'grin', ears: 1, colours: { main: '#0a9aa2', accent: '#f4f5f7', dark: '#0d3a44', helmet: '#f4f5f7' } },
+  { id: 'c3', age: 8, year: 3, number: '10', vehicle: 'bmx', build: 0.4, hair: ['#8a6a48', 'fringe'], skin: '#eec7a6', freckles: 0, smile: 'warm', colours: { main: '#f2f3f5', accent: '#16234d', dark: '#16234d', helmet: '#f2f3f5' } },
+  { id: 'c4', age: 5, year: 2, number: '4', vehicle: 'scooter', build: 0.3, hair: ['#3a2a20', 'short'], skin: '#eec7a6', freckles: 0, smile: 'grin', colours: { main: '#9be11b', accent: '#111315', dark: '#111315', helmet: '#111315' } },
 ];
 export const crewDef = id => CREW.find(c => c.id === id) || null;
-export const scaleForAge = age => (age <= 8 ? 0.86 : age <= 9 ? 0.9 : age <= 10 ? 0.93 : 1);
+export const scaleForAge = age => (age <= 5 ? 0.78 : age <= 6 ? 0.8 : age <= 7 ? 0.83 : age <= 8 ? 0.86 : age <= 9 ? 0.9 : age <= 10 ? 0.93 : 1);
 const cleanName = s => String(s ?? '').replace(/[^\p{L}\p{N} '\-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 12).trim();
 function fixCrew(c) {
   const o = { names: [], years: [], ages: [] }; if (!c || typeof c !== 'object') return o;
