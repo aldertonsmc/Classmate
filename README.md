@@ -32,7 +32,7 @@ How it behaves:
 - The app keeps its own small record under the key `classmate.v1`: the player (nickname, year, face), the last game opened, which days a game was started from the front page, the last rank shown, and the appearance setting. The default nickname is "Player". Nothing is sent anywhere.
 - There is one player on each device. Stars and records are shared by everyone who plays there, and Grown-ups says so.
 - Nicknames are letters, numbers, spaces and hyphens, 12 at most. A short list of obvious rude words (`RUDE_WORD` and `RUDE_ANY` in `home/home.js`) is refused; a stored name that matches falls back to "Player".
-- Stars are never stored by the app. Every time the front page is shown it reads the four game saves again and adds up their stars. Added Time leaves its star count in `classmate.note.added-time`. When the total has gone up since the last look, stars fly from that game's tile into the total, and a new rank is celebrated once.
+- Stars are never stored by the app. Every time the front page is shown it reads the five game saves again and adds up their stars. Added Time leaves its star count in `classmate.note.added-time`. When the total has gone up since the last look, stars fly from that game's tile into the total, and a new rank is celebrated once.
 - The streak ("3 days in a row") is worked out only from the days a game was started from the front page. It shows from two days in a row and ends when a day is missed.
 - Anything read from storage is put on the page as plain text only, never as HTML.
 - Each sheet adds one history entry while it is open, so the Back button closes the sheet and nothing else.

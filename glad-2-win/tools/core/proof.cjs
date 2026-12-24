@@ -3,7 +3,7 @@ const { chromium } = require('playwright'); const P = '/home/user/classmate/glad
 (async () => {
   const br = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
   const open = async (q, w, h) => { const pg = await br.newPage({ viewport: { width: w, height: h } }); pg.on('pageerror', e => console.log('PAGEERR', e.message)); pg.on('console', m => m.type() === 'error' && console.log('ERR', m.text()));
-    await pg.goto('http://localhost:8851/glad-2-win/dev.html?headless&' + q); await pg.waitForFunction('window.ready', null, { timeout: 90000 }); return pg; };
+    await pg.goto('http://localhost:8871/glad-2-win/dev.html?headless&' + q); await pg.waitForFunction('window.ready', null, { timeout: 90000 }); return pg; };
   const shot = async (pg, name) => { await pg.evaluate(() => { __step(1); __step(1); }); await pg.screenshot({ path: P + name, type: 'jpeg', quality: 88 }); };
   const only = process.argv[2];
   if (!only || only === '4') { const pg = await open('track=dusty-creek&d=0.3&boost=1', 1280, 640); console.log('start', await pg.evaluate(() => { game.setInput({ gas: 1 }); __sim(100); for (let i = 0; i < 6; i++) { __sim(8); __step(1); } const R = game._race(); return { t: R.time, kind: R.startKind, lead: R.player.bike.x - Math.max(...R.riders.slice(1).map(r => r.bike.x)), ev: events.filter(e => e[0] === 'start') }; })); await shot(pg, 'game-r5-4.jpg');

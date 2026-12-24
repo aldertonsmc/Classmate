@@ -26,6 +26,7 @@ export function createHud(root, cb = {}) {
     <div class="hp h-msg"></div>
     <div class="hp h-banner"><span></span></div>
     <div class="hp h-crash"><b></b><span>Back on the bike</span></div>
+    <div class="h-gate" hidden><div class="gs-q"><small>Nitro gate</small><b></b><i class="gs-t"><u></u></i></div><div class="gs-a"></div><div class="gs-r"></div></div>
     <div class="h-coach" hidden><div class="cc"><small></small><b></b><span></span></div></div>
     <div class="hp h-keys">${KEY_HELP.map(([a, k]) => `${k} ${a.replace(/ \(.*\)/, '').toLowerCase()}`).join(' · ')} · P pause</div>
     <div class="hp h-flip"><svg viewBox="0 0 60 60"><circle cx="30" cy="30" r="25"/><circle class="k" cx="30" cy="30" r="25" pathLength="100"/></svg><b>Flip</b></div>
@@ -104,8 +105,12 @@ export function createHud(root, cb = {}) {
     if (!active) return;
     if (e.position !== lastPos) { el.p.textContent = e.position; el.o.textContent = ORD(e.position);
       if (lastPos && e.of > 1 && e.timeMs > 1500) { const up = e.position < lastPos; el.posPill.animate([{ transform: 'scale(1.3)', background: up ? '#5fe08a' : '#ff5a4d' }, { transform: 'none' }], { duration: 450 });
-        message(`${up ? 'Up' : 'Down'} to ${e.position}${ORD(e.position)}`, 1300, up ? 'up' : 'dn'); up ? audio.posUp() : audio.posDown(); }
+        // name the rival when there is one beside us: "Rider 2 gets past!"
+        const near = (e.rivals || []).filter(r => r.name).map(r => ({ n: r.name, d: r.progress - e.progress })).filter(r => (up ? r.d <= 0 : r.d > 0)).sort((a, b) => Math.abs(a.d) - Math.abs(b.d))[0];
+        if (e.position > 1 || !up) message(near ? (up ? `You pass ${near.n}! ${e.position}${ORD(e.position)}` : `${near.n} gets past! ${e.position}${ORD(e.position)}`) : `${up ? 'Up' : 'Down'} to ${e.position}${ORD(e.position)}`, 1400, up ? 'up' : 'dn');
+        up ? audio.posUp() : audio.posDown(); }
       lastPos = e.position; }
+    rivalCalls(e);
     el.of.textContent = '/ ' + e.of; el.posPill.style.visibility = e.of > 1 ? '' : 'hidden';
     el.l.textContent = `Lap ${Math.min(e.lap, e.laps)} / ${e.laps}`; el.t.textContent = fmtTime(e.timeMs);
     el.ni.style.width = Math.round(e.nitro * 100) + '%'; el.nb.classList.toggle('full', e.nitro >= 0.99); el.nit.classList.toggle('ready', e.nitro > 0.15);
@@ -192,6 +197,40 @@ export function createHud(root, cb = {}) {
     });
   }
   function coachOff() { if (coachDone) coachDone(); }
+  // ---- nitro gate: a quick question on a straight. Three answers are three gates; tap one (or step up and down) to line up for it.
+  const gateEl = $('.h-gate'), gQ = gateEl.querySelector('.gs-q b'), gA = gateEl.querySelector('.gs-a'), gR = gateEl.querySelector('.gs-r'), gT = gateEl.querySelector('.gs-t u');
+  let gate = null, gateTm = 0;
+  const gateKeys = e => { if (!gate || gate.done || paused) return; const k = { Digit1: 0, Digit2: 1, Digit3: 2, Numpad1: 0, Numpad2: 1, Numpad3: 2 }[e.code];
+    if (k != null && k < gate.n) { e.preventDefault(); e.stopPropagation(); gatePick(k); } };
+  function gatePick(i) { if (!gate || gate.done) return; gate.sel = i; [...gA.children].forEach((b, k) => b.classList.toggle('sel', k === i)); buzz(10); audio.tick(); gate.onPick && gate.onPick(i); }
+  gA.addEventListener('pointerdown', e => { const b = e.target.closest('.ga'); if (!b) return; e.preventDefault(); if (b.dataset.step) gatePick(Math.max(0, Math.min(gate.n - 1, (gate.sel ?? 1) + +b.dataset.step))); else gatePick(+b.dataset.i); });
+  function gateShow(o) {   // { prompt, choices, timeoutMs, onPick(i), keys:true when the HUD should listen for 1 2 3 }
+    clearTimeout(gateTm); gate = { n: o.choices.length, sel: null, done: false, onPick: o.onPick, t0: performance.now() };
+    gQ.textContent = o.prompt; gR.textContent = ''; gateEl.className = 'h-gate show';
+    gA.innerHTML = `<button class="ga stp" data-step="-1" aria-label="Gate up"><svg viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></svg></button>` + o.choices.map((c, i) => `<button class="ga" data-i="${i}"><kbd>${i + 1}</kbd>${esc(c)}</button>`).join('') + `<button class="ga stp" data-step="1" aria-label="Gate down"><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>`;
+    gateEl.hidden = false; gT.style.transition = 'none'; gT.style.transform = 'scaleX(1)'; void gT.offsetWidth; gT.style.transition = `transform ${o.timeoutMs || 4000}ms linear`; gT.style.transform = 'scaleX(0)';
+    if (o.keys) addEventListener('keydown', gateKeys, true);
+    audio.blip?.();
+  }
+  function gateSelect(i) { if (gate && !gate.done && i != null && i >= 0) { gate.sel = i; [...gA.children].forEach(b => b.classList.toggle('sel', +b.dataset.i === i)); } }
+  function gateResult(right, text, answerIndex) {   // right: NITRO!; otherwise the sum with its answer stays up for a moment
+    if (!gate || gate.done) return; gate.done = true; removeEventListener('keydown', gateKeys, true);
+    [...gA.children].forEach(b => { if (b.dataset.i != null) b.classList.add(+b.dataset.i === answerIndex ? 'good' : +b.dataset.i === gate.sel ? 'badc' : 'fade'); });
+    gateEl.classList.add(right ? 'won' : 'lost'); gR.textContent = text;
+    if (right) { audio.right?.(); audio.nitro?.(); buzz([20, 30, 60]); } else audio.wrong?.();
+    gateTm = setTimeout(gateOff, right ? 1700 : 2600);
+  }
+  function gateOff() { clearTimeout(gateTm); removeEventListener('keydown', gateKeys, true); gate = null; gateEl.classList.remove('show'); gateEl.hidden = true; }
+  // ---- rivals by name: who takes the lead, who gets past
+  let lead = '', order = '';
+  function rivalCalls(e) {
+    if (!e.rivals || !e.rivals.length || e.timeMs < 2500 || e.of < 2) { lead = ''; order = ''; return; }
+    const top = e.rivals.reduce((a, r) => (r.progress > a.progress ? r : a), { name: '', progress: e.progress }), ahead = e.rivals.filter(r => r.progress > e.progress).map(r => r.name).sort().join('|');
+    const first = top.name || 'me';
+    if (lead && first !== lead && first !== 'me' && e.progress < 0.97) { message(`${first} takes the lead!`, 1700, 'dn rv'); }
+    else if (order !== '' && lead && first === 'me' && lead !== 'me') message(`You pass ${lead}. In the lead!`, 1700, 'up rv');
+    lead = first; order = ahead || ' ';
+  }
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   function message(text, ms = 1500, cls = '') { clearTimeout(msgTimer); el.msg.className = 'hp h-msg ' + cls; el.msg.textContent = text; el.msg.animate([{ opacity: 0, transform: 'scale(1.6) skewX(-8deg)' }, { opacity: 1, transform: 'none' }], { duration: 250 }); msgTimer = setTimeout(() => { el.msg.textContent = ''; }, ms); }
 
@@ -200,9 +239,10 @@ export function createHud(root, cb = {}) {
       g.on('crash', () => { if (active) { audio.crash(); buzz([50, 40, 80]); showCombo(0); clearTimeout(msgTimer); el.msg.textContent = ''; crashTag(); } });
       g.on('lap', onLap); },
     show(m = 'race', n = 0) { mode = m; laps = n; if (n) el.l.textContent = `Lap 1 / ${n}`; active = true; paused = false; lastPos = 0; lastLap = 1; bestLap = 0; root.hidden = false; el.pause.hidden = true; el.trick.innerHTML = ''; el.msg.textContent = ''; el.t.textContent = '0:00.0';
-      setScore(0); showCombo(0); el.split.classList.remove('show'); root.classList.toggle('touch', isTouch() || root.classList.contains('touch'));
+      setScore(0); showCombo(0); gateOff(); lead = ''; order = ''; el.split.classList.remove('show'); root.classList.toggle('touch', isTouch() || root.classList.contains('touch'));
       el.keys.style.opacity = 1; setTimeout(() => { el.keys.style.opacity = 0; }, 9000); for (const k in held) held[k] = false; },
-    hide() { coachOff(); active = false; root.hidden = true; el.pause.hidden = true; },
+    gate: gateShow, gateSelect, gateResult, gateOff, get gateOpen() { return !!gate && !gate.done; },
+    hide() { coachOff(); gateOff(); lead = ''; order = ''; active = false; root.hidden = true; el.pause.hidden = true; },
     freeze() { active = false; },
     message, banner, coach, coachOff, crashTag, get paused() { return paused; }, get isTouch() { return root.classList.contains('touch'); },
   };

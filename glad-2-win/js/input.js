@@ -1,5 +1,6 @@
 // Keyboard. Gas never leans: Up/W gas, Down/S brake, Left/A lean back, Right/D lean forward (rotation in the air), Space nitro,
 // tricks on I J K L (up, left, down, right) or Shift + an arrow. Keys 1-4 still work as tricks for old habits.
+// Nitro gates: 1 2 3 choose a gate while one is offered.
 // Sends to its own input source ('kb'), so touch buttons and the keyboard never wipe each other.
 export const KEYMAP = {
   gas: ['ArrowUp', 'KeyW'], brake: ['ArrowDown', 'KeyS'], leanBack: ['ArrowLeft', 'KeyA'], leanForward: ['ArrowRight', 'KeyD'], nitro: ['Space', 'KeyN'],
@@ -22,7 +23,8 @@ export function attachKeyboard(game, target = window) {
     let lean = 0; if (arrow('ArrowLeft') || k.has('KeyA')) lean -= 1; if (arrow('ArrowRight') || k.has('KeyD')) lean += 1;
     game.setInput({ gas, brake, lean, trick, nitro: any(KEYMAP.nitro) }, 'kb');
   };
-  const dn = e => { if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault(); if (e.repeat) return; k.add(e.code); push(); };
+  const GATE = { Digit1: 0, Digit2: 1, Digit3: 2, Numpad1: 0, Numpad2: 1, Numpad3: 2 };      // while a nitro gate choice is open, 1 2 3 pick a gate
+  const dn = e => { if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault(); if (e.repeat) return; if (e.code in GATE && game.gateOpen) { game.pickGate(GATE[e.code]); return; } k.add(e.code); push(); };
   const up = e => { k.delete(e.code); push(); };
   const blur = () => { k.clear(); push(); };
   target.addEventListener('keydown', dn); target.addEventListener('keyup', up); window.addEventListener('blur', blur);

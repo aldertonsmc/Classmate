@@ -27,6 +27,9 @@ export async function loadAssets(onProgress = () => {}) {
   const has = n => assets.names ? assets.names.has(n) : /^(mx|bmx|scooter|rider_(mx|bmx|scooter)_(attack|jump))$/.test(n);
   const once = (name, put) => { if (!assets.jobs.has(name)) assets.jobs.set(name, has(name) ? loadGLB(name).then(s => { if (s) put(s); }) : Promise.resolve()); return assets.jobs.get(name); };
   assets.has = has;
+  // the crew's helmet-off heads (manifest `crew`, ids only): fetched on demand for the character select line-up
+  assets.heads = {}; assets.crew = (assets.manifest && assets.manifest.crew && assets.manifest.crew.characters) || {};
+  assets.ensureHead = id => { const c = assets.crew[id], n = c && c.head_file ? c.head_file.replace(/\.glb$/, '') : null; return n ? once(n, sc => { assets.heads[id] = sc; }) : Promise.resolve(); };
   assets.posesFor = v => POSES.filter(p => has(`rider_${v}_${p}`));
   assets.ensure = (v, { poses = null, extra = null, lod = false, onProgress: op } = {}) => {
     const jobs = []; const lodName = has(`${v}_lod`) ? `${v}_lod` : null, rlod = has(`rider_${v}_attack_lod`);
@@ -95,14 +98,27 @@ function prep(root, colours, shadow, gtex) {
   return root;
 }
 
+// Where the helmet sits in a pose mesh: centre of the triangles that use the `helmet` material (cached per source scene).
+const helmetAt = new WeakMap();
+function helmetCentre(src) {
+  if (helmetAt.has(src)) return helmetAt.get(src);
+  const box = new THREE.Box3(), v = new THREE.Vector3(); src.updateMatrixWorld(true);
+  src.traverse(o => { if (!o.isMesh) return; const mats = Array.isArray(o.material) ? o.material : [o.material], pos = o.geometry.attributes.position, idx = o.geometry.index;
+    const groups = Array.isArray(o.material) ? o.geometry.groups : [{ start: 0, count: idx ? idx.count : pos.count, materialIndex: 0 }];
+    for (const g of groups) { if (!mats[g.materialIndex] || mats[g.materialIndex].name !== 'helmet') continue; const end = Math.min(g.start + g.count, idx ? idx.count : pos.count); for (let i = g.start; i < end; i += 2) { v.fromBufferAttribute(pos, idx ? idx.getX(i) : i).applyMatrix4(o.matrixWorld); box.expandByPoint(v); } } });
+  const c = box.isEmpty() ? null : box.getCenter(new THREE.Vector3()); helmetAt.set(src, c); return c;
+}
 // pose = transform of the whole rider relative to the bike when that pose has no mesh of its own: [pivotX, pivotY, rotZ, dx, dy]
 const POSE_XF = { attack: [0, 0, 0, 0, 0], seated: [-0.08, 0.36, 0.06, -0.04, -0.05], jump: [-0.08, 0.36, 0.1, 0, 0.06], superman: [0.34, 1.02, -1.05, 0, 0.05], nohander: [-0.08, 0.36, 0.5, 0, 0.05], heelclicker: [0.34, 1.02, -0.35, 0, 0.22], whip: [-0.08, 0.36, 0.12, 0, 0.05], tailwhip: [0.3, 0.9, 0.1, 0, 0.35], crash: [0, 0.8, 0, 0, 0] };
 const FEET = { mx: [-0.08, 0.36], bmx: [-0.1, 0.29], scooter: [0, 0.12] };
 
-export function createRider(assets, { vehicle = 'mx', colours = {}, shadow = false, number = '', lod = false, ghost = false, tint = null } = {}) {
+// `scale` (the crew: about 0.86 for an 8 year old, 1 for 11+) shrinks rider and vehicle together about the ground point under the bike,
+// so the tyres still sit on the dirt; the physics underneath is the same for everyone. `character` adds skin / hair colours.
+export function createRider(assets, { vehicle = 'mx', colours = {}, shadow = false, number = '', lod = false, ghost = false, tint = null, scale = 1, character = null, head = false } = {}) {
+  const SC = Math.max(0.6, Math.min(1.25, +scale || 1)); if (character) colours = { ...(character.skin ? { skin: character.skin } : {}), ...(character.hair ? { hair: character.hair } : {}), ...colours };
   const p = VEHICLE_PHYS[vehicle] || VEHICLE_PHYS.mx; let sag0 = 0.07;
   const col = { main: '#ff7a3d', accent: '#f4f1ea', dark: '#1b1d24', helmet: '#ff7a3d', ...colours }; if (!col.rim) col.rim = col.main;
-  const group = new THREE.Group(), root = new THREE.Group(), tilt = new THREE.Group(), bikeSpin = new THREE.Group(); group.add(root); root.add(tilt); tilt.add(bikeSpin);
+  const group = new THREE.Group(), root = new THREE.Group(), tilt = new THREE.Group(), bikeSpin = new THREE.Group(); group.add(root); root.add(tilt); tilt.add(bikeSpin); root.scale.setScalar(SC);
   const src = (lod && assets.lods[vehicle]) || assets.vehicles[vehicle] || assets.lods[vehicle];
   const bike = prep(src ? src.clone(true) : placeholderVehicle(vehicle), col, shadow, src ? graphicTexture(assets, vehicle, col, String(number || '')) : null); bikeSpin.add(bike);
   const wr = bike.getObjectByName('wheel_r'), wf = bike.getObjectByName('wheel_f'), front = bike.getObjectByName('front'), crank = bike.getObjectByName('crank');
@@ -118,6 +134,12 @@ export function createRider(assets, { vehicle = 'mx', colours = {}, shadow = fal
   const ntex = number !== '' && !ghost && typeof document !== 'undefined' ? numberTexture(assets, String(number), col) : null;
   for (const k in set) { meshes[k] = prep(set[k].clone(true), col, shadow); if (ntex) setNumber(meshes[k], ntex); meshes[k].visible = false; riderHold.add(meshes[k]); }
   if (!meshes.attack) { meshes.attack = prep(placeholderRider(), col, shadow); riderHold.add(meshes.attack); }
+  // helmet off (character select): hide the helmet and mount this character's head on the neck, in every pose
+  const headSrc = head && character && assets.heads && assets.heads[character.id], crewC = headSrc && assets.crew[character.id];
+  if (headSrc) { const drop = (assets.manifest.crew.neck_to_helmet_centre || 0.172);
+    for (const k in set) { const c = meshes[k] && helmetCentre(set[k]); if (!c) continue;
+      meshes[k].traverse(o => { if (o.isMesh) for (const m of (Array.isArray(o.material) ? o.material : [o.material])) if (m.name === 'helmet' || m.name === 'lens') m.visible = false; });
+      const h = headSrc.clone(true); h.traverse(o => { if (o.isMesh) { o.castShadow = shadow; o.frustumCulled = false; } }); h.scale.setScalar(crewC.head_scale || 1.2); h.position.set(c.x, c.y - drop, c.z); meshes[k].add(h); } }
   const fit = new THREE.Vector3(); if (vehicle !== 'mx' && !(assets.riders[vehicle] && assets.riders[vehicle].attack) && !useLod) fit.set(vehicle === 'scooter' ? 0.05 : 0.02, vehicle === 'scooter' ? -0.12 : -0.05, 0);
   if (ghost) group.traverse(o => { if (!o.isMesh) return; const conv = m => { const c = m.clone(); c.transparent = true; c.opacity = tint ? 0.46 : 0.34; c.depthWrite = false; if (c.color) c.color.lerp(new THREE.Color(tint || '#bfe6ff'), tint ? 0.72 : 0.6); if (c.emissive) { c.emissive.set(tint || '#3a6a8a'); if (tint) c.emissive.multiplyScalar(0.35); } return c; }; o.material = Array.isArray(o.material) ? o.material.map(conv) : conv(o.material); o.castShadow = false; o.renderOrder = 3; });
   const headP = new THREE.Vector3(); if (front) { bike.updateMatrixWorld(true); front.getWorldPosition(headP); }
@@ -136,9 +158,9 @@ export function createRider(assets, { vehicle = 'mx', colours = {}, shadow = fal
     const a = s.a + wv, c = Math.cos(s.a), sn = Math.sin(s.a);
     const ox = p.wb * (Math.cos(wv) - 1), oy = p.wb * Math.sin(wv);            // wheelie pivots on the rear tyre
     root.position.set(s.x + sn * p.comY + c * ox - sn * oy, s.y - c * p.comY + sn * ox + c * oy, s.z); root.rotation.z = a;
-    spinR -= s.spin[0] * dt; spinF -= s.spin[1] * dt;
+    spinR -= s.spin[0] * dt / SC; spinF -= s.spin[1] * dt / SC;
     // suspension: wheels ride up into the bike; on the trail bike the fork sliders and the swingarm move with them
-    const ks = Math.min(1, dt * 40) || 1; susR += (s.comp[0] - sag0 - susR) * ks; susF += (s.comp[1] - sag0 - susF) * ks;
+    const ks = Math.min(1, dt * 40) || 1; susR += ((s.comp[0] - sag0) / SC - susR) * ks; susF += ((s.comp[1] - sag0) / SC - susF) * ks;
     if (wr) { const d = swingarm ? Math.max(-0.07, Math.min(0.2, susR * 1.15)) : susR; wr.position.copy(wr0); wr.position.y += d; wr.rotation.z = spinR; if (swingarm) swingarm.rotation.z = -Math.asin(Math.max(-0.4, Math.min(0.4, d / 0.512))); }
     if (wf) {
       if (susDirect) { const t = Math.max(-0.02, Math.min(0.2, susF * 1.103 * 1.15)); wf.position.copy(wf0); wf.position.y += t; forkLower.position.copy(fork0); forkLower.position.y += t; }
@@ -178,11 +200,11 @@ export function createRider(assets, { vehicle = 'mx', colours = {}, shadow = fal
     if (s.crashed) {
       if (!fall.on) { fall.on = true; group.add(riderPivot); fall.x = s.x; fall.y = s.y + 0.5; fall.z = s.z; fall.vx = Math.max(-2, (s.vx || 0) * 0.8) + 2.2; fall.vy = Math.max(4.6, (s.vy || 0) * 0.5 + 4.6); fall.rot = s.a; fall.w = -7.5; fall.sq = 0; fall.t = 0; }
       fall.t += dt;
-      const g = s.ground ? s.ground(fall.x) + 0.42 : fall.y;
+      const g = s.ground ? s.ground(fall.x) + 0.42 * SC : fall.y;
       fall.vy -= 16 * dt; fall.x += fall.vx * dt; fall.y += fall.vy * dt; fall.rot += fall.w * dt; fall.z += (s.z + 0.55 - fall.z) * Math.min(1, dt * 2);
       if (fall.y < g) { fall.y = g; if (fall.vy < -1.5) { fall.vy *= -0.5; fall.vx *= 0.72; fall.w *= 0.65; fall.sq = 1; fall.hit = true; } else { fall.vy = 0; fall.vx *= 1 - Math.min(1, 4 * dt); fall.w *= 1 - Math.min(1, 6 * dt); const flat = Math.round((fall.rot - Math.PI / 2) / Math.PI) * Math.PI + Math.PI / 2; fall.rot += (flat - fall.rot) * Math.min(1, dt * 6); } }
       fall.sq = Math.max(0, fall.sq - dt * 5);
-      riderPivot.position.set(fall.x, fall.y, fall.z); riderPivot.rotation.set(0, 0, fall.rot); riderPivot.scale.set(1 + fall.sq * 0.25, 1 - fall.sq * 0.3, 1); riderHold.position.set(0, -0.85, 0); riderHold.scale.setScalar(1);
+      riderPivot.position.set(fall.x, fall.y, fall.z); riderPivot.rotation.set(0, 0, fall.rot); riderPivot.scale.set(SC * (1 + fall.sq * 0.25), SC * (1 - fall.sq * 0.3), SC); riderHold.position.set(0, -0.85, 0); riderHold.scale.setScalar(1);
     } else {
       if (fall.on) { fall.on = false; tilt.add(riderPivot); riderPivot.scale.setScalar(1); riderPivot.rotation.set(0, 0, 0); }
       // lean and crouch pivot on the footpegs so hands and feet stay near the bike
@@ -195,5 +217,5 @@ export function createRider(assets, { vehicle = 'mx', colours = {}, shadow = fal
     }
     group.visible = !(s.blink > 0) || Math.floor(clock * 16) % 2 === 0;
   }
-  return { group, update, vehicle, fall, setSag(sg) { sag0 = sg; }, hasPose: n => !!meshes[n] };
+  return { group, update, vehicle, fall, scale: SC, setSag(sg) { sag0 = sg; }, hasPose: n => !!meshes[n] };
 }

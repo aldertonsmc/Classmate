@@ -1,6 +1,6 @@
 // node tools/shell/questions-test.mjs : generates 3,000 questions per year from every generator and checks them
 // for sums, level (Australian Curriculum v9 limits per year), reading length, money sense, plurals and working lines.
-import { generatorsFor, makeQuestion, timeLimit, YEARS, PRICES, MAX_PROMPT } from '../../js/questions.js';
+import { generatorsFor, makeQuestion, timeLimit, YEARS, PRICES, MAX_PROMPT, quickQuestion, QUICK_KEYS, nearMiss } from '../../js/questions.js';
 let bad = 0; const topics = {}, longest = {}, secs = {};
 const fail = (y, q, why) => { if (bad++ < 25) console.log(`FAIL year ${y}: ${why}\n   `, JSON.stringify(q)); };
 const cash = s => { const m = /^\$(\d+(?:\.\d\d)?)$/.exec(s); if (m) return Math.round(m[1] * 100); const c = /^(\d+)c$/.exec(s); return c ? +c[1] : null; };
@@ -114,4 +114,53 @@ for (const y of YEARS) {
 }
 for (const y of YEARS) console.log(`Year ${y}: longest prompt ${longest[y]}, clock ${Math.min(...secs[y])} to ${Math.max(...secs[y])} s |`, Object.entries(topics[y] || {}).map(([k, v]) => `${k} ${v}`).join(', '));
 console.log(bad ? `\n${bad} FAILURES in ${n}` : `\nAll ${n} questions passed`);
-process.exit(bad ? 1 : 0);
+if (bad) process.exitCode = 1;
+
+// ---------- quick questions (asked mid-race for nitro): one step, three choices, at the year's level ----------
+// Each prompt is worked out again here, from the text alone, and compared with the answer the game holds.
+const solve = P => { let m;
+  if ((m = /^([\d.]+) ([+−×÷]) ([\d.]+) = \?$/.exec(P))) { const a = +m[1], b = +m[3]; return { op: m[2], a, b, v: m[2] === '+' ? a + b : m[2] === '−' ? a - b : m[2] === '×' ? a * b : a / b }; }
+  if ((m = /^(\d+) \+ \? = (\d+)$/.exec(P))) return { op: 'bond', a: +m[1], b: +m[2], v: m[2] - m[1] };
+  if ((m = /^Double (\d+)\?$/.exec(P))) return { op: 'double', a: +m[1], v: 2 * m[1] };
+  if ((m = /^Half of (\d+)\?$/.exec(P))) return { op: 'half', a: +m[1], v: m[1] / 2 };
+  if ((m = /^(\d+)² = \?$/.exec(P))) return { op: 'sq', a: +m[1], b: +m[1], v: m[1] * m[1] };
+  if ((m = /^(\d+)% of (\d+)\?$/.exec(P))) return { op: 'pct', a: +m[1], b: +m[2], v: m[1] * m[2] / 100 };
+  if ((m = /^1\/(\d+) of (\d+)\?$/.exec(P))) return { op: 'frac', a: +m[1], b: +m[2], v: m[2] / m[1] };
+  return null; };
+let qbad = 0; const qfail = (y, q, why) => { bad++; if (qbad++ < 25) console.log(`FAIL quick year ${y}: ${why}\n   `, JSON.stringify(q)); };
+const qkeys = {};
+for (const y of YEARS) {
+  for (let i = 0; i < 4000; i++) {
+    const q = quickQuestion(y), P = q.prompt; (qkeys[y] ||= new Set()).add(q.key);
+    if (!Array.isArray(q.choices) || q.choices.length !== 3 || new Set(q.choices).size !== 3) { qfail(y, q, 'needs three different choices'); continue; }
+    if (q.choices.some(c => typeof c !== 'string' || !/^\d+(\.\d{1,2})?$/.test(c))) { qfail(y, q, 'choice is not a plain number'); continue; }
+    if (q.choices.some((c, k) => k && +c <= +q.choices[k - 1])) { qfail(y, q, 'choices not in order'); continue; }
+    if (P.length > 14) { qfail(y, q, 'prompt longer than 14 characters'); continue; }
+    const s = solve(P); if (!s) { qfail(y, q, 'prompt form not recognised'); continue; }
+    if (Math.abs(s.v - +q.choices[q.answerIndex]) > 1e-9 || Math.abs(s.v - q.value) > 1e-9) { qfail(y, q, 'wrong answer, should be ' + s.v); continue; }
+    if (!q.topic || !q.key || !q.key.startsWith(y + ':') || typeof q.working !== 'string' || q.working.length < 5 || q.working.length > 60 || /NaN|undefined/.test(q.working)) { qfail(y, q, 'topic, key or working'); continue; }
+    if (!Number.isInteger(s.v) && y < 5) { qfail(y, q, 'decimal answer below Year 5'); continue; }
+    // level: floors and ceilings per year
+    if (y === 2 && (/[×÷%²\/]/.test(P) || s.v > 100 || s.a > 99)) qfail(y, q, 'above Year 2');
+    if (y === 3 && s.op === '×' && (![2, 3, 4, 5, 10].some(t => t === s.a || t === s.b) || Math.max(s.a, s.b) > 10 || Math.min(s.a, s.b) < 2)) qfail(y, q, 'Year 3 tables are 2, 3, 4, 5, 10');
+    if (y === 3 && /[÷%²]|\d\/\d/.test(P)) qfail(y, q, 'above Year 3');
+    if (y >= 4 && (s.op === '×' || s.op === '÷') && Number.isInteger(s.a) && Math.min(s.a, s.b) <= 2) qfail(y, q, 'a fact with 1 or 2 is below the floor from Year 4');
+    if (y === 4 && s.op === '×' && Math.max(s.a, s.b) <= 10 && (s.a === 10 || s.b === 10)) qfail(y, q, 'times ten of a single digit is below Year 4');
+    if (y === 4 && (/[%²]|\d\/\d|\d\.\d/.test(P) || (s.op === "×" && Math.min(s.a, s.b) > 9 && ![10, 100].includes(s.b)))) qfail(y, q, "above Year 4");
+    if (y >= 5 && (s.op === '×' || s.op === '÷') && Number.isInteger(s.a) && s.op === '×' && Math.min(s.a, s.b) < 4) qfail(y, q, 'too easy for Year 5 and 6');
+    if (y === 5 && /[%]|\d\/\d/.test(P)) qfail(y, q, 'above Year 5');
+    if ((s.op === '×') && Number.isInteger(s.a) && Math.max(s.a, s.b) > 12 && ![10, 100].includes(s.b)) qfail(y, q, 'beyond the twelve times table');
+  }
+  if (qkeys[y].size !== QUICK_KEYS[y].length) { bad++; console.log(`FAIL quick year ${y}: only ${qkeys[y].size} of ${QUICK_KEYS[y].length} kinds came up`); }
+}
+// adaptive: a kind the rider is slow and wrong on comes up at least twice as often as one they have nailed, and never from another year
+{ const rec = { '4:x7': { n: 6, acc: 0.2, ms: 3800 }, '4:x3': { n: 6, acc: 1, ms: 900 } }; let weak = 0, strong = 0;
+  for (let i = 0; i < 6000; i++) { const q = quickQuestion(4, rec); if (q.key === '4:x7') weak++; if (q.key === '4:x3') strong++; if (!q.key.startsWith('4:')) bad++; }
+  if (!(weak > strong * 2)) { bad++; console.log(`FAIL adaptive: weak kind ${weak}, strong kind ${strong}`); } else console.log(`quick questions: adaptive OK (weak kind ${weak}, nailed kind ${strong} of 6000)`); }
+// "So close" only for near misses
+{ const t = [['15', '12', false], ['13', '12', true], ['91.0', '0.91', false], ['0.9', '0.91', true], ['3/4', '1/2', false], ['56', '54', true], ['63', '56', false], ['$3.50', '$3.40', true]];
+  for (const [a, b, want] of t) if (nearMiss(a, b) !== want) { bad++; console.log(`FAIL nearMiss(${a}, ${b}) should be ${want}`); } }
+// the start gate never drops below the floor from Year 4 ("4 × 2")
+for (const y of [4, 5, 6]) for (let i = 0; i < 4000; i++) { const q = makeQuestion(y, { 'Times tables': { right: 0, total: 5 } }); const m = /^(\d+) [×÷] (\d+)$/.exec(q.prompt); if (m && Math.min(+m[1], +m[2]) <= 2) { bad++; if (qbad++ < 25) console.log('FAIL floor at the gate, year ' + y, q.prompt); } }
+console.log(bad ? `\n${bad} problem(s) after the quick-question checks` : 'quick questions: 4,000 per year checked, all sound');
+if (bad) process.exitCode = 1;

@@ -28,7 +28,7 @@ const skilled = (boost = 1) => { let tank = 0.35, air = false, did = false, at =
   else if (air) { air = false; if (did && at > 0.8 && !b.crashed) tank = Math.min(1, tank + 0.13 + (b.boostT > 0.7 ? 0.12 : 0)); did = false; }
   i.nitro = ((tank > 0 && !b.airborne && b.groundTime > 0.4 && Math.abs(b.track.slopeAt(b.x + 6)) < 0.08 && Math.abs(b.track.slopeAt(b.x + 12)) < 0.22)); if (i.nitro) tank -= DT * 0.22; }; };
 const gasOnly = (b, i) => { i.gas = 1; };
-const pars = {};
+const pars = {}; let gateCrash = 0, gateRuns = 0;
 for (const def of TRACK_DEFS) {
   const tr = buildTrack(def); const easy = def.difficulty <= 2;
   const s = run(tr, gasOnly, { laps: def.laps });
@@ -53,6 +53,17 @@ for (const def of TRACK_DEFS) {
       ok(!r.bad && r.done && r.crashes <= 3 && r.time - s.time / skill < 3.5 + 2.5 * r.crashes && r.time - s.time / skill > (skill < 1 ? -8 : -3.5), `AI ${v} pace ${skill} ${r.bad || ""} rides to its target ${(s.time / skill).toFixed(1)} s: ${r.time.toFixed(1)} s, crashes ${r.crashes} ${r.where.join(' ')}`);
     }
   }
+  // nitro gates (round 6): a slowed choice on every jump-free run, then the burst and refill the game gives for a right answer
+  { const runs = tr.straights.filter(q => q.x0 > 45 && q.len >= 22); ok(runs.length >= 2 && tr.straights.every(q => q.len >= 18 && !tr.marks.some(m => m.type === 'lip' && m.x > q.x0 && m.x < q.x1)), `at least 2 gate straights, none with a jump lip in it (${runs.map(q => Math.round(q.x0) + '+' + Math.round(q.len)).join(' ')})`);
+    for (const v of ['mx', 'bmx', 'scooter']) { const p = playerParams(v, BASE[v], 0.3), b = createBike(tr, p, tr.startX), inp = { gas: 1, brake: 0, lean: 0, nitro: false }; let T = 0, bad = false, crashes = 0, used = new Set(), open = 0, burst = 0, hits = 0;
+      const base = run(tr, gasOnly, { laps: 1, params: playerParams(v, BASE[v], 0.3) });
+      while (b.x < tr.length + tr.startX && T < 300) { const lx = b.x % tr.length, k = tr.straights.findIndex(q => lx > q.x0 + 0.5 && q.x1 - lx > 13 + b.speed * 0.45 && q.x0 > 45);
+        if (k >= 0 && !used.has(k) && !b.airborne && !b.crashed && b.groundTime > 0.12 && open <= 0 && burst <= 0) { used.add(k); open = Math.max(0.5, (tr.straights[k].x1 - lx - 7) / Math.max(6, b.speed) * 0.4); }
+        const h = open > 0 ? DT * 0.4 : DT; if (open > 0) { open -= DT; if (open <= 0) { const q = tr.straights.find(q => lx > q.x0 && lx < q.x1), bt = Math.max(0.12, Math.min(0.9, ((q ? q.x1 - lx : 0) - 6) / Math.max(8, b.speed) * 0.7)); b.boostT = Math.max(b.boostT, bt * 0.85); burst = bt; hits++; } } if (burst > 0) burst -= h; inp.nitro = burst > 0;
+        stepBike(b, inp, h); T += h; if (!isFinite(b.x + b.y + b.a + b.vx + b.vy + b.w) || (!b.crashed && (Math.abs(b.w) > 9.6 || b.speed > 45))) { bad = true; break; } for (const e of b.events) if (e.type === 'crash') crashes++; b.events.length = 0; }
+      // (a lap that is clean on plain throttle can pick up one stack from the changed timing on the timing-sensitive BMX / scooter landings,
+      // the same as after any slow motion moment; more than one, a stall, NaN or a runaway would be the gates' doing)
+      ok(!bad && hits >= 2 && crashes <= base.crashes + 1 && T < base.time + 3, `${v}: ${hits} nitro gates with slowed time and bursts do not break physics (crashes ${crashes} vs ${base.crashes} plain, ${T.toFixed(1)} s vs ${base.time.toFixed(1)} s)`); gateCrash += crashes - base.crashes; gateRuns++; } }
   const n = run(tr, (b, i) => { i.gas = 1; i.nitro = true; }, { laps: 1 }); ok(!n.bad && n.done && n.crashes <= 4, `nitro held all lap survivable (crashes ${n.crashes})`);
   const hard = run(tr, gasOnly, { laps: 1, params: makeParams('mx', BASE.mx, { assist: 0.25 }) }); ok(!hard.bad && hard.done, `low assist stable (crashes ${hard.crashes})`);
 }
@@ -136,4 +147,5 @@ TRACK_DEFS.forEach((def, idx) => {
     ok(r.done && r.crashes <= 1 && slow / tot < 0.04, `${def.id}: scooter climbs High Country (crashes ${r.crashes} ${r.where.join(' ')}, ${(100 * slow / tot).toFixed(1)}% of the race under 22 km/h, ${r.time.toFixed(1)} s)`); }
   console.log(`race ${def.id}: ${line.join(' | ')}`);
 });
+console.log(`nitro gates: ${gateRuns} laps with gates, ${gateCrash} extra crashes against plain throttle`);
 console.log(fails ? `\n${fails} FAILED` : '\nall passed'); process.exit(fails ? 1 : 0);

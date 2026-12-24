@@ -1,12 +1,19 @@
 // Glad 2 Win: screens and flow around the race.
-import { store, STATS, MAX_UPGRADE, UPGRADE_STEP, upgradeCost, SHOP, shopItem, TIERS, TIER_COST, TIER_STEP } from './store.js';
+import { store, CREW, STATS, MAX_UPGRADE, UPGRADE_STEP, upgradeCost, SHOP, shopItem, TIERS, TIER_COST, TIER_STEP } from './store.js';
 import { audio, buzz } from './audio.js';
 import { createShowcase } from './garage3d.js';
-import { makeQuestion, timeLimit, YEARS } from './questions.js';
+import { makeQuestion, timeLimit, YEARS, quickQuestion, nearMiss } from './questions.js';
 import { makePuzzle, BONUS, STAT_LABEL } from './workshop.js';
 import { createHud, fmtTime } from './hud.js';
 
 const Q = new URLSearchParams(location.search);
+// The private set-up link: ?crew=A,B,C,D (and &years=6,3,3,5 &ages=11,8,8,10). The names go into this device's storage and
+// the address is cleaned straight away, so they are not left in the address bar, the history or a shared screenshot.
+(function crewLink() {
+  const c = Q.get('crew'), y = Q.get('years'), a = Q.get('ages'); if (c == null && y == null && a == null) return;
+  try { store.setCrew({ names: c != null ? c.split(',') : null, years: y ? y.split(',').map(Number) : null, ages: a ? a.split(',').map(Number) : null }); } catch (e) {}
+  try { const u = new URL(location.href); ['crew', 'years', 'ages'].forEach(k => u.searchParams.delete(k)); const q = u.searchParams.toString().replace(/=(?=&|$)/g, ''); history.replaceState(history.state, '', u.pathname + (q ? '?' + q : '') + u.hash); } catch (e) {}
+})();
 const $ = (s, r = document) => r.querySelector(s);
 const screen = $('#screen'), bg = $('#bg'), canvasHost = () => $('#game');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -50,7 +57,10 @@ async function loadGame() {
   game.on('finish', e => onFinish(e));
   game.on('countdownReady', () => readyCb && readyCb());
   game.on('hud', e => coachTick(e));
-  game.on('takeoff', () => { if (coach) coach.jump = performance.now(); });
+  game.on('takeoff', () => { if (coach) { coach.jump = performance.now(); coach.jumps = (coach.jumps || 0) + 1; } });
+  game.on('approach', () => { if (coach) coach.approach = performance.now(); });
+  game.on('straight', e => onStraight(e)); game.on('gateOffer', e => onGateOffer(e)); game.on('gatePick', e => hud.gateSelect(e && e.picked)); game.on('gateResult', e => onGateResult(e));
+  game.on('tags', t => csTags(t));
   game.on('air', e => { if (coach && e && !e.airborne) coach.jump = 0; });
   try { game.preload?.(); } catch (e) {}
   game.on('trick', e => { if (raceCtx && e.state === 'landed' && e.landed && e.landed !== 'crash' && e.name) store.recordTrick(e.name); });
@@ -78,16 +88,23 @@ function go(name, arg) {
 }
 // backdrop: 'on' key art, 'dim' blurred art, 'off' the race, 'live' the showcase scene with a text shade, 'livedim' the scene darkened
 function setBg(mode, art = 'key') { bg.className = mode === 'on' ? '' : mode; bg.dataset.art = art; document.body.dataset.bg = mode; }
+// what this game build understands (the stub says so; the real game is read for the words)
+const can = k => { if (!G) return false; if (G.FEATURES && k in G.FEATURES) return !!G.FEATURES[k]; const src = can.src || (can.src = String(G.createGame));
+  return { lineup: /lineup/, rivalList: /Array\.isArray\(o\.rivals\)|crewR/, gates: /offerGate/, character: /character/ }[k]?.test(src) || false; };
+// the character the game should build for a rider: crew looks (skin, hair, build) and a size for their age; physics is the same for all
+const charOf = p => { const L = p.crew ? store.crewLook(p.crew) : null, d = L && L.def; return d ? { id: d.id, scale: L.scale, age: L.age, skin: d.skin, hair: d.hair[0], hairStyle: d.hair[1], freckles: d.freckles, build: d.build } : { id: null, scale: store.scaleOf(p) }; };
+const charOfLook = L => ({ id: L.id, scale: L.scale, age: L.age, skin: L.def.skin, hair: L.def.hair[0], hairStyle: L.def.hair[1], freckles: L.def.freckles, build: L.def.build });
+let lineupOn = false;
 // put the rider's own bike on the hero camera; false when the game has no showcase (then the screens use still art)
 function hero(kind, vehicleId) {
   if (!game) return false;
-  const p = store.current();
-  return sc.show(game, { vehicle: vehicleId || p?.vehicle || 'mx', colours: p ? store.coloursFor(p) : { main: '#ff7a3d', accent: '#ffffff', dark: '#15181d', helmet: '#ff7a3d' }, number: p?.number || '2', plain: kind !== 'garage', shift: kind === 'garage' ? -0.46 : kind === 'hub' ? 0.34 : 0.4, radius: kind === 'garage' ? ((vehicleId || p?.vehicle) === 'mx' ? 6.9 : 6.1) : undefined });
+  const p = store.current(); if (lineupOn) { lineupOn = false; sc.off(); }
+  return sc.show(game, { ...(p && can('character') ? { character: charOf(p) } : {}), vehicle: vehicleId || p?.vehicle || 'mx', colours: p ? store.coloursFor(p) : { main: '#ff7a3d', accent: '#ffffff', dark: '#15181d', helmet: '#ff7a3d' }, number: p?.number || '2', plain: kind !== 'garage', shift: kind === 'garage' ? -0.46 : kind === 'hub' ? 0.34 : 0.4, radius: kind === 'garage' ? ((vehicleId || p?.vehicle) === 'mx' ? 6.9 : 6.1) : undefined });
 }
 function topbar(title, back) {
   const p = store.current();
   return `<div class="top">${back ? `<button class="ib" data-act="nav" data-to="${back}" aria-label="Back">${IC.back}</button>` : ''}<h2>${title}</h2><span class="sp"></span>
-    ${p ? `<span class="pill">${esc(p.name)}<b>Yr ${p.year}</b></span><span class="pill money">Prize money<b>$${p.money}</b></span>` : ''}
+    ${p ? `<span class="pill who5">${p.crew ? crewArt(store.crewLook(p.crew), { head: true }) : ''}${esc(p.name)}<b>Yr ${p.year}</b></span><span class="pill money">Prize money<b>$${p.money}</b></span>` : ''}
     <button class="ib" data-act="mute" aria-label="Sound">${audio.muted ? IC.mute : IC.snd}</button></div>`;
 }
 const plate = (p, cls = '') => `<div class="plate ${cls} ${p.style?.plate || ''}" style="--m:${p.colours.main};--a:${p.colours.accent === p.colours.main ? '#fff' : lightOr(p.colours.accent)}">${esc(p.number)}</div>`;
@@ -128,6 +145,7 @@ function wireHold() {
   ['pointerup', 'pointercancel', 'mouseup', 'keyup'].forEach(n => b.addEventListener(n, end));
   b.addEventListener('click', e => e.stopPropagation());
 }
+const CMBACK = `<a class="cmhome cmb" href="../" aria-label="Back to Classmate">${IC.back}<span>Classmate</span></a>`;
 const TREAD = `<svg class="tread" viewBox="0 0 600 26" preserveAspectRatio="none" aria-hidden="true"><defs><pattern id="tp" width="22" height="26" patternUnits="userSpaceOnUse"><path d="M2 2l9 6 9-6v5l-9 6-9-6zM2 15l9 6 9-6v5l-9 6-9-6z" fill="currentColor"/></pattern><linearGradient id="tf" x1="0" x2="1"><stop offset="0" stop-color="#fff"/><stop offset=".7" stop-color="#fff" stop-opacity=".7"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient><mask id="tm"><rect width="600" height="26" fill="url(#tf)"/></mask></defs><rect width="600" height="26" fill="url(#tp)" mask="url(#tm)"/></svg>`;
 const wordmark = (cls = '') => `<div class="wm ${cls}" role="img" aria-label="Glad 2 Win"><span class="sl"></span><span class="g">Glad</span><span class="two">2</span><span class="w">Win</span>${TREAD}</div>`;
 const BADGE = `<div class="badge"><svg viewBox="0 0 24 24"><path d="M12 2l2.6 5.6 6.1.7-4.5 4.2 1.2 6L12 15.6 6.6 18.5l1.2-6L3.3 8.3l6.1-.7z"/></svg><div><small>Season one</small><b>Red Dirt Rush</b><small>Championship</small></div></div>`;
@@ -136,9 +154,9 @@ const BADGE = `<div class="badge"><svg viewBox="0 0 24 24"><path d="M12 2l2.6 5.
 screens.title = () => {
   setBg(hero('title') ? 'live' : 'on');
   screen.className = 'title';
-  screen.innerHTML = `<div class="logo">${wordmark()}<div class="sub">${BADGE}<span class="tagline">Outback motocross · BMX · scooter</span></div></div>
+  screen.innerHTML = `${CMBACK}<div class="logo">${wordmark()}<div class="sub">${BADGE}<span class="tagline">Outback motocross · BMX · scooter</span></div></div>
     <div class="foot"><div><div class="tap ${game ? 'ready' : ''}">${game ? 'Tap to start' : 'Loading'}</div><div class="load ${game ? 'done' : ''}"><i style="width:${loadP * 100}%"></i></div></div><span style="flex:1"></span>
-    <a class="cmhome link" href="../">Back to Classmate</a><button class="ib" data-act="mute" aria-label="Sound">${audio.muted ? IC.mute : IC.snd}</button></div>`;
+    <button class="ib" data-act="mute" aria-label="Sound">${audio.muted ? IC.mute : IC.snd}</button></div>`;
   screen.onclick = async e => {
     if (e.target.closest('a,[data-act]')) return;
     audio.unlock(); audio.select(); audio.music('menu');
@@ -162,24 +180,79 @@ function riderArt(p, o = {}) {
     <circle cx="62" cy="12" r="10.500" fill="${h}" stroke="#0b0d10" stroke-width="1.500"/><path d="M63 9h10v6H65z" fill="#0b0d10"/><path d="M53 10a9.500 9.500 0 0 1 9-8" stroke="${a}" stroke-width="2.500" fill="none"/>
     <rect x="52" y="24" width="15" height="11" rx="2" fill="#fff" transform="rotate(12 60 30)"/><text x="59.500" y="33" text-anchor="middle" font-family="Barlow Condensed" font-weight="800" font-size="9" fill="#15181d" transform="rotate(12 60 30)">${esc(p.number)}</text></svg>`);
 }
-screens.profiles = () => {
-  setBg('dim');
-  const ps = store.profiles();
-  const slots = [0, 1, 2, 3].map(i => {
-    const p = ps[i];
-    if (!p) return i === ps.length ? `<button class="panel slot new" data-act="newRider"><div class="plus">+</div><div class="lab">New rider</div></button>` : '';
-    const m = medalCount(p);
-    return `<div class="panel slot" data-act="pick" data-id="${p.id}" role="button" tabindex="0" style="--m:${p.colours.main}">${riderArt(p)}<div class="nm">${esc(p.name)}</div><div class="lab">Year ${p.year} · $${p.money}</div>
-      <div class="medals"><i class="dot m3"></i>${m[3]} <i class="dot m2"></i>${m[2]} <i class="dot m1"></i>${m[1]}</div>${p.wins ? `<div class="wins">${p.wins} family ${p.wins === 1 ? 'win' : 'wins'}</div>` : ''}</div>`;
-  }).join('');
-  screen.innerHTML = `${topbar('Who is <b>riding?</b>', 'title')}<div class="slots in">${slots}</div><div class="foot">${store.persistent ? '' : '<div class="lab">Saving is switched off in this browser, so progress lasts until you close the tab</div>'}<span style="flex:1"></span>${holdBtn()}</div>`;
+// ---------- choose your rider: the crew of four, plus "make your own" ----------
+// A portrait drawn from the character sheet (hair, freckles, build, smile) in the rider's own kit; younger riders are drawn smaller.
+// Painted portraits (art/crew_c1.webp ...) replace the drawing when they are on the server.
+const crewImg = {};
+function crewArt(L, o = {}) {
+  const d = L.def, c = L.colours, m = c.main, a = lightOr(c.accent === m ? '#ffffff' : c.accent), [hc, hs] = d.hair, sk = d.skin, sh = '#0000002e', w = 30 + d.build * 9;
+  if (crewImg[L.id] && !o.head) return `<img class="cart" src="${crewImg[L.id]}" alt="" style="--s:${L.scale}">`;
+  const fr = d.freckles ? Array.from({ length: d.freckles * 7 }, (_, i) => { const side = i % 2 ? 1 : -1, k = Math.floor(i / 2); return `<circle cx="${60 + side * (5 + (k * 5.3) % 13)}" cy="${63 + ((k * 3.7) % 7) - (k % 3)}" r=".9"/>`; }).join('') + '<circle cx="59" cy="62" r=".8"/><circle cx="62" cy="64" r=".8"/>' : '';
+  const hair = hs === 'fringe'
+    ? `<path d="M34 58c-5-24 8-39 27-39 20 0 31 14 26 37-3-9-7-14-12-17-8 6-20 9-30 7-6 2-9 6-11 12z" fill="${hc}"/><path d="M45 46c8 2 22 0 31-8M52 24c-6 2-11 7-13 13M70 23c5 2 9 6 11 11" stroke="#fff" stroke-opacity=".22" stroke-width="2" fill="none" stroke-linecap="round"/><path d="M40 30l-4-5M56 20l-1-6M74 23l4-5" stroke="${hc}" stroke-width="4" stroke-linecap="round"/>`
+    : `<path d="M35 55c-4-22 8-35 25-35s30 13 25 35c-2-8-5-13-9-16-10 3-22 3-32 0-4 3-7 8-9 16z" fill="${hc}"/><path d="M42 28l3-6 4 5 4-7 4 6 5-7 4 7 5-5 3 6 4-3 1 7" fill="${hc}" stroke="${hc}" stroke-width="2" stroke-linejoin="round"/><path d="M48 30c7-3 17-3 24 0" stroke="#fff" stroke-opacity=".25" stroke-width="2" fill="none" stroke-linecap="round"/>`;
+  const mouth = d.smile === 'grin' ? `<path d="M49 72q11 11 22 0z" fill="#7a2f2a"/><path d="M51 72.500h18v2.600q-9 2.500-18 0z" fill="#fff"/>` : `<path d="M50 72q10 7 20 0" fill="none" stroke="#7a2f2a" stroke-width="2.400" stroke-linecap="round"/>`;
+  const er = d.ears ? 6.2 : 4.6, face = `<ellipse cx="${60 - 24 - (d.ears ? 2 : 0.500)}" cy="60" rx="${er - 1}" ry="${er + 1}" fill="${sk}"/><ellipse cx="${60 + 24 + (d.ears ? 2 : 0.500)}" cy="60" rx="${er - 1}" ry="${er + 1}" fill="${sk}"/>
+    <ellipse cx="60" cy="57" rx="${23 + d.build * 1.5}" ry="26" fill="${sk}"/><path d="M40 66q20 26 40 0q-4 17-20 17t-20-17z" fill="${sh}"/>${hair}
+    <g fill="#b9794f" opacity=".7">${fr}</g><ellipse cx="50.500" cy="58" rx="2.700" ry="3.300" fill="#2b2320"/><ellipse cx="69.500" cy="58" rx="2.700" ry="3.300" fill="#2b2320"/><circle cx="51.400" cy="57" r=".9" fill="#fff"/><circle cx="70.400" cy="57" r=".9" fill="#fff"/>
+    <path d="M45 51.500q5.500-3 10.500-.6M64.500 50.900q5-2.400 10.500.6" stroke="${hc}" stroke-width="2.200" fill="none" stroke-linecap="round" style="filter:brightness(.7)"/><path d="M59 62.500q-2 4 1.500 4.500" stroke="#0003" stroke-width="1.500" fill="none" stroke-linecap="round"/>${mouth}
+    <ellipse cx="44.500" cy="67" rx="4.500" ry="2.600" fill="#ff8a7a" opacity=".28"/><ellipse cx="75.500" cy="67" rx="4.500" ry="2.600" fill="#ff8a7a" opacity=".28"/>`;
+  if (o.head) return `<svg class="chead" viewBox="30 14 60 72" aria-hidden="true">${face}</svg>`;
+  return `<svg class="cart" viewBox="0 0 120 150" style="--s:${L.scale}" aria-hidden="true"><g>
+    <path d="M${60 - w - 12} 150c0-26 8-40 ${w - 2}-44h28c${w - 10} 4 ${w - 2} 18 ${w - 2} 44z" fill="${m}"/><path d="M${60 - w - 12} 150c0-12 2-22 6-30l9 6c-3 7-4 15-4 24zM${60 + w + 12} 150c0-12-2-22-6-30l-9 6c3 7 4 15 4 24z" fill="${a}"/>
+    <path d="M44 107q16 13 32 0l4 5q-20 16-40 0z" fill="${c.dark || '#15181d'}"/><rect x="52" y="84" width="16" height="24" rx="6" fill="${sk}"/><path d="M52 96q8 6 16 0v6q-8 6-16 0z" fill="${sh}"/>
+    <rect x="${60 - 15}" y="121" width="30" height="22" rx="3" fill="#fff" transform="skewX(-6)" style="transform-origin:60px 132px"/><text x="60" y="139" text-anchor="middle" font-family="Barlow Condensed" font-weight="800" font-style="italic" font-size="20" fill="#15181d">${esc(L.number)}</text>
+    <g transform="translate(0 9)">${face}</g></g></svg>`;
+}
+CREW.forEach(c => { if (Q.has('noart')) return; fetch(`art/crew_${c.id}.webp`, { method: 'HEAD' }).then(r => { if (!r.ok || !/image/.test(r.headers.get('content-type') || '')) return; crewImg[c.id] = `art/crew_${c.id}.webp`; if (current === 'profiles') screens.profiles({ quiet: 1 }); }).catch(() => {}); });
+let cs = { sel: null }, cmSeed = null;
+// first run only: the player made on the Classmate home screen names whichever character is chosen first, unless a set-up link named the crew
+const seedName = () => (!store.profiles().length && !store.crewNamed() && window.ClassmatePlayer && window.ClassmatePlayer.name) || '';
+function csTags(tags) {   // the game's own screen positions of the line-up: a name tag floats over each rider
+  if (current !== 'profiles' || !lineupOn || !Array.isArray(tags)) return;
+  tags.forEach(t => { const el = screen.querySelector(`.cs-tag[data-i="${t.index}"]`); if (!el) return; el.hidden = !t.visible; el.style.transform = `translate(${Math.round(Math.max(40, Math.min(innerWidth - 40, t.x)))}px,${Math.round(Math.max(64, t.y - 6 - innerHeight * 0.15))}px) translate(-50%,-100%)`; });
+}
+screens.profiles = (arg = {}) => {
+  const looks = CREW.map(c => store.crewLook(c.id)), cur = store.current(), mine = store.profiles().filter(p => !p.crew);
+  if (!cs.sel || !(CREW.find(c => c.id === cs.sel) || mine.find(p => p.id === cs.sel))) cs.sel = cur ? (cur.crew || cur.id) : 'c1';
+  const si = CREW.findIndex(c => c.id === cs.sel);
+  // the live line-up behind the cards when the game can stand the crew side by side
+  let live = false;
+  if (game && can('lineup')) { try { if (!lineupOn) { sc.off(); live = sc.show(game, { lineup: looks.map(L => ({ character: charOfLook(L), vehicle: L.vehicle, colours: L.colours, number: L.number, name: L.name })), focus: si, radius: Math.max(10.5, Math.min(16, 25 / (innerWidth / innerHeight))) }); lineupOn = live; } else { live = true; game.setShowcase?.({ focus: si }); } } catch (e) { live = false; lineupOn = false; } }
+  setBg(live ? 'live' : 'dim'); screen.className = 'cs' + (live ? ' live' : '');
+  const seed = seedName();
+  const card = (L, i) => { const p = L.profile, m = p ? medalCount(p) : null, on = cs.sel === L.id;
+    return `<div class="cs-c ${on ? 'on' : ''} ${cur && cur.crew === L.id ? 'cur' : ''}" data-act="csSel" data-quiet="1" data-id="${L.id}" role="button" tabindex="0" style="--m:${L.colours.main};--d:${i * 0.07}s">
+      <div class="cs-p">${crewArt(L, { head: live })}</div><div class="cs-n">${plate({ number: L.number, colours: L.colours, style: L.style }, 'sm')}<div><b>${esc(on && seed && !p ? seed : L.name)}</b><span>Age ${L.age} · Year ${L.year}</span></div></div>
+      <div class="cs-m">${p ? `<i class="dot m3"></i>${m[3]} <i class="dot m2"></i>${m[2]} <i class="dot m1"></i>${m[1]}<em>$${p.money}</em>` : `<em class="new">${esc(vehicle(L.vehicle).name)} · new</em>`}</div></div>`; };
+  const own = mine.map(p => `<div class="cs-c own ${cs.sel === p.id ? 'on' : ''}" data-act="csSel" data-quiet="1" data-id="${p.id}" role="button" tabindex="0" style="--m:${p.colours.main}"><div class="cs-p">${riderArt(p)}</div><div class="cs-n">${plate(p, 'sm')}<div><b>${esc(p.name)}</b><span>Year ${p.year}</span></div></div><div class="cs-m"><em>$${p.money}</em></div></div>`).join('');
+  const make = mine.length < 4 ? `<button class="cs-c mk" data-act="newRider"><div class="plus">+</div><b>Make your own</b><span>Your name, number and colours</span></button>` : '';
+  const L = si >= 0 ? looks[si] : null, P = L ? L.profile : mine.find(p => p.id === cs.sel), nm = L ? (seed && !L.profile ? seed : L.name) : P.name, yr = L ? L.year : P.year;
+  screen.innerHTML = `${topbar('Choose your <b>rider</b>', cur ? 'hub' : 'title')}
+    ${live ? looks.map((x, i) => `<button class="cs-tag ${i === si ? 'on' : ''}" data-act="csSel" data-quiet="1" data-id="${x.id}" data-i="${i}" style="--m:${x.colours.main}" hidden>${esc(i === si && seed && !x.profile ? seed : x.name)}</button>`).join('') : ''}
+    <div class="cs-row ${arg.quiet ? '' : 'in'}">${looks.map(card).join('')}${own}${make}</div>
+    <div class="cs-foot"><label class="cs-f"><span class="lab">Name</span><input class="field" id="cs-name" maxlength="12" autocomplete="off" autocapitalize="words" spellcheck="false" value="${esc(nm)}" aria-label="Rider name"></label>
+      <div class="cs-f"><span class="lab">School year</span><div class="chips">${YEARS.map(y => `<button class="chip ${y === yr ? 'on' : ''}" data-act="csYear" data-quiet="1" data-v="${y}">${y}</button>`).join('')}</div></div>
+      <span style="flex:1"></span>${store.persistent ? '' : '<div class="lab nosave">Saving is off in this browser</div>'}${holdBtn()}
+      <button class="btn pri big" data-act="csGo" data-quiet="1">Ride as <em id="cs-as">${esc(nm)}</em></button></div>`;
   wireHold();
+  $('#cs-name').oninput = e => { const v = e.target.value.trim(); $('#cs-as').textContent = v || nm; const b = $('.cs-c.on .cs-n b'); if (b && v) b.textContent = v; const t = $('.cs-tag.on'); if (t && v) t.textContent = v; };
+  $('#cs-name').onchange = e => { const v = e.target.value.trim(); if (!v) return; if (L) store.setCrew({ names: CREW.map((c, i) => (i === si ? v : null)) }); else store.rename(P.id, v); };
+  if (!arg.quiet) $('.cs-c.on')?.scrollIntoView({ inline: 'center', block: 'nearest' });
 };
-actions.pick = t => { store.select(t.dataset.id); audio.select(); go('hub'); };
+actions.csSel = t => { if (cs.sel === t.dataset.id) return; cs.sel = t.dataset.id; audio.tick(); const x = $('.cs-row').scrollLeft; screens.profiles({ quiet: 1 }); $('.cs-row').scrollLeft = x; audio.whoosh?.(); };
+actions.csYear = t => { const y = +t.dataset.v, i = CREW.findIndex(c => c.id === cs.sel); audio.tick();
+  if (i >= 0) store.setCrew({ years: CREW.map((c, k) => (k === i ? y : 0)) }); else store.setYear(cs.sel, y);
+  const x = $('.cs-row').scrollLeft, nmv = $('#cs-name').value; screens.profiles({ quiet: 1 }); $('.cs-row').scrollLeft = x; $('#cs-name').value = nmv; $('#cs-name').oninput({ target: $('#cs-name') }); };
+actions.csGo = () => { const name = $('#cs-name').value.trim(), i = CREW.findIndex(c => c.id === cs.sel);
+  if (i >= 0) store.pickCrew(cs.sel, { name: name && name !== store.crewName(cs.sel) ? name : null }); else { if (name) store.rename(cs.sel, name); store.select(cs.sel); }
+  audio.select(); buzz(30); lineupOn = false; sc.off(); go('hub'); };
+// one tap on the hub swaps to another rider (each has their own progress, money and question level)
+actions.swRider = t => { const id = t.dataset.id; if (CREW.find(c => c.id === id)) store.pickCrew(id); else store.select(id); cs.sel = id; audio.select(); sc.off(); go('hub'); };   // a fresh showcase: the new rider's own bike, size and colours
 // removing a rider lives on the grown-ups page (behind the hold) and asks twice
 actions.rm = t => { if (t.dataset.sure) { store.removeProfile(t.dataset.id); audio.back(); go(store.profiles().length ? 'grownups' : 'profiles'); } else { t.dataset.sure = 1; t.textContent = 'Sure? Tap again to remove ' + t.dataset.n + ' for good'; t.classList.add('sure'); setTimeout(() => { if (t.isConnected) { delete t.dataset.sure; t.textContent = 'Remove rider'; t.classList.remove('sure'); } }, 4000); } };
 let draft = null;
-actions.newRider = () => { draft = { name: '', year: 4, number: String(1 + Math.floor(Math.random() * 98)), main: PALETTE[store.profiles().length % 8], accent: '#ffffff' }; go('editor'); };
+actions.newRider = () => { lineupOn = false; sc.off(); draft = { name: '', year: 4, number: String(1 + Math.floor(Math.random() * 98)), main: PALETTE[store.profiles().length % 8], accent: '#ffffff' }; go('editor'); };
 screens.editor = () => {
   const d = draft;
   const live = !!game && sc.show(game, { vehicle: 'mx', colours: { main: d.main, accent: d.accent, dark: '#15181d', helmet: d.main }, number: d.number || '7', plain: true, shift: 0.5 });
@@ -209,7 +282,8 @@ screens.hub = () => {
   const p = store.current(); if (!p) return go('profiles');
   const live = hero('hub'); setBg(live ? 'live' : 'on');
   const v = vehicle(p.vehicle), m = medalCount(p), total = G.TRACKS.length, tl = trickList(p), landed = tl.filter(t => t.count).length;
-  screen.innerHTML = `${topbar(wordmark('mini'))}<div class="body">
+  const sw = [...CREW.map(c => store.crewLook(c.id)).map(L => ({ id: L.id, name: L.name, on: p.crew === L.id, art: crewArt(L, { head: true }), m: L.colours.main })), ...store.profiles().filter(x => !x.crew).map(x => ({ id: x.id, name: x.name, on: x.id === p.id, art: `<i class="ini">${esc(x.name[0] || '?')}</i>`, m: x.colours.main }))];
+  screen.innerHTML = `${topbar(CMBACK + wordmark('mini'))}<div class="body">
     <div class="menu in">
       <button class="mi first" data-act="mode" data-v="race"><b>Championship</b><span>Red Dirt Rush · ${m[1] + m[2] + m[3]} of ${total} events medalled</span></button>
       <button class="mi" data-act="mode" data-v="timetrial"><b>Time trial</b><span>Just you and the clock. Beat your best</span></button>
@@ -220,7 +294,7 @@ screens.hub = () => {
     <div class="panel card ${live ? 'slim' : ''}" style="animation:rise .5s .2s both">${live ? '' : `<div class="veh"><img src="art/${v.id}.webp" alt="" style="filter:${tint(p.colours.main)}"></div>`}
       <div class="row">${plate(p, 'sm')}<div><div class="nm">${esc(p.name)}</div><div class="lab">${esc(v.name)}</div></div><span style="flex:1"></span>
       <div class="medals"><i class="dot m3"></i>${m[3]} <i class="dot m2"></i>${m[2]} <i class="dot m1"></i>${m[1]}</div></div>
-      ${p.bonus ? `<div class="tune">Workshop tune ready: +${Math.round(p.bonus.amount * 100)}% ${STAT_LABEL[p.bonus.stat]}</div>` : ''}</div></div><div class="hubfoot"><button class="btn sm chg" data-act="nav" data-to="profiles">Change rider</button>${holdBtn()}</div>`;
+      ${p.bonus ? `<div class="tune">Workshop tune ready: +${Math.round(p.bonus.amount * 100)}% ${STAT_LABEL[p.bonus.stat]}</div>` : ''}</div></div><div class="hubfoot"><div class="rsw" role="group" aria-label="Switch rider">${sw.map(x => `<button class="rs ${x.on ? 'on' : ''}" data-act="${x.on ? 'nav' : 'swRider'}" ${x.on ? 'data-to="profiles"' : ''} data-quiet="1" data-id="${x.id}" style="--m:${x.m}" aria-label="${x.on ? 'Riding now: ' : 'Switch to '}${esc(x.name)}">${x.art}<span>${esc(x.name)}</span></button>`).join('')}<button class="rs more" data-act="nav" data-to="profiles" aria-label="All riders">${IC.back}</button></div>${holdBtn()}</div>`;
   wireHold();
 };
 actions.mode = t => { state.mode = t.dataset.v; state.trackId = null; go('tracks'); };
@@ -353,9 +427,9 @@ let coach = null;
 const COACH = [
   { when: (e, c) => performance.now() - c.t0 > 250, key: 'gas', title: 'Hold GAS', touch: 'Keep your right thumb on GAS to ride', keys: 'Hold the up arrow (or W) to ride' },
   // shown on the way up a jump face (the bike is climbing fast), never on the flat; the first take-off is the latest it can come
-  { when: (e, c) => !e.airborne && performance.now() - c.t1 > 600 && (c.climb > 0.4 || c.jump), key: 'back', title: 'Lean back', touch: 'Lean back up a jump to fly higher. Level out to land', keys: 'Left arrow (or A) leans back up a jump for more height. Right (or D) leans forward' },
+  { when: (e, c) => performance.now() - c.t1 > 600 && ((c.approach && !e.airborne && performance.now() - c.approach < 1200) || (c.jump && performance.now() - c.jump < 450)), key: 'back', title: 'Lean back', touch: 'Lean back up a jump to fly higher. Level out to land', keys: 'Left arrow (or A) leans back up a jump for more height. Right (or D) leans forward' },
   // tied to the game's own take-off event: a real jump, a moment after the wheels leave the lip
-  { when: (e, c) => e.airborne && c.jump && performance.now() - c.jump > 120 && performance.now() - c.t1 > 500, key: 'trick', title: 'Tap TRICK', touch: 'In the air, tap TRICK. Land it to bank the points', keys: 'In the air press J, K, L or I. Land it to bank the points' },
+  { when: (e, c) => e.airborne && c.jump && c.jump > c.t1 && performance.now() - c.jump > 120 && performance.now() - c.t1 > 500, key: 'trick', title: 'Tap TRICK', touch: 'In the air, tap TRICK. Land it to bank the points', get keys() { return `In the air press ${['left', 'down', 'right'].map(d => KEYNUM[d]).join(', ')} or ${KEYNUM.up}. Land it to bank the points`; } },
   { when: e => e.nitro > 0.2 && !e.airborne, key: 'nitro', title: 'Hit NITRO', touch: 'Tricks fill NITRO. Use it on a straight', keys: 'Tricks fill nitro. Space bar on a straight' },
 ];
 async function coachTick(e) {
@@ -364,7 +438,7 @@ async function coachTick(e) {
   if (c.t1 == null) c.t1 = performance.now();
   // how fast the bike is climbing, from the game's own state (metres gained over the last half second while on the ground)
   try { const y = game.state?.y; if (y != null) { (c.ys ||= []).push(y); if (c.ys.length > 6) c.ys.shift(); c.climb = e.airborne || e.speedKmh < 15 ? 0 : y - c.ys[0]; } } catch (x) {}
-  if (c.step === 1 && c.jump && e.airborne) { c.step = 2; }   // already flying: the lean tip has missed its moment, go straight to the trick tip
+  if (hud.gateOpen) return;   // never freeze the race over a nitro gate question
   if (!st.when(e, c)) return;
   c.busy = true; try { game.pause(); } catch (x) {}
   await hud.coach({ title: st.title, text: hud.isTouch ? st.touch : st.keys, key: st.key, step: c.step + 1, of: COACH.length, auto: Q.has('fast') || Q.has('auto') ? 700 : 9000 });
@@ -399,7 +473,7 @@ function askQuestion(q, t, alive) {
       const v = $('.verdict'); v.className = 'verdict ' + (right ? 'ok' : 'no');
       // wrong answers are gentle: one line of working, then on with the race
       const working = q.working || `The answer is ${ans}`;
-      v.innerHTML = `<span>${right ? (boost > 0.85 ? 'Holeshot! Full boost' : boost > 0.55 ? 'Nice. Big boost' : 'Correct. Boost ready') : (i < 0 ? 'Out of time. ' : 'So close. ') + esc(working)}</span>`;
+      v.innerHTML = `<span>${right ? (boost > 0.85 ? 'Holeshot! Full boost' : boost > 0.55 ? 'Nice. Big boost' : 'Correct. Boost ready') : (i < 0 ? 'Out of time. ' : nearMiss(q.choices[i], ans) ? 'So close. ' : 'Not this time. ') + esc(working)}</span>`;
       const lit = Math.round(boost * SEG), segs = screen.querySelectorAll('.bmeter i'), bp = $('.bp');
       if (right) { audio.right(); audio.boostFill(boost); audio.blip(); buzz(30); } else audio.wrong();
       $('.gq').classList.add(right ? 'won' : 'lost');
@@ -413,9 +487,9 @@ function askQuestion(q, t, alive) {
   });
 }
 screens.gate = async () => {
-  const p = store.current(), t = G.TRACKS.find(x => x.id === state.trackId), v = vehicle(p.vehicle), q = makeQuestion(Q.get('year') || p.year);
+  const p = store.current(), t = G.TRACKS.find(x => x.id === state.trackId), v = vehicle(p.vehicle), q = makeQuestion(Q.get('year') || p.year, p.topics);
   const token = Math.random(), alive = () => raceCtx?.token === token;
-  raceCtx = { track: t, mode: state.mode, startBoost: 0, token, vs: state.vs && state.vs.live ? state.vs : null };
+  raceCtx = { track: t, mode: state.mode, startBoost: 0, token, gates: 0, gate: null, gateLog: [], year: +Q.get('year') || p.year, vs: state.vs && state.vs.live ? state.vs : null };
   screen.className = 'gate'; screen.innerHTML = ''; hud.hide(); audio.music(null); sc.off();
   const vs = state.vs && state.vs.live ? state.vs : null; if (!vs) state.vs = null;
   // ghosts: your own best in a time trial; in a family race the other rider's run, in their colours, with the head start applied
@@ -429,8 +503,8 @@ screens.gate = async () => {
     ghostBits = native ? (delay >= 0 ? { ghosts: [{ ...who, data: shiftGhost(vs.ghost, delay) }], handicap: { startDelayMs: 0, powerScale: 1 } } : { ghosts: [{ ...who, data: vs.ghost }], handicap: { startDelayMs: -delay, powerScale: 1 } })
       : { ghost: shiftGhost(vs.ghost, delay), ghosts: [{ name: opp?.name || 'Ghost', colours: opp ? store.coloursFor(opp) : {}, data: shiftGhost(vs.ghost, delay) }], handicap: { startDelayMs: 0, powerScale: 1 } }; }
   else if (state.mode === 'timetrial' && store.settings.ghost !== false) { const g = store.ghostOf(p, t.id); if (g) ghostBits = { ghost: g }; }
-  const opts = boost => ({ trackId: t.id, mode: state.mode, laps: t.laps, player: { vehicle: v.id, colours: store.coloursFor(p), number: p.number, name: p.name, stats: store.statsFor(p, v), style: { ...p.style } },
-    rivals: state.mode === 'race' ? 3 : 0, difficulty: Math.min(1, 0.1 + (t.difficulty - 1) * 0.2), startBoost: boost, ...ghostBits });
+  const opts = boost => ({ trackId: t.id, mode: state.mode, laps: t.laps, player: { vehicle: v.id, colours: store.coloursFor(p), number: p.number, name: p.name, stats: store.statsFor(p, v), style: { ...p.style }, character: charOf(p), scale: store.scaleOf(p) },
+    rivals: state.mode === 'race' ? (can('rivalList') ? crewRivals(p) : 3) : 0, rivalCount: 3, difficulty: Math.min(1, 0.1 + (t.difficulty - 1) * 0.2), startBoost: boost, ...ghostBits });
   const ready = () => new Promise(r => { let fired = false; readyCb = () => { if (!fired) { fired = true; r(); } }; setTimeout(readyCb, Q.has('fast') ? 300 : 2500); });
   let rd = ready();
   await game.resume?.(); await game.startRace(opts(0));
@@ -465,9 +539,37 @@ screens.gate = async () => {
   requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(stamp)));
   await wait(900); if (current === 'race' && alive()) screen.innerHTML = '';
 };
+// the crew as rivals: the other three characters, on the bikes and in the colours they have saved
+const crewRivals = p => CREW.filter(c => c.id !== p.crew).slice(0, 3).map(c => { const L = store.crewLook(c.id); return { name: L.name, vehicle: L.vehicle, colours: L.colours, number: L.number, character: charOfLook(L) }; });
+// ---------- nitro gates: up to three quick questions a race, each on a straight; the right gate is a nitro hit ----------
+const GATES_PER_RACE = 3;
+function onStraight(e) {
+  const c = raceCtx; if (!c || current !== 'race' || c.gate || c.gates >= GATES_PER_RACE || typeof game.offerGate !== 'function' || Q.has('nogates') || (coach && coach.step < 3) || hud.paused) return;
+  if (e && e.lengthM != null && e.lengthM < 45) return;
+  const p = store.current(), q = quickQuestion(c.year, p && p.quick), timeoutMs = c.year <= 3 ? 5500 : 4500;
+  let ok = false; try { ok = game.offerGate({ choices: q.choices, correctIndex: q.answerIndex, timeoutMs, question: q.prompt }) !== false; } catch (x) {}
+  if (!ok) return;
+  c.gates++; c.gate = { q, t0: 0, token: c.token, shown: false }; window.__gq = q;
+  // the stub opens the gate at once; the real game opens it when there is room on the straight ('gateOffer')
+  c.gate.tm = setTimeout(() => { if (raceCtx === c && c.gate && !c.gate.shown) { c.gate = null; c.gates--; hud.gateOff(); } }, 30000);
+}
+function onGateOffer(e) {
+  const c = raceCtx, g = c && c.gate; if (!g || g.shown) return; g.shown = true; g.t0 = performance.now();
+  hud.gate({ prompt: g.q.prompt, choices: g.q.choices, timeoutMs: (e && e.timeoutMs) || 4500, keys: !!G.IS_STUB, onPick: i => { if (!g.pickMs) g.pickMs = performance.now() - g.t0; try { game.pickGate(i); } catch (x) {} } });
+}
+function onGateResult(e) {
+  const c = raceCtx, g = c && c.gate; if (!g) return; clearTimeout(g.tm); c.gate = null; e = e || {};
+  const q = g.q, right = !!(e.correct ?? e.right), ans = q.choices[q.answerIndex], sum = q.prompt.replace(/= \?$/, '= ' + ans).replace(/\?$/, ' is ' + ans).replace('? =', ans + ' =');
+  if (e.cancelled && (e.picked == null || e.picked < 0)) { c.gates--; hud.gateOff(); return; }   // a crash or no room: not the rider's answer, so it does not count
+  if (!g.shown) { hud.gate({ prompt: q.prompt, choices: q.choices, timeoutMs: 1 }); }
+  hud.gateResult(right, right ? 'Nitro!' : (e.timeout ? 'Too late: ' : '') + sum, q.answerIndex);
+  if (right) hud.banner('Nitro!', 'holeshot', 1100);
+  const ms = g.pickMs || (g.t0 ? performance.now() - g.t0 : 6000);
+  store.recordAnswer(q.topic, right); store.recordQuick(q.key, right, right ? ms : 6000); c.gateLog.push(right);
+}
 // a ghost shifted in time: + ms waits on the line first, − ms has already gone
 function shiftGhost(g, ms) { const hz = g.hz || 10, n = Math.round(ms / 1000 * hz); if (!n) return g; const sh = a => n > 0 ? Array(n).fill(a[0]).concat(a) : a.slice(Math.min(a.length - 2, -n)); return { ...g, x: sh(g.x), y: sh(g.y), a: sh(g.a), timeMs: g.timeMs + ms }; }
-function restartRace() { state.noIntro = true; coach = null; audio.stopEngine(); raceCtx = null; hud.hide(); go('gate'); }
+function restartRace() { state.noIntro = true; coach = null; hud.gateOff?.(); audio.stopEngine(); raceCtx = null; hud.hide(); go('gate'); }
 function quitRace() { coach = null; audio.stopEngine(); raceCtx = null; hud.hide(); try { game.resume(); } catch (e) {} hero('hub'); if (state.vs) { state.vs = null; go('versus'); } else go('tracks'); }
 
 // ---------- results ----------
@@ -478,20 +580,21 @@ function medalFor(mode, track, e) {
 }
 async function onFinish(e) {
   if (!raceCtx) return;
-  const { track, mode, startBoost, vs } = raceCtx; raceCtx = null; coach = null; hud.coachOff?.();
+  const { track, mode, startBoost, vs, gateLog } = raceCtx; clearTimeout(raceCtx.gate?.tm); raceCtx = null; hud.gateOff(); coach = null; hud.coachOff?.();
   const me = store.current(), fam = store.profiles().filter(x => x.id !== me.id).map(x => ({ name: x.name, ms: store.bestTime(x, track.id), p: x })).filter(x => x.ms).sort((a, b) => a.ms - b.ms), myOld = store.bestTime(me, track.id);
   const medal = medalFor(mode, track, e);
   if (e.ghost && e.ghost.x && !(vs && vs.holdMs)) store.saveGhost(track.id, e.ghost);   // (a run that waited at the gate for a head start is not a fair best)   // every rider's best run on every track is kept (as a ghost) for family races
   if (vs) return vsFinish(vs, e, track, medal);
   const placePrize = mode === 'race' ? ([0, 400, 250, 150, 80][e.position] || 50) : 60 + medal * 60;
   const trickPrize = Math.min(300, Math.round((e.trickPoints || 0) / 50) * 5), perfectPrize = (e.perfectLandings || 0) * 10;
-  const prize = placePrize + trickPrize + perfectPrize;
+  const gatePrize = (gateLog || []).filter(Boolean).length * 30;
+  const prize = placePrize + trickPrize + perfectPrize + gatePrize;
   const rec = store.recordResult(track.id, mode, { timeMs: e.timeMs, medal, trickPoints: e.trickPoints, prize });
   hud.freeze(); hud.banner(mode === 'race' ? (e.position === 1 ? 'Winner' : 'Finished ' + e.position + ORD(e.position)) : 'Run complete', 'final', 1500);
   audio.setEngine({ rpm0to1: 0.1, load0to1: 0, speed0to1: 0.2 }); audio.music(null);
   await wait(1500);
   audio.stopEngine(); hud.hide();
-  go('results', { e, track, mode, medal, prize, rec, startBoost, fam, myOld, parts: [[mode === 'race' ? 'Finish place' : 'Run', placePrize], ['Tricks', trickPrize], ['Perfect landings', perfectPrize]] });
+  go('results', { e, track, mode, medal, prize, rec, startBoost, fam, myOld, gateLog: gateLog || [], parts: [[mode === 'race' ? 'Finish place' : 'Run', placePrize], ['Tricks', trickPrize], ['Perfect landings', perfectPrize], ['Nitro gates', gatePrize]] });
 }
 const RIBBON = m => `<div class="gong m${m}"><i class="rb"></i><div class="medal big m${m}">${m ? MEDAL[m][0] : ''}</div></div>`;
 // rivals have no saved colours: give each name its own from the palette, never the player's
@@ -507,13 +610,15 @@ function confetti(n = 70) {
 const secs = ms => (Math.abs(ms) / 1000).toFixed(Math.abs(ms) < 10000 ? 2 : 1) + ' s';
 screens.results = r => {
   const p = store.current();
-  if (!r) { const tr = G.TRACKS[0], o = store.profiles().find(x => x.id !== p.id); r = { e: { position: 1, timeMs: 61230, bestLapMs: 29880, trickPoints: 4350, bestCombo: 4, perfectLandings: 5, results: [{ name: p.name, timeMs: 61230, isPlayer: true }, { name: 'Dusty', timeMs: 62900 }, { name: 'Bluey', timeMs: 64100 }, { name: 'Rocket', timeMs: 66000 }] }, track: tr, mode: 'race', medal: 3, prize: 885, rec: { newBest: true, prevBest: 62810 }, startBoost: 0.92, fam: o ? [{ name: o.name, ms: 61900, p: o }] : [], myOld: 62810, parts: [['Finish place', 400], ['Tricks', 435], ['Perfect landings', 50]] }; }   // demo data for ?screen=results
+  if (!r) { const tr = G.TRACKS[0], o = store.profiles().find(x => x.id !== p.id); r = { e: { position: 1, timeMs: 61230, bestLapMs: 29880, trickPoints: 4350, bestCombo: 4, perfectLandings: 5, results: [{ name: p.name, timeMs: 61230, isPlayer: true }, ...CREW.filter(c => c.id !== p.crew).slice(0, 3).map((c, k) => ({ name: store.crewName(c.id), character: c.id, timeMs: [62900, 64100, 66000][k] }))] }, track: tr, mode: 'race', medal: 3, prize: 885, rec: { newBest: true, prevBest: 62810 }, startBoost: 0.92, gateLog: [true, true, false], fam: o ? [{ name: o.name, ms: 61900, p: o }] : [], myOld: 62810, parts: [['Finish place', 400], ['Tricks', 435], ['Perfect landings', 50]] }; }   // demo data for ?screen=results
   setBg('livedim', 'play');
   const { e, track, mode, medal, prize, rec } = r, fam = r.fam || [];
   const delta = rec.prevBest != null ? e.timeMs - rec.prevBest : null, beat = rec.newBest && rec.prevBest != null;
   // the podium: the real riders in their colours, on the steps, in finishing order (a time trial puts the rider up alone)
   const res = mode === 'race' ? (e.results || []).slice(0, 3) : [{ name: p.name, timeMs: e.timeMs, isPlayer: true }], order = mode === 'race' ? [1, 0, 2] : [0];
-  const who = (x, k) => x.isPlayer ? p : rivalLook(x.name, k, p.colours.main);
+  // a crew rival stands on the podium as themselves: their bike, their colours, their number
+  const crewOf = x => { const c = CREW.find(c => c.id === x.character || store.crewLook(c.id).name === x.name); if (!c || c.id === p.crew) return null; const L = store.crewLook(c.id); return { name: L.name, number: L.number, vehicle: L.vehicle, colours: L.colours, style: L.style || {} }; };
+  const who = (x, k) => x.isPlayer ? p : crewOf(x) || rivalLook(x.name, k, p.colours.main);
   const onPodium = mode !== 'race' || e.position <= 3;
   const podium = `<div class="pod5 ${mode === 'race' ? '' : 'solo'}">${order.map(k => res[k] ? `<div class="pd p${k + 1} ${res[k].isPlayer ? 'me' : ''}" style="--d:${0.25 + [0.5, 0.95, 0.15][k]}s"><div class="rd">${riderArt(who(res[k], k))}</div><span class="who">${esc(res[k].name)}</span><div class="blk"><b>${mode === 'race' ? k + 1 : (medal ? MEDAL[medal][0] : '')}</b><span class="tm">${fmtTime(res[k].timeMs, 2)}</span></div></div>` : '<div class="pd"></div>').join('')}</div>`;
   // one headline and one next goal
@@ -535,6 +640,7 @@ screens.results = r => {
       ${lines.length ? '' : `<div class="rrow"><span>Best lap</span><b>${fmtTime(e.bestLapMs, 2)}</b></div>`}
       <div class="rrow"><span>Tricks</span><b><i id="tp-n">0</i><em>${[(e.bestCombo || 0) > 1 ? 'best combo x' + e.bestCombo : '', e.perfectLandings ? e.perfectLandings + ' perfect' : ''].filter(Boolean).join(' · ')}</em></b></div>
       <div class="rrow"><span>Gate start</span>${r.startBoost > 0 ? `<b>${r.startBoost > 0.85 ? 'Holeshot' : 'Boost'} ${Math.round(r.startBoost * 100)}%</b>` : '<b class="soft">Missed<em>nail the question for a boost</em></b>'}</div>
+      ${(r.gateLog || []).length ? `<div class="rrow"><span>Nitro gates</span><b>${r.gateLog.filter(Boolean).length} of ${r.gateLog.length}<em class="gl">${r.gateLog.map(x => `<i class="${x ? 'ok' : 'no'}"></i>`).join('')}</em></b></div>` : ''}
       <div class="rrow tot"><span>Prize money<small id="pz-n"></small></span><b id="prize">$0</b></div>
       <div class="goal"><i></i>${goal}</div>
     </div></div>
@@ -664,7 +770,10 @@ screens.workshop = () => {
     if (res.right) { over = true; store.update(pp => { pp.bonus = { stat: z.stat, amount: BONUS }; }); audio.right(); audio.upgrade(); buzz([20, 40, 60]);
       vEl.className = 'verdict ok'; vEl.innerHTML = `<span>Spot on. ${esc(res.working)}</span>`; won(); $('.wz').classList.add('won'); }
     else if (tries < 2 && z.kind !== 'bolts') { audio.wrong(); vEl.className = 'verdict no'; vEl.innerHTML = `<span>Not quite. Have one more go</span>`; $('.wz-w').animate([{ transform: 'translateX(-.4rem)' }, { transform: 'translateX(.4rem)' }, { transform: 'none' }], { duration: 220 }); return; }
-    else { over = true; audio.wrong(); vEl.className = 'verdict no'; vEl.innerHTML = `<span>Here is how: ${esc(res.working)}</span>`; $('.wz-bike').classList.add('lost'); $('#wb-pc').textContent = 'No tune this time'; }
+    else { over = true; audio.wrong(); vEl.className = 'verdict no'; vEl.innerHTML = `<span>Not this time. Follow the steps</span>`; $('.wz-bike').classList.add('lost');
+      // the method, step by step, beside the job (and on the jug itself when the job can show it)
+      const steps = (res.steps && res.steps.length ? res.steps : String(res.working || '').split(/, so |, and |: | so /)).map(x => x.trim()).filter(Boolean);
+      $('.wz .story').insertAdjacentHTML('afterend', `<ol class="how"><li class="hh">Here is how</li>${steps.map((x, k) => `<li style="--d:${0.15 + k * 0.5}s"><i>${k + 1}</i>${esc(x[0].toUpperCase() + x.slice(1))}</li>`).join('')}</ol>`); $('.wz').classList.add('showhow'); try { w.reveal?.(); } catch (x) {} $('#wb-pc').textContent = 'No tune this time'; }
     $('.wz-w').classList.add('locked'); $('#wz-skip').hidden = true; goB.textContent = 'Next event'; goB.dataset.act = 'next'; goB.onclick = null;
   };
   const w = z.mount($('.wz-w'), { sound: audio, auto: finish });
@@ -688,7 +797,9 @@ function trickList(p) {
   return [...seen.values()].sort((a, b) => a.points - b.points);
 }
 const ARROW = { up: 'M12 19V5M5 12l7-7 7 7', down: 'M12 5v14M5 12l7 7 7-7', left: 'M19 12H5M12 5l-7 7 7 7', right: 'M5 12h14M12 5l7 7-7 7' };
-const KEYNUM = { up: 'I', down: 'K', left: 'J', right: 'L' };
+// the keys come from the game's own map (input.js KEYMAP), so the book can never disagree with the controls
+const keyName = c => String(c || '').replace(/^Key|^Digit/, '').replace(/^Arrow(.*)$/, '$1 arrow');
+const KEYNUM = new Proxy({ up: 'I', down: 'K', left: 'J', right: 'L' }, { get: (t, d) => { const m = G && G.KEYMAP, k = m && m['trick' + String(d)[0].toUpperCase() + String(d).slice(1)]; return k && k.length ? keyName(k[0]) : t[d]; } });
 // a small pose picture per trick: the bike and a stick rider, bent to the trick's shape (drawn here; the game cannot render stills cheaply)
 function poseArt(t, veh) {
   const n = (t.name + ' ' + t.id).toLowerCase(), flip = t.flip ? (/front/.test(n) ? 150 : -150) : 0, sc = veh === 'scooter';
@@ -732,9 +843,13 @@ screens.grownups = () => {
       <button class="rm-g" data-act="rm" data-quiet="1" data-id="${p.id}" data-n="${esc(p.name)}">Remove rider</button><div class="gu-t">${tp.length ? tp.map(([name, x]) => { const k = x.right / Math.max(1, x.total); return `<div class="gt"><span>${esc(name)}</span><div class="gb"><i class="${k >= 0.8 ? 'hi' : k >= 0.5 ? 'mid' : 'lo'}" style="width:${Math.max(4, k * 100)}%"></i></div><b>${x.right}/${x.total}</b></div>`; }).join('') : '<div class="lab">Topics appear here after the first race</div>'}</div></div>`; };
   screen.innerHTML = `${topbar('For the <b>grown-ups</b>', store.current() ? 'hub' : 'profiles')}<div class="body gu-body in">${ps.map(col).join('') || '<div class="panel gu"><div class="lab">No riders yet</div></div>'}
     <div class="panel gu set"><b class="d">Sound</b><label><span class="lab">Music</span><input type="range" class="rng" min="0" max="1" step="0.05" value="${vol.music}" data-vol="music"></label><label><span class="lab">Effects</span><input type="range" class="rng" min="0" max="1" step="0.05" value="${vol.sfx}" data-vol="sfx"></label>
-      <p>Each race starts with one question from the rider's school year (Australian Curriculum, Years 2 to 6). The workshop job after a race is a hands-on maths task. Bars show how many were right first go. Everything stays on this device.</p><a class="link cmhome" href="../">Back to Classmate</a></div></div>`;
+      <div class="gu-link"><b class="d">Set riders' names</b><span>The four built-in riders are "Rider 1" to "Rider 4" until you name them. Open this link once on each device, with your own names (and school years if you like). The names stay on the device and the link cleans itself.</span>
+        <code id="gu-url">${esc(location.origin + location.pathname)}?crew=Name1,Name2,Name3,Name4&amp;years=6,3,3,5</code><button class="btn sm" data-act="guCopy" data-quiet="1">Copy link</button></div>
+      <p>Each race starts with one question from the rider's school year, and up to three quick nitro-gate questions come on the straights (they lean towards the facts a rider is slow or wrong on) (Australian Curriculum, Years 2 to 6). The workshop job after a race is a hands-on maths task. Bars show how many were right first go. Everything stays on this device.</p><a class="link cmhome" href="../">Back to Classmate</a></div></div>`;
   screen.querySelectorAll('[data-vol]').forEach(r => r.addEventListener('input', () => { audio.setVolume(r.dataset.vol, +r.value); if (r.dataset.vol === 'sfx') audio.tick(); }));
 };
+actions.guCopy = async t => { const txt = $('#gu-url').textContent; let ok = false; try { await navigator.clipboard.writeText(txt); ok = true; } catch (e) { try { const r = document.createRange(); r.selectNodeContents($('#gu-url')); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); ok = document.execCommand('copy'); } catch (x) {} }
+  audio.chink?.(3); t.textContent = ok ? 'Copied' : 'Select and copy'; setTimeout(() => { if (t.isConnected) t.textContent = 'Copy link'; }, 2000); };
 actions.guYear = t => { store.setYear(t.dataset.id, +t.dataset.v); const x = $('.gu-body').scrollLeft; screens.grownups(); $('.gu-body').scrollLeft = x; $('.gu-body').classList.remove('in'); };
 
 // ---------- boot ----------
@@ -745,11 +860,11 @@ async function autoPlay() {
   let asked = null;
   for (;;) { await new Promise(r => setTimeout(r, 600)); try {
     if (current === 'title') { if (game) go(store.current() ? 'hub' : 'profiles'); }
-    else if (current === 'profiles') { const ps = store.profiles(); if (ps.length) { store.select(ps[0].id); go('hub'); } else { store.addProfile({ name: 'AUTO', year: +Q.get('year') || 4, number: '2', colours: { main: '#ff7a3d', accent: '#ffffff', helmet: '#ff7a3d', dark: '#15181d' }, money: 0 }); go('hub'); } }
+    else if (current === 'profiles') { const ps = store.profiles(); if (ps.length) { store.select(ps[0].id); go('hub'); } else { store.pickCrew('c1', { year: +Q.get('year') || 0 }); go('hub'); } }
     else if (current === 'hub') { state.mode = 'race'; state.trackId = null; go('tracks'); }
     else if (current === 'tracks') go('gate');
     else if (current === 'gate') { const b = screen.querySelectorAll('.ab'), g = $('.gq'); if (b.length && g && g !== asked && g.classList.contains('live')) { asked = g; const k = [...b].findIndex(x => !x.disabled); if (k >= 0) { await new Promise(r => setTimeout(r, 800)); const right = window.__q?.answerIndex ?? 0; b[right].click(); } } }
-    else if (current === 'race') { const g = window.__rdr.game, air = $('#hud .t-trk')?.classList.contains('air'); g.setInput({ gas: 1, brake: 0, lean: 0, nitro: $('#hud .t-nit')?.classList.contains('ready'), trick: air && Math.random() < 0.3 ? 'up' : null }); }
+    else if (current === 'race') { if (hud.gateOpen && window.__gq && !window.__gq.auto) { window.__gq.auto = 1; $('#hud .ga[data-i="' + window.__gq.answerIndex + '"]')?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); } const g = window.__rdr.game, air = $('#hud .t-trk')?.classList.contains('air'); g.setInput({ gas: 1, brake: 0, lean: 0, nitro: $('#hud .t-nit')?.classList.contains('ready'), trick: air && Math.random() < 0.3 ? 'up' : null }); }
     else if (current === 'results') go('workshop');
     else if (current === 'workshop') { if (window.__wz && !$('#wz-go').dataset.act) window.__wz.finish({ right: true, working: 'auto run' }); else actions.next(); }
   } catch (e) { console.warn('auto', e); } }

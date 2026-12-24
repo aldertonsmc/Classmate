@@ -5,7 +5,7 @@ const { chromium } = require('playwright');
   const br = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
   const pg = await br.newPage({ viewport: { width: w, height: h } }); const logs = [];
   pg.on('console', m => { if (m.type() === 'error') logs.push(m.text()); }); pg.on('pageerror', e => logs.push('PAGEERR ' + e.message));
-  await pg.goto('http://localhost:8851/glad-2-win/dev.html?headless&' + query); await pg.waitForFunction('window.ready', null, { timeout: 90000 });
+  await pg.goto('http://localhost:8871/glad-2-win/dev.html?headless&' + query); await pg.waitForFunction('window.ready', null, { timeout: 90000 });
   await pg.exposeFunction('__save', (name, url) => { require('fs').writeFileSync(name, Buffer.from(url.split(',')[1], 'base64')); return true; });
   await pg.evaluate(() => { window.__shot = name => { window.game.renderOnce(); return window.__save(name, document.getElementById('c').toDataURL('image/jpeg', 0.9)); }; });   // grabs the canvas straight after a render
   const res = await pg.evaluate('(async()=>{' + script + '})()');

@@ -20,6 +20,7 @@ export const TRICKS = [
   { id: 'heelclicker', name: 'Heel Clicker', input: 'right', points: 350, vehicles: ['mx'] },
 ];
 export const IS_STUB = true;
+export const FEATURES = { lineup: false, rivalList: true, gates: true, character: false };   // the stub cannot draw riders, so the select screen shows its portraits   // what this game understands (the shell feature-detects)
 
 export async function createGame(canvas, { onProgress } = {}) {
   const fast = /[?&]fast/.test(location.search);
@@ -34,13 +35,14 @@ export async function createGame(canvas, { onProgress } = {}) {
   let race = null, st = null, raf = 0, input = { gas: 0, brake: 0, lean: 0, trick: null, nitro: false }, lastHud = 0, lastT = 0, disposed = false;
   function reset() {
     st = { running: false, paused: false, t: 0, prog: 0, speed: 0, nitro: 0.3, air: 0, airT: 2.5, lap: 1, lapT: 0, bestLap: 0, thr: 0, pts: 0, combo: 0, best: 0, perfect: 0, done: false, trickLock: false,
-      rivals: ['Dusty', 'Bluey', 'Rocket'].map((name, i) => ({ name, progress: 0, pace: (0.85 + i * 0.07 + (race.difficulty || 0) * 0.15) })) };
+      gates: 0, nextGate: fast ? 1.2 : 5, gate: null,
+      rivals: (Array.isArray(race.rivals) ? race.rivals.map(r => r.name) : ['Dusty', 'Bluey', 'Rocket']).map((name, i) => ({ name, progress: 0, pace: (0.85 + i * 0.07 + (race.difficulty || 0) * 0.15) })) };
   }
   function draw() {
     const w = canvas.width = canvas.clientWidth, h = canvas.height = canvas.clientHeight;
     if (sc) { // stand-in hero shot: key art, or the studio render of the chosen vehicle when one is asked for
       if (key.complete && key.naturalWidth) cover(key, w, h, 1.02, 0.14);
-      const v = sc.plain ? null : vimg[sc.vehicle];
+      const v = sc.plain || sc.lineup ? null : vimg[sc.vehicle];
       if (v && v.complete && v.naturalWidth) { g2.fillStyle = '#0b0d10aa'; g2.fillRect(0, 0, w, h); const vh = h * 0.72, vw = vh * v.naturalWidth / v.naturalHeight; g2.filter = hue(sc.colours && sc.colours.main); g2.drawImage(v, (w - vw) / 2 + (sc.shift || 0) * w * 0.5, (h - vh) / 2 + h * 0.03, vw, vh); g2.filter = 'none'; }
       return;
     }
@@ -61,6 +63,9 @@ export async function createGame(canvas, { onProgress } = {}) {
     const total = fast ? 4 : 24;
     st.prog += dt * (st.speed / 110) / total * (1 + (st.t < 2 ? race.startBoost * 0.5 : 0));
     st.rivals.forEach(r => { r.progress = Math.min(1, r.progress + dt * r.pace * 0.72 / total); });
+    // nitro gates: a straight is announced, the shell offers three answers, the rider lines up for one
+    if (!st.gate && st.gates < 3 && st.t > st.nextGate && st.air <= 0) { st.gates++; st.nextGate = st.t + (fast ? 3 : 9); emit('straight', { lengthM: 140, etaMs: 2500 }); }
+    if (st.gate && now > st.gate.until) { const g = st.gate; st.gate = null; const right = g.pick === g.correctIndex; if (right) st.nitro = Math.min(1, st.nitro + 0.5); emit('gateResult', { index: g.pick ?? -1, correct: right, correctIndex: g.correctIndex, timeout: g.pick == null }); }
     st.airT -= dt;
     if (st.air > 0) {
       st.air -= dt;
@@ -74,7 +79,7 @@ export async function createGame(canvas, { onProgress } = {}) {
         else st.combo = 0;
         st.cur = null; st.trickLock = false; st.airT = 2 + Math.random() * 2;
       }
-    } else if (st.airT <= 0 && st.speed > 30) st.air = 1.3;
+    } else if (st.airT <= 0 && st.speed > 30 && !st.gate) { st.air = 1.3; emit('takeoff', { preload: false }); }
     const lap = Math.min(race.laps, 1 + Math.floor(st.prog * race.laps));
     if (lap !== st.lap) { const lapMs = (st.t - st.lapT) * 1000 * (fast ? 14 : 2.4); st.lapT = st.t; st.bestLap = Math.min(st.bestLap || 1e9, lapMs); emit('lap', { lap: st.lap, laps: race.laps, lapMs, bestLapMs: st.bestLap }); st.lap = lap; }
     if (now - lastHud > 100) { lastHud = now; hud(); }
@@ -96,6 +101,9 @@ export async function createGame(canvas, { onProgress } = {}) {
     setShowcase(o = {}) { if (sc) Object.assign(sc, o); },
     setStartBoost(b) { if (race) race.startBoost = Math.max(0, Math.min(1, +b || 0)); },
     renderOnce() { draw(); },
+    // nitro gates (round 6): offerGate after a 'straight' event; pickGate chooses a lane; the result comes at the gate
+    offerGate(o = {}) { if (!st || st.done) return false; st.gate = { choices: o.choices || [], correctIndex: o.correctIndex, pick: null, until: performance.now() + Math.min(o.timeoutMs || 4000, fast ? 1500 : 9e9) }; emit('gateOffer', { choices: st.gate.choices, timeoutMs: o.timeoutMs || 4000 }); return true; },
+    pickGate(i) { if (st && st.gate) { st.gate.pick = i; st.gate.until = Math.min(st.gate.until, performance.now() + 700); } },
     startRace(opts) { sc = null; race = Object.assign({ laps: 2, rivals: 3, difficulty: 0.3, startBoost: 0 }, opts); if (race.mode !== 'race') race.rivals = 0; reset(); if (race.mode !== 'race') st.rivals = []; st.auto = /[?&]auto/.test(location.search); setTimeout(() => emit('countdownReady', {}), 300); },
     go() { if (st) st.running = true; },
     setInput(i) { Object.assign(input, i); },

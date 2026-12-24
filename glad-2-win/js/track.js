@@ -84,9 +84,15 @@ export function buildTrack(def) {
     return (2 * f3 - 3 * f2 + 1) * p1 + (f3 - 2 * f2 + f) * m1 + (-2 * f3 + 3 * f2) * p2 + (f3 - f2) * m2;
   };
   const heightAt = x => sample(hs, x);
+  // straights: runs of at least 18 m with no jump in them (flats, hills, rollers, whoops and dips count; the lap seam joins the last
+  // run to the first), in lap coordinates. x1 may run past `length` for the run that crosses the start line. For nitro gates.
+  const CALM = new Set(['roller', 'whoops', 'dip']), straights = [];
+  { const jumps = marks.filter(m => m.type === 'feature' && !CALM.has(m.kind)).map(m => [m.x0 - 3, m.x1 + 5]).sort((a, b) => a[0] - b[0]); let a = 0;
+    for (const [j0, j1] of jumps) { if (j0 - a >= 18) straights.push({ x0: a, x1: j0, len: j0 - a }); a = Math.max(a, j1); }
+    if (length - a >= 18) straights.push({ x0: a, x1: length, len: length - a, seam: true }); }
   return {
     id: def.id, def, length, marks, dx: DX, startX: 10, region: def.regionId || 'red-centre', palette: def.palette || null,
-    heightAt, baseAt: x => sample(base, x),
+    straights, heightAt, baseAt: x => sample(base, x),
     slopeAt: x => (heightAt(x + 0.06) - heightAt(x - 0.06)) / 0.12,
   };
 }

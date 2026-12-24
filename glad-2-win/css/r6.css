@@ -1,0 +1,126 @@
+/* Glad 2 Win, round 6: choose your rider, rider switch, nitro gate strip, Classmate back button, small fixes */
+
+/* ---- Classmate back button: the same pill on the title, the hub and the rotate screen ---- */
+.cmb{display:inline-flex;align-items:center;gap:.25rem;height:2.5rem;padding:0 .8rem 0 .45rem;border-radius:.5rem;background:var(--glass);border:1px solid var(--line);color:#fff;text-decoration:none;font:800 italic 1.05rem/1 "Barlow Condensed";letter-spacing:.06em;text-transform:uppercase;backdrop-filter:blur(6px);vertical-align:middle;pointer-events:auto}
+.cmb svg{width:1.3rem;height:1.3rem;fill:none;stroke:var(--c);stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
+.cmb:active{transform:scale(.95)}
+.title>.cmb{position:absolute;left:calc(1rem + var(--sl,0px));top:calc(.8rem + var(--st,0px));z-index:3}
+.top h2 .cmb{margin-right:.7rem}
+#rotate .cmb{position:absolute;left:16px;top:16px;height:44px;font-size:18px;padding:0 14px 0 8px;gap:4px;border-radius:9px}#rotate .cmb svg{width:22px;height:22px}#rotate .cmb span{color:#fff}
+
+/* ---- choose your rider ---- */
+#screen.cs{display:flex;flex-direction:column}
+.cs-row{flex:1;min-height:0;display:flex;gap:.7rem;align-items:flex-end;justify-content:safe center;overflow-x:auto;overflow-y:hidden;padding:.6rem .2rem .5rem;scrollbar-width:none}
+.cs-row::-webkit-scrollbar{display:none}
+.cs-c{position:relative;flex:1 1 0;min-width:8.6rem;max-width:13.5rem;height:100%;max-height:19rem;display:flex;flex-direction:column;justify-content:flex-end;gap:.25rem;padding:.5rem .6rem .5rem;border-radius:.6rem;color:#fff;text-align:left;cursor:pointer;
+  background:linear-gradient(180deg,color-mix(in srgb,var(--m,#555) 34%,#14171c) 0,#101317 62%);border:1px solid var(--line);border-top:.3rem solid var(--m,var(--line));overflow:hidden;transition:transform .18s cubic-bezier(.2,1.4,.4,1),box-shadow .18s,filter .18s;filter:saturate(.75) brightness(.82)}
+.cs-row.in .cs-c{animation:rise .45s var(--d,0s) both}
+.cs-c.on{filter:none;transform:translateY(-.45rem);box-shadow:0 0 0 .16rem var(--m),0 1rem 2.4rem #000b,0 0 2.2rem color-mix(in srgb,var(--m) 45%,#0000)}
+.cs-c.cur::after{content:"Riding now";position:absolute;right:.4rem;top:.4rem;font:800 italic .68rem "Barlow Condensed";letter-spacing:.1em;text-transform:uppercase;background:var(--ok);color:#062310;padding:.08rem .4rem;transform:skewX(-8deg)}
+.cs-p{flex:1;min-height:0;display:flex;align-items:flex-end;justify-content:center;position:relative}
+.cs-p::before{content:"";position:absolute;left:50%;bottom:0;width:86%;aspect-ratio:1;max-height:100%;transform:translateX(-50%);border-radius:50% 50% 0 0;background:radial-gradient(circle at 50% 70%,color-mix(in srgb,var(--m) 55%,#0000),#0000 68%)}
+.cart{position:relative;height:calc(100% * var(--s,1));max-width:100%;display:block;filter:drop-shadow(0 .4rem .8rem #0008);transform-origin:50% 100%;transition:transform .25s cubic-bezier(.2,1.5,.4,1)}
+img.cart{object-fit:contain;object-position:50% 100%}
+.cs-c.on .cart{transform:scale(1.04)}
+.cs-p .rart{position:relative;width:86%;max-height:100%}
+.cs-n{display:flex;align-items:center;gap:.5rem;min-width:0}
+.cs-n .plate{flex:none}
+.cs-n b{display:block;font:800 italic 1.55rem/1 "Barlow Condensed";text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cs-n div{min-width:0}.cs-n span{font:600 .74rem "Barlow Condensed";letter-spacing:.12em;text-transform:uppercase;color:var(--dim);white-space:nowrap}
+.cs-m{display:flex;align-items:center;gap:.25rem;font:600 .8rem "Barlow Condensed";letter-spacing:.06em;min-height:1.1rem;white-space:nowrap}
+.cs-m em{font-style:normal;margin-left:auto;color:var(--gold);letter-spacing:.08em}.cs-m em.new{margin-left:0;color:var(--dim);text-transform:uppercase;font-size:.72rem;letter-spacing:.12em}
+.cs-c.mk{flex:0 0 8.2rem;min-width:8.2rem;align-items:center;justify-content:center;text-align:center;border-style:dashed;border-top-style:dashed;background:#0b0d1099;filter:none;gap:.2rem}
+.cs-c.mk .plus{font:800 italic 3.2rem/1 "Barlow Condensed";color:var(--c)}.cs-c.mk b{font:800 italic 1.25rem/1 "Barlow Condensed";text-transform:uppercase}.cs-c.mk span{font:600 .7rem/1.2 "Barlow Condensed";letter-spacing:.1em;text-transform:uppercase;color:var(--dim)}
+.cs-foot{flex:none;display:flex;align-items:flex-end;gap:.8rem;padding:.2rem 0 .5rem}
+.cs-f{display:flex;flex-direction:column;gap:.15rem}.cs-f .field{width:10.5rem;height:2.6rem;font-size:1.3rem;text-transform:none}
+.cs-f .chips{gap:.25rem;flex-wrap:nowrap}.cs-f .chip{min-width:2.3rem;height:2.6rem;padding:0 .4rem}
+.cs-foot .btn.big{white-space:nowrap}.cs-foot .btn em{font-style:italic;color:#0b0d10;margin-left:.3rem;max-width:9rem;overflow:hidden;text-overflow:ellipsis;display:inline-block;vertical-align:bottom}
+.cs-foot .nosave{max-width:8rem;font-size:.62rem}
+.cs-foot .hold{align-self:flex-end}
+/* with the live line-up behind: the riders stand in the scene, the cards become a low shelf of name plates */
+.cs.live .cs-row{flex:none;margin-top:auto;height:auto;align-items:stretch;padding:.3rem .2rem .4rem}
+.cs.live .cs-c{flex-direction:row;align-items:center;justify-content:flex-start;gap:.45rem;height:3rem;min-width:0;max-width:13rem;padding:.2rem .6rem .2rem .35rem;background:linear-gradient(180deg,#14171ce6,#0b0d10f2);backdrop-filter:blur(6px);overflow:visible}
+.cs.live .cs-c.on{transform:translateY(-.2rem)}
+.cs.live .cs-p{flex:none;width:2.3rem;height:2.6rem;overflow:hidden;border-radius:.3rem}.cs.live .cs-p::before{display:none}
+.cs.live .cs-p .chead{width:100%;height:100%}
+.cs.live .cs-n{flex:1;min-width:0}.cs.live .cs-n .plate{display:none}.cs.live .cs-n b{font-size:1.2rem}.cs.live .cs-n span{font-size:.66rem}
+.cs.live .cs-m{display:none}
+.cs.live .cs-c.cur::after{top:-.55rem}
+.cs.live .cs-c.mk{flex:0 0 auto;min-width:0;flex-direction:row;gap:.4rem;padding:.2rem .7rem}.cs.live .cs-c.mk .plus{font-size:1.8rem}.cs.live .cs-c.mk b{font-size:1rem;max-width:4.2rem;text-align:left}.cs.live .cs-c.mk span{display:none}
+/* the line-up stands a little higher so the shelf does not hide the bikes; a floor of shade sits under the cards */
+body[data-scr="profiles"][data-bg="live"] #game{transform:translateY(-15%)}
+.cs.live::before{content:"";position:fixed;left:0;right:0;bottom:0;height:42%;background:linear-gradient(180deg,#0b0d1000,#0b0d10 62%);pointer-events:none;z-index:-1}
+.cs-tag{position:fixed;left:0;top:0;z-index:2;padding:.12rem .6rem .16rem;border-radius:.3rem;background:#0b0d10cc;border-bottom:.18rem solid var(--m);color:#fff;font:800 italic 1.05rem/1 "Barlow Condensed";letter-spacing:.06em;text-transform:uppercase;white-space:nowrap;pointer-events:auto;opacity:.8;transition:opacity .2s}
+.cs-tag.on{opacity:1;background:var(--m);color:#0b0d10;border-bottom-color:#fff;font-size:1.3rem}
+.cs-tag::after{content:"";position:absolute;left:50%;bottom:-.5rem;margin-left:-.3rem;border:.3rem solid #0000;border-top-color:var(--m)}.cs-tag.on::after{border-top-color:#fff}
+@media (max-height:400px){.cs-row{padding:.3rem .2rem .35rem;gap:.5rem}.cs-c{padding:.35rem .5rem .35rem;min-width:7.6rem}.cs-n b{font-size:1.3rem}.cs-foot{padding-bottom:.3rem;gap:.6rem}.cs-f .field{width:8.5rem;height:2.3rem}.cs-f .chip{height:2.3rem;min-width:2rem}.cs-c.mk{flex-basis:6.6rem;min-width:6.6rem}.cs-c.mk .plus{font-size:2.2rem}.cs-foot .hold{padding:0 .5rem}.cs-foot .hold span{font-size:.6rem;letter-spacing:.08em}.cs.live .cs-c{height:2.7rem}}
+@media (min-width:1100px){.cs-row{gap:1rem;padding-top:1rem}.cs-c{max-width:15rem;max-height:24rem}.cs-n b{font-size:1.9rem}.cs-foot{padding-bottom:1rem}}
+
+/* small head in the top bar and on the hub's rider switch */
+.chead{width:1.7rem;height:2rem;flex:none;display:block}
+.pill.who5{padding-left:.35rem}.pill.who5 .chead{margin:-.3rem 0 -.3rem 0}
+.rsw{display:flex;gap:.3rem;align-items:center;padding:.25rem;border-radius:.6rem;background:var(--glass);border:1px solid var(--line);backdrop-filter:blur(6px)}
+.rs{display:flex;align-items:center;gap:.3rem;height:2.4rem;padding:0 .55rem 0 .25rem;border-radius:.45rem;color:#fff;font:800 italic .95rem/1 "Barlow Condensed";letter-spacing:.05em;text-transform:uppercase;border-bottom:.16rem solid #0000;opacity:.72;transition:opacity .15s,transform .12s,background .15s}
+.rs span{max-width:5.2rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rs:active{transform:scale(.94)}.rs.on{opacity:1;background:color-mix(in srgb,var(--m) 30%,#14171c);border-bottom-color:var(--m)}
+.rs .ini{width:1.7rem;height:1.7rem;border-radius:50%;background:var(--m);display:grid;place-items:center;font-style:normal;color:#0b0d10}
+.rs.more{padding:0 .3rem;opacity:.9}.rs.more svg{width:1.1rem;height:1.1rem;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round;transform:scaleX(-1)}
+@media (max-width:900px){.rs:not(.on) span{display:none}.rs:not(.on){padding:0 .25rem}}
+
+/* ---- nitro gate: the question strip at the top of the race ---- */
+.h-gate{position:absolute;left:50%;top:calc(3.3rem + var(--st,0px));transform:translateX(-50%);z-index:5;display:flex;align-items:stretch;gap:.5rem;pointer-events:none}
+.h-gate[hidden]{display:none}
+.h-gate.show{animation:gsin .28s cubic-bezier(.2,1.3,.4,1) both}
+@keyframes gsin{from{opacity:0;transform:translate(-50%,-1.2rem) scale(.9)}to{opacity:1;transform:translate(-50%,0)}}
+.gs-q{position:relative;display:flex;flex-direction:column;justify-content:center;padding:.2rem 1.1rem .35rem;background:linear-gradient(160deg,#14171cf2,#0b0d10e6);border-left:.28rem solid #3dd9ff;border-radius:.35rem;box-shadow:0 .4rem 1.4rem #0009;overflow:hidden;transform:skewX(-6deg)}
+.gs-q>*{transform:skewX(6deg)}
+.gs-q small{font:600 .62rem/1 "Barlow Condensed";letter-spacing:.2em;text-transform:uppercase;color:#3dd9ff}
+.gs-q b{font:800 italic 2.3rem/1 "Barlow Condensed";white-space:nowrap;color:#fff;text-shadow:0 0 1rem #3dd9ff88}
+.gs-t{position:absolute;left:0;right:0;bottom:0;height:.2rem;background:#ffffff1f;transform:none!important}.gs-t u{display:block;height:100%;background:#3dd9ff;transform-origin:0 50%}
+.gs-a{display:flex;gap:.35rem;align-items:stretch;pointer-events:auto}
+.ga{position:relative;min-width:4rem;padding:0 .7rem;border-radius:.35rem;background:#0b0d10e0;border:.14rem solid #ffffff55;color:#fff;font:800 italic 1.9rem/1 "Barlow Condensed";display:grid;place-items:center;touch-action:none;transition:transform .1s,background .12s,border-color .12s}
+.ga kbd{position:absolute;left:.25rem;top:.15rem;font:600 .6rem "Barlow Condensed";color:#3dd9ff;opacity:.9}
+#hud.touch .ga kbd{display:none}
+.ga.stp{display:none;min-width:2.6rem;padding:0;border-style:dashed}.ga.stp svg{width:1.4rem;height:1.4rem;fill:none;stroke:#fff;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
+#hud.touch .ga.stp{display:grid}
+.ga:active{transform:scale(.93)}.ga.sel{background:#3dd9ff;border-color:#fff;color:#062a36;transform:scale(1.08)}
+.ga.good{background:var(--ok);border-color:#fff;color:#062310}.ga.badc{background:var(--bad);border-color:#fff}.ga.fade{opacity:.35}
+.gs-r{position:absolute;left:50%;top:calc(100% + .35rem);transform:translateX(-50%);white-space:nowrap;font:800 italic 1.5rem/1 "Barlow Condensed";text-transform:uppercase;letter-spacing:.05em;padding:.15rem .8rem;border-radius:.3rem;text-shadow:0 .1rem .5rem #000}
+.gs-r:empty{display:none}
+.h-gate.won .gs-r{background:var(--ok);color:#062310;text-shadow:none;animation:gsin .25s both}.h-gate.lost .gs-r{background:#0b0d10e6;color:#fff;border-bottom:.16rem solid var(--bad);text-transform:none}
+.h-gate.won .gs-q{border-left-color:var(--ok)}.h-gate.lost .gs-q{border-left-color:var(--bad)}
+.h-gate.won .ga.stp,.h-gate.lost .ga.stp{visibility:hidden}
+@media (max-height:400px){.h-gate{top:calc(2.7rem + var(--st,0px))}.gs-q b{font-size:1.8rem}.ga{font-size:1.6rem;min-width:3.4rem;min-height:2.7rem}.gs-r{font-size:1.25rem}}
+.h-msg.rv{font-size:1.5rem}
+.rrow em.gl{display:inline-flex;gap:.2rem;vertical-align:middle}.rrow em.gl i{width:.7rem;height:.7rem;border-radius:50%;background:var(--bad);opacity:.55}.rrow em.gl i.ok{background:#3dd9ff;opacity:1;box-shadow:0 0 .5rem #3dd9ff}
+
+/* ---- workshop: "Here is how" shows the steps ---- */
+.how{list-style:none;margin:0;padding:.45rem .7rem;display:flex;flex-direction:column;gap:.28rem;align-self:stretch;background:#0b0d10cc;border-left:.25rem solid var(--ok);border-radius:.35rem;max-width:21rem;position:absolute;left:.8rem;top:3.6rem;z-index:2;box-shadow:0 .6rem 1.6rem #000a}
+.wz{position:relative}
+.how li{display:flex;gap:.5rem;align-items:baseline;font:600 1.02rem/1.15 "Barlow",sans-serif;color:#f3efe6;animation:slide .4s var(--d,0s) both}
+.how li.hh{font:800 italic .8rem "Barlow Condensed";letter-spacing:.16em;text-transform:uppercase;color:var(--ok);animation:none}
+.how li i{flex:none;width:1.25rem;height:1.25rem;border-radius:50%;background:var(--ok);color:#062310;font:800 .8rem/1.25rem "Barlow Condensed";font-style:normal;text-align:center}
+.wz.showhow .wz-w{opacity:1;filter:none}
+.jmark{animation:rise .5s .6s both}
+@media (max-height:400px){.how{top:2.9rem;padding:.3rem .55rem;gap:.18rem;max-width:17rem}.how li{font-size:.86rem}}
+
+/* ---- grown-ups: the private names link ---- */
+.gu-link{display:flex;flex-direction:column;gap:.3rem;align-items:flex-start;padding:.5rem 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.gu-link span{font-size:.82rem;line-height:1.3;color:var(--dim)}
+.gu-link code{font:600 .74rem/1.3 ui-monospace,Menlo,Consolas,monospace;background:#0b0d10;border:1px solid var(--line);border-radius:.3rem;padding:.3rem .45rem;word-break:break-all;user-select:all;-webkit-user-select:all;color:#ffd9a8;max-width:100%}
+
+/* ---- small fixes ---- */
+/* "Lean forward" no longer spills its circle: the label wraps on two lines inside the button */
+.t-lb em,.t-lf em{max-width:4.2rem;white-space:normal;line-height:1;font-size:.48rem;letter-spacing:.1em;text-align:center}
+.t-lb svg,.t-lf svg{margin-bottom:-.1rem}
+/* results: the title never slides under the medal */
+.res-h{gap:1rem}.res-h .slam{flex:none;position:relative;z-index:1}.res-h>div:last-child{min-width:0;flex:1}.res-h .mt{white-space:nowrap;line-height:1.05;padding-left:.1rem}
+.res-h .gong{padding-top:1.1rem}
+.wz.showhow .wz-w{box-sizing:border-box;padding-left:min(16.5rem,48%)}
+@media (max-width:1000px){.how{max-width:15.5rem}}
+/* podium: every rider's name shows, at any size */
+.pod5 .who{display:block!important;position:static;order:0;flex:none;margin:.1rem 0 .15rem;animation:none;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:800 italic .95rem/1 "Barlow Condensed";text-transform:uppercase;letter-spacing:.04em;text-align:center;text-shadow:0 .1rem .4rem #000}
+.pod5 .pd.me .who{color:var(--c)}
+/* results on a short wide screen (1280 x 720): the podium gives way so the medal and title stay clear of the top bar */
+.res-l5{min-height:0}.res-h{flex:none}
+@media (min-width:1100px){.res-l5{justify-content:flex-end;gap:.9rem}.pod5{height:min(17rem,44vh)}.res-h .mt{font-size:1.9rem}}

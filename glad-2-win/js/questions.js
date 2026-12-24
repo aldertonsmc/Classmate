@@ -279,19 +279,99 @@ export function timeLimit(q, year) {
 }
 let last = '';
 const stem = p => String(p).replace(/\d+/g, '#');   // the same kind of question never comes twice in a row
-export function makeQuestion(year) {
+// Floor: from Year 4 up a one-step fact with a 1 or 2 in it ("4 × 2") is below the year and is never asked.
+const belowFloor = (q, year) => { if (year < 4) return false; const m = /^(\d+) [×÷] (\d+)$/.exec(q.prompt); return !!m && (Math.min(+m[1], +m[2]) <= 2 || (/×/.test(q.prompt) && (+m[1] === 10 || +m[2] === 10))); };
+// makeQuestion(year, topics?) : topics is the rider's own record ({ topic: { right, total } }); topics they get wrong come up more often.
+export function makeQuestion(year, topics) {
   year = Math.min(6, Math.max(2, Math.round(+year) || 4));
   // mostly the rider's own year, sometimes a confidence builder from the year below (never from above)
   // Year 6 is the top of the bank and stays there: easier items made the oldest rider feel unstretched
   const from = (year > 2 && year < 6 && Math.random() < 0.15) ? year - 1 : year, bank = BANK[from];
-  let q = null;
-  for (let i = 0; i < 8; i++) {
+  const okQ = c => c && c.choices.length === 4 && c.answerIndex >= 0 && !belowFloor(c, year);
+  const need = t => { const x = topics && topics[t]; return x && x.total >= 2 ? 0.35 + 1.6 * (1 - x.right / x.total) : 0.9; };
+  let q = null; const cands = [];
+  for (let i = 0; i < 14 && cands.length < (topics ? 3 : 1); i++) {
     const c = pick(bank)();
-    if (c && c.choices.length === 4 && c.answerIndex >= 0 && c.prompt !== last && stem(c.prompt) !== stem(last)) { q = c; break; }
+    if (okQ(c) && c.prompt !== last && stem(c.prompt) !== stem(last) && !cands.some(x => x.topic === c.topic)) cands.push(c);
   }
-  if (!q) for (let i = 0; i < 20 && !q; i++) { const c = pick(bank)(); if (c && c.choices.length === 4 && c.answerIndex >= 0) q = c; }
+  if (cands.length) { let tot = cands.reduce((a, c) => a + need(c.topic), 0), r = Math.random() * tot; q = cands.find(c => (r -= need(c.topic)) <= 0) || cands[0]; }
+  if (!q) for (let i = 0; i < 30 && !q; i++) { const c = pick(bank)(); if (okQ(c)) q = c; }
   if (!q) q = year <= 2 ? num('5 + 5', 10, [11, 9, 15], 'Number facts') : num('4 × 5', 20, [25, 16, 24], 'Times tables');
   last = q.prompt; q.year = year; q.seconds = timeLimit(q, year);
   return q;
+}
+
+// ---------- quick questions: asked on a straight, mid-race, for nitro. One step, three choices, about three seconds. ----------
+// Each kind has a key (for the rider's own record of that kind), a topic (for the grown-ups page) and a maker that
+// returns [prompt, answer, likely mistakes, working].
+const T = (a, lo, hi) => { const b = R(lo, hi), f = Math.random() < 0.5; return [f ? `${a} × ${b}` : `${b} × ${a}`, a * b, [a * (b + 1), a * (b - 1), (a + 1) * b, (a - 1) * b, a * b + 2], `${a} × ${b} = ${a * b}`]; };
+const D = (a, lo, hi) => { const b = R(lo, hi); return [`${a * b} ÷ ${a}`, b, [b + 1, b - 1, b + 2, a], `${a} × ${b} = ${a * b}, so ${a * b} ÷ ${a} = ${b}`]; };
+const table = (a, lo, hi) => ['x' + a, 'Times tables', () => T(a, lo, hi)];
+const QUICK = {
+  2: [
+    ['add20', 'Addition', () => { const a = R(4, 9), b = R(3, 9); return [`${a} + ${b}`, a + b, [a + b + 1, a + b - 1, a + b + 2, a + b - 2], `${a} + ${b} = ${a + b}`]; }],
+    ['sub20', 'Subtraction', () => { const a = R(11, 18), b = R(3, 9); return [`${a} − ${b}`, a - b, [a - b + 1, a - b - 1, a - b + 2], `${a} − ${b} = ${a - b}`]; }],
+    ['double', 'Number facts', () => { const n = R(6, 15); return [`Double ${n}`, 2 * n, [2 * n + 2, 2 * n - 2, 2 * n + 1, n + 2], `${n} + ${n} = ${2 * n}`]; }],
+    ['ten', 'Place value', () => { const n = R(12, 85), up = Math.random() < 0.6; return [`${n} ${up ? '+' : '−'} 10`, up ? n + 10 : n - 10, [up ? n + 1 : n - 1, up ? n + 20 : n - 20, up ? n - 10 : n + 10], `10 ${up ? 'more' : 'less'} than ${n} is ${up ? n + 10 : n - 10}`]; }],
+    ['bond', 'Number facts', () => { const t = pick([10, 20]), a = R(t === 10 ? 2 : 6, t - 2); return [`${a} + ? = ${t}`, t - a, [t - a + 1, t - a - 1, t - a + 2, t - a + 10], `${a} + ${t - a} = ${t}`]; }],
+  ],
+  3: [
+    table(2, 6, 10), table(3, 3, 10), table(4, 3, 10), table(5, 4, 10), table(10, 4, 10),
+    ['add', 'Addition', () => { const a = R(25, 88), b = R(11 - a % 10, 9); return [`${a} + ${b}`, a + b, [a + b + 10, a + b - 10, a + b + 1, a + b - 1], `${a} + ${b} = ${a + b}`]; }],
+    ['sub', 'Subtraction', () => { const a = R(22, 95), b = Math.min(9, R(a % 10 + 1, 9)); return [`${a} − ${b}`, a - b, [a - b + 10, a - b - 10, a - b + 1, a - b - 1], `${a} − ${b} = ${a - b}`]; }],
+    ['double', 'Number facts', () => { const n = R(15, 45); return [`Double ${n}`, 2 * n, [2 * n + 10, 2 * n - 10, 2 * n + 2, 2 * n - 2], `${n} + ${n} = ${2 * n}`]; }],
+    ['half', 'Number facts', () => { const n = 2 * R(11, 45); return [`Half of ${n}`, n / 2, [n / 2 + 10, n / 2 - 10, n / 2 + 1, n / 2 + 5], `${n / 2} + ${n / 2} = ${n}`]; }],
+  ],
+  4: [
+    table(3, 6, 9), table(4, 6, 9), table(6, 3, 9), table(7, 3, 9), table(8, 3, 9), table(9, 3, 9),
+    ['div', 'Division', () => D(R(3, 9), 3, 9)],
+    ['add', 'Addition', () => { const a = R(26, 79), b = R(13, 99 - a > 13 ? Math.min(48, 99 - a) : 14); return [`${a} + ${b}`, a + b, [a + b + 10, a + b - 10, a + b + 1, a + b - 1], `${a} + ${b} = ${a + b}`]; }],
+    ['x10', 'Place value', () => { const n = R(13, 98), k = pick([10, 100]); return [`${n} × ${k}`, n * k, [n * k * 10, n * k / 10, (n + 1) * k, n * k + k], `${n} × ${k} = ${n * k}`]; }],
+  ],
+  5: [
+    table(6, 6, 12), table(7, 6, 12), table(8, 6, 12), table(9, 6, 12), table(11, 6, 12), table(12, 6, 12),
+    ['div', 'Division', () => D(R(6, 12), 6, 12)],
+    ['dec10', 'Decimals', () => { const n = r2(R(1, 9) + R(1, 9) / 10), k = pick([10, 100]); return [`${dec(n)} × ${k}`, n * k, [n * k * 10, n * k / 10, n * k + k], `${dec(n)} × ${k} = ${dec(n * k)}`]; }],
+    ['half', 'Number facts', () => { const n = pick([30, 50, 70, 90, 110, 130, 150]); return [`Half of ${n}`, n / 2, [n / 2 + 10, n / 2 - 10, n / 2 + 5, n / 2 - 5], `Half of ${n} is ${n / 2}`]; }],
+    ['sq', 'Square numbers', () => { const n = R(4, 10); return [`${n} × ${n}`, n * n, [n * n + n, n * n - n, n * (n + 1) + 1, 2 * n], `${n} × ${n} = ${n * n}`]; }],
+  ],
+  6: [
+    table(11, 7, 12), table(12, 6, 12), table(7, 7, 12), table(8, 7, 12), table(9, 7, 12),
+    ['sq', 'Square numbers', () => { const n = R(6, 12); return [`${n}²`, n * n, [n * n + n, n * n - n, 2 * n, n * n + 2 * n], `${n} × ${n} = ${n * n}`]; }],
+    ['div', 'Division', () => D(R(7, 12), 7, 12)],
+    ['pct', 'Percentages', () => { const p = pick([10, 20, 25, 50, 75]), k = 100 / (p === 75 ? 25 : p), n = k * R(3, 12) * (p === 10 ? pick([1, 5]) : 1), a = n * p / 100; return [`${p}% of ${n}`, a, [a * 2, a / 2, a + k, n / 10, n - a], p === 75 ? `25% of ${n} is ${n / 4}, and 3 × ${n / 4} = ${a}` : `${p}% is 1/${k}: ${n} ÷ ${k} = ${a}`]; }],
+    ['frac', 'Fractions', () => { const d = pick([3, 4, 5, 8]), n = d * R(4, 12); return [`1/${d} of ${n}`, n / d, [n / d + 1, n / d - 1, n / d + d, n - d], `${n} ÷ ${d} = ${n / d}`]; }],
+    ['dec', 'Decimals', () => { const a = R(2, 9), b = R(3, 9); return [`0.${a} × ${b}`, a * b / 10, [a * b, a * b / 100, (a * b + b) / 10, (a * b - a) / 10], `${a} × ${b} = ${a * b}, so 0.${a} × ${b} = ${dec(a * b / 10)}`]; }],
+  ],
+};
+export const QUICK_KEYS = Object.fromEntries(Object.entries(QUICK).map(([y, a]) => [y, a.map(x => x[0])]));
+let lastQuick = '';
+// quickQuestion(year, record?) -> { prompt:'7 × 8 = ?', choices:[three strings], answerIndex, topic, key, value, working, year }
+// record is the rider's own picture of each kind ({ key: { n, acc 0..1, ms } }, kept by the store): kinds they are slow or
+// wrong on come up more, kinds they have nailed come up less. The level never drops below the year's own list.
+export function quickQuestion(year, record) {
+  year = Math.min(6, Math.max(2, Math.round(+year) || 4));
+  const kinds = QUICK[year], k0 = year + ':';
+  const w = kinds.map(([key]) => { const r = record && record[k0 + key]; if (!r || !r.n) return 1.3;
+    if (r.n >= 3 && r.acc > 0.9 && r.ms < 1600) return 0.4;
+    return 0.8 + 2.6 * (1 - r.acc) + 1.4 * Math.max(0, Math.min(1, (r.ms - 1500) / 2500)); });
+  let q = null;
+  for (let i = 0; i < 12 && !q; i++) {
+    let r = Math.random() * w.reduce((a, b) => a + b, 0), j = w.findIndex(x => (r -= x) <= 0); if (j < 0) j = 0;
+    const [key, topic, make] = kinds[j], [p, ans, wrong, working] = make(), a = r2(ans), prompt = /\?/.test(p) ? p : /^[\d.]+[ ²]/.test(p) && !/of/.test(p) ? p + ' = ?' : p + '?';
+    if (prompt === lastQuick) continue;
+    const out = []; for (const x of shuffle(wrong.slice(0, 3)).concat(wrong.slice(3), [a + 1, a - 1, a + 2])) { const v = r2(x); if (v > 0 && v !== a && !out.includes(v) && out.length < 2) out.push(v); }
+    if (out.length < 2) continue;
+    const choices = shuffle([a, ...out]).sort((x, y) => x - y).map(dec);   // in order, small to large: quicker to scan at speed
+    q = { prompt, choices, answerIndex: choices.indexOf(dec(a)), topic, key: k0 + key, value: a, working, year };
+  }
+  lastQuick = q.prompt;
+  return q;
+}
+// "So close" is only said when it was: a numeric answer within one step or a tenth of the right one
+export function nearMiss(picked, answer) {
+  const n = s => { const m = /^\$?(-?\d+(?:\.\d+)?)(?:\s?[a-zA-Z%°]*)$/.exec(String(picked === s ? picked : s).trim()); return m ? +m[1] : NaN; };
+  const a = n(answer), b = n(picked); if (!Number.isFinite(a) || !Number.isFinite(b) || a === b) return false;
+  return Math.abs(a - b) <= Math.max(1, Math.abs(a) * 0.1) + 1e-9 && !(Math.abs(a) < 2 && Math.abs(a - b) >= 0.5);
 }
 export function generatorsFor(year) { return BANK[year]; }

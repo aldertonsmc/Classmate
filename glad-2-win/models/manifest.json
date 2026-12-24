@@ -1599,5 +1599,108 @@
    "tailwhip": "round 5 remake: riding stance lifted about 0.25 m off the deck, knees bent, back foot kicked up. The GAME should spin the DECK only: rotate `chassis` about the steering axis (the `front` pivot) and counter-rotate `front`, so the bars stay in the hands; do not drop the scooter a further 0.12 m",
    "cheer": "standing on the deck, left hand on the bars, right fist in the air"
   }
+ },
+ "crew": {
+  "note": "Round 6. Helmet-off heads for the select screen and podium; ids only, names never ship (see BRIEF). Head GLB: glTF Y up, X forward, origin at the NECK BASE (= the kit rider's helmet centre minus 0.172 m along the head's up axis; in the stand poses the neck joint is at about x 0.005, y 1.175 before scaling). Materials crew_head and crew_eye, both white x COLOR_0 (keep vertexColors on). To mount: hide the helmet, add the head at the neck base with scale = head_scale, then scale the whole rider + vehicle by `scale` (build = extra depth/width multipliers used in the renders, optional). Renders use the helmet-off pose `crew1` (tools/export/crew_pose.py); restyle in tools/export/crew.py CREW and re-run render + glb.",
+  "lineup": "art/crew_lineup.webp",
+  "neck_to_helmet_centre": 0.172,
+  "characters": {
+   "c1": {
+    "display_name": "Rider 1",
+    "scale": 1.0,
+    "build": [
+     1.05,
+     1.07
+    ],
+    "head_scale": 1.2,
+    "head_file": "crew_head_c1.glb",
+    "triangles": 3068,
+    "bytes": 81896,
+    "kit": {
+     "main": "#ff6a14",
+     "accent": "#f4f5f7",
+     "dark": "#14203f",
+     "helmet": "#ff6a14",
+     "rim": "#14203f"
+    },
+    "number": "11",
+    "hair": "#8a683c",
+    "skin": "#eebb97",
+    "portrait": "art/crew_c1.webp",
+    "full": "art/crew_c1_full.webp"
+   },
+   "c2": {
+    "display_name": "Rider 2",
+    "scale": 0.86,
+    "build": [
+     0.95,
+     0.93
+    ],
+    "head_scale": 1.314,
+    "head_file": "crew_head_c2.glb",
+    "triangles": 3396,
+    "bytes": 94520,
+    "kit": {
+     "main": "#0a9aa2",
+     "accent": "#f4f5f7",
+     "dark": "#0d3a44",
+     "helmet": "#f4f5f7",
+     "rim": "#f4f5f7"
+    },
+    "number": "8",
+    "hair": "#d9bb7c",
+    "skin": "#f1c4a1",
+    "portrait": "art/crew_c2.webp",
+    "full": "art/crew_c2_full.webp"
+   },
+   "c3": {
+    "display_name": "Rider 3",
+    "scale": 0.86,
+    "build": [
+     1.0,
+     1.0
+    ],
+    "head_scale": 1.314,
+    "head_file": "crew_head_c3.glb",
+    "triangles": 3036,
+    "bytes": 77128,
+    "kit": {
+     "main": "#f2f3f5",
+     "accent": "#16234d",
+     "dark": "#16234d",
+     "helmet": "#f2f3f5",
+     "rim": "#16234d"
+    },
+    "number": "8",
+    "hair": "#5b3d26",
+    "skin": "#eec3a0",
+    "portrait": "art/crew_c3.webp",
+    "full": "art/crew_c3_full.webp"
+   },
+   "c4": {
+    "display_name": "Rider 4",
+    "scale": 0.93,
+    "build": [
+     1.0,
+     1.0
+    ],
+    "head_scale": 1.2473,
+    "head_file": "crew_head_c4.glb",
+    "triangles": 2864,
+    "bytes": 72000,
+    "kit": {
+     "main": "#9be11b",
+     "accent": "#9be11b",
+     "dark": "#111315",
+     "helmet": "#111315",
+     "rim": "#9be11b"
+    },
+    "number": "4",
+    "hair": "#1f1a18",
+    "skin": "#e9bd98",
+    "portrait": "art/crew_c4.webp",
+    "full": "art/crew_c4_full.webp"
+   }
+  }
  }
 }

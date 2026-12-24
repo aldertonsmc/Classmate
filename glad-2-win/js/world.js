@@ -711,7 +711,7 @@ export function createWorld(renderer, quality) {
   const blobMat = new THREE.MeshBasicMaterial({ map: soft, color: '#2a0d06', transparent: true, depthWrite: false, opacity: 0.55, polygonOffset: true, polygonOffsetFactor: -3 });
   const blobGeo = new THREE.PlaneGeometry(2.6, 1.3); blobGeo.rotateX(-Math.PI / 2);
   function makeBlob() { const m = new THREE.Mesh(blobGeo, blobMat.clone()); m.renderOrder = 1; scene.add(m); return m; }
-  function placeBlob(m, x, y, z) { if (!track) return; if (z === 0) { playerX = x; parts.setPlayer(x); } const gh = track.heightAt(x), hgt = Math.max(0, y - gh - 0.6); m.position.set(x + hgt * (sun.castShadow ? 0.1 : 0.9), gh + 0.03, z - (sun.castShadow ? 0 : hgt * 0.3)); m.rotation.z = Math.atan(track.slopeAt(x)); const k = 1 / (1 + hgt * 0.25); m.material.opacity = (sun.castShadow ? 0.3 * Math.max(0, 1 - hgt * 0.8) : 0.6 * (0.55 + 0.45 * k)); m.scale.setScalar(sun.castShadow ? 0.8 : 1 + hgt * 0.12); }
+  function placeBlob(m, x, y, z) { if (!track) return; if (z === 0) { playerX = x; parts.setPlayer(x); } const gh = track.heightAt(x), hgt = Math.max(0, y - gh - 0.6); m.position.set(x + hgt * (sun.castShadow ? 0.1 : 0.9), gh + 0.03, z - (sun.castShadow ? 0 : hgt * 0.3)); m.rotation.z = Math.atan(track.slopeAt(x)); const k = 1 / (1 + hgt * 0.25); m.material.opacity = (sun.castShadow ? 0.3 * Math.max(0, 1 - hgt * 0.8) : 0.6 * (0.55 + 0.45 * k)); m.scale.setScalar((sun.castShadow ? 0.8 : 1 + hgt * 0.12) * (m.userData.k || 1)); }
 
   let nitroK = 0, timeScale = 1, flash = 0;
   // one-shot event effects from the race loop: fx(kind, x, y, z, strength 0..1)
@@ -727,14 +727,17 @@ export function createWorld(renderer, quality) {
     if (HUDSAFE) { if (!safeEl) { safeEl = document.createElement('div'); safeEl.style.cssText = 'position:fixed;left:0;top:0;pointer-events:none;z-index:99999'; document.body.appendChild(safeEl); }
       safeEl.innerHTML = rects.map(a => `<div style="position:fixed;left:${cr.left + a[0] - 6}px;top:${cr.top + a[1] - 6}px;width:${a[2] - a[0] + 12}px;height:${a[3] - a[1] + 12}px;outline:2px dashed #3dffb0;background:#3dffb018;font:600 10px sans-serif;color:#3dffb0">HUD SAFE</div>`).join(''); }
   }
-  function intro(o = {}) { introDur = o.duration || 4.4; introT = 0; return introDur; }
-  function skipIntro() { introT = 9; introDur = 0; }
+  // The flyover is the heaviest view (the whole course in frame), so the low tier flies lower and shorter and renders it at reduced resolution.
+  let introRes = false; const introPR = on => { if (on === introRes) return; introRes = on; renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, on ? 0.8 : level === 2 ? 1.75 : level === 1 ? 1.25 : 1)); };
+  function intro(o = {}) { introDur = (o.duration || 4.4) * (level === 0 ? 0.75 : 1); introT = 0; if (level === 0) introPR(true); return introDur; }
+  function skipIntro() { introT = 9; introDur = 0; introPR(false); }
   function update(dt, cam, focus, nitro) {
     if (safeN++ % 20 === 0) updateSafe();
     if (introT < introDur && track && !showcase) {            // drone flyover: start well down the course, sweep back to the gate and hand over to the race camera
-      introT += dt || 1 / 60; const u = Math.min(1, introT / introDur), e = u * u * (3 - 2 * u), L = track.length, ahead = Math.min(L * 0.42, 120) * (1 - e), lx = focus.x + ahead, hx = track.heightAt(((lx % L) + L) % L), k = Math.min(1, Math.max(0, (u - 0.68) / 0.32)), ks = k * k * (3 - 2 * k);
-      GP.copy(cam.position); GQ.copy(cam.quaternion); IP.set(lx - 6 - 8 * (1 - e), hx + 3.2 + 5.5 * (1 - e), 15 + 7 * Math.sin(Math.PI * u)); IF.set(lx + 9 * (1 - e), hx + 1.6, -2.4 - 9 * (1 - e));
+      introT += dt || 1 / 60; const u = Math.min(1, introT / introDur), e = u * u * (3 - 2 * u), L = track.length, ahead = (level === 0 ? Math.min(L * 0.2, 48) : Math.min(L * 0.42, 120)) * (1 - e), lx = focus.x + ahead, hx = track.heightAt(((lx % L) + L) % L), k = Math.min(1, Math.max(0, (u - 0.68) / 0.32)), ks = k * k * (3 - 2 * k);
+      GP.copy(cam.position); GQ.copy(cam.quaternion); IP.set(lx - 6 - 8 * (1 - e), hx + 3.2 + (level === 0 ? 2.2 : 5.5) * (1 - e), 15 + (level === 0 ? 2 : 7) * Math.sin(Math.PI * u)); IF.set(lx + 9 * (1 - e), hx + 1.6, -2.4 - 9 * (1 - e));
       cam.position.copy(IP); cam.lookAt(IF); cam.position.lerp(GP, ks); cam.quaternion.slerp(GQ, ks); IF.lerp(focus, ks); focus = IF;
+      if (introT >= introDur) introPR(false);
     }
     if (duskOn) flood.intensity = 0.6 + 0.45 * Math.min(1, poolAt(playerX === null ? focus.x : playerX));
     if (winT > 0) { winT -= dt; while (winN < (3.6 - winT) / 0.28) { winN++; parts.event('firework', focus.x + (Math.random() - 0.5) * 24, focus.y + 3.2 + Math.random() * 4.5, -9 - Math.random() * 14, Math.random()); if (winN % 2) parts.event('confetti', focus.x + (Math.random() - 0.5) * 18, focus.y - 1.4, -6 + Math.random() * 3, 0.7); } }
@@ -764,7 +767,7 @@ export function createWorld(renderer, quality) {
   // --- post: game.js calls renderer.render(world.scene, camera); route that one call through the post chain
   let lastDt = 0.016, busy = false; const rawRender = renderer.render.bind(renderer), ownRender = renderer.render;
   let level = tier, postOn = post3.ok, probe = auto ? { n: 0, last: 0, s: [], ms: 0 } : null;
-  function setLevel(l) { level = l; renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, l === 2 ? 1.75 : l === 1 ? 1.25 : 1)); if (l === 0) { sun.castShadow = false; postOn = false; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05; } }
+  function setLevel(l) { level = l; introRes = false; renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, l === 2 ? 1.75 : l === 1 ? 1.25 : 1)); if (l === 0) { sun.castShadow = false; postOn = false; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05; } }
   if (post3.ok) {
     post3.uniforms.exposure.value = 0.84;
     renderer.render = function (s, c) { if (postOn && s === scene && !busy && renderer.getRenderTarget() === null) { busy = true; try { post3.render(s, c, rawRender, lastDt); } finally { busy = false; } } else rawRender(s, c); };
@@ -774,5 +777,5 @@ export function createWorld(renderer, quality) {
     scene.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => { for (const k of ['map', 'normalMap']) if (m[k]) m[k].dispose(); m.dispose(); }); });
     for (const t of [clouds, rutTex, soft, atlas, blurTex, texTrack, beamTex]) t.dispose(); if (safeEl) safeEl.remove(); if (scene.environment) scene.environment.dispose();
   }
-  return { scene, setTrack, dropGate() { gateTo = -1.4; }, raiseGate() { gateTo = 0; }, get quality() { return ['low', 'medium', 'high'][level]; }, get probing() { return !!probe; }, stats() { const i = renderer.info.render; return { calls: i.calls, triangles: i.triangles }; }, update, intro, skipIntro, introActive: () => introT < introDur, emit: parts.emit, fx: fxEvent, setTimeScale(t) { timeScale = Math.max(0.05, Math.min(1, t || 1)); }, setShowcase(on) { showcase = !!on; setShadowBox(on ? 7 : SHADOW_HALF); }, resize() {}, makeBlob, placeBlob, hi, tier, ready, post: post3, particles: parts, sunDir: SUN_DIR, render(camera) { renderer.render(scene, camera); }, dispose };
+  return { scene, setTrack, dropGate() { gateTo = -1.4; }, raiseGate() { gateTo = 0; }, get quality() { return ['low', 'medium', 'high'][level]; }, get probing() { return !!probe; }, get level() { return level; }, stepDown() { if (level <= 0) return false; probe = null; setLevel(level - 1); return true; }, stats() { const i = renderer.info.render; return { calls: i.calls, triangles: i.triangles }; }, update, intro, skipIntro, introActive: () => introT < introDur, emit: parts.emit, fx: fxEvent, setTimeScale(t) { timeScale = Math.max(0.05, Math.min(1, t || 1)); }, setShowcase(on) { showcase = !!on; setShadowBox(on ? 7 : SHADOW_HALF); }, resize() {}, makeBlob, placeBlob, hi, tier, ready, post: post3, particles: parts, sunDir: SUN_DIR, render(camera) { renderer.render(scene, camera); }, dispose };
 }

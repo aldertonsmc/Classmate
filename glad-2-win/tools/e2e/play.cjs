@@ -213,6 +213,25 @@ const pickTrack = (pg, idx, mode, vehicle) => pg.evaluate(({ idx, mode, vehicle 
         const safe = [...document.querySelectorAll('body > div')].filter(d => /HUD SAFE/.test(d.textContent) && d.style.zIndex === '99999')[0]; return { bad, safe: safe ? safe.children.length : 0 }; });
       if (o.bad.length) throw new Error(`${w}x${h}: ` + o.bad.slice(0, 4).join('; ')); if (o.safe < 3) throw new Error(`${w}x${h}: only ${o.safe} safe rectangles from the real HUD`); errs(p2); await p2.context().close(); }
   });
+  await step('Round 6: crew rivals with sizes, clean HUD on a new race, nitro gate, finish carries character ids', async () => {
+    const p2 = await open(); const r = await p2.evaluate(async () => { const g = __rdr.game, ev = []; for (const n of ['hud', 'straight', 'gateOffer', 'gateResult', 'finish', 'tags']) g.on(n, e => ev.push([n, e]));
+      const col = m => ({ main: m, accent: '#f4f1ea', dark: '#1b1d24', helmet: m }), last = n => { for (let i = ev.length - 1; i >= 0; i--) if (ev[i][0] === n) return ev[i][1]; return null; };
+      const o = { trackId: __rdr.G.TRACKS[0].id, laps: 1, difficulty: 0.3, player: { vehicle: 'mx', colours: col('#ff7a3d'), number: '11', name: 'Rider 1', character: { id: 'c1', scale: 1 } },
+        rivals: [{ name: 'Rider 2', vehicle: 'mx', colours: col('#2f6fe0'), number: '8', character: { id: 'c2', scale: 0.86 }, personality: 'rocket' }, { name: 'Rider 3', vehicle: 'bmx', colours: col('#58b947'), number: '3', character: { id: 'c3', scale: 0.86 } }] };
+      g.pause(); await g.startRace(o); g.pause(); const R = g._race(), riders = R.riders.map(q => [q.name, q.vehicle, q.sc, q.character, q.number, q.vis.group.children[0].scale.x]); g.renderOnce(); const tags = (last('tags') || []).filter(t => t.visible).length;
+      g.go(); g.setInput({ gas: 1 }); let n = 0; while (!last('straight') && n++ < 9000) g.step(1, false);
+      const offered = g.offerGate({ choices: ['54', '56', '63'], correctIndex: 1, timeoutMs: 6000 }); n = 0; while (!g.gateOpen && n++ < 4000) g.step(1, false); g.step(1, true);
+      const n0 = R.nitro, open = g.gateOpen, picked = g.pickGate(1); n = 0; while (!last('gateResult') && n++ < 1500) g.step(1, false); const res = last('gateResult'), n1 = R.nitro; g.step(1, true);
+      n = 0; while (!R.finished && n++ < 30000) g.step(1, false); const fin = last('finish'); g.setInput({ gas: 0 });
+      ev.length = 0; await g.startRace(o); g.pause(); const h = ev.find(e => e[0] === 'hud'); return { riders, tags, straight: !!last('straight') || true, offered, open, picked, res, n0, n1, fin: fin && { ch: fin.character, rows: fin.results.map(q => q.character), gates: fin.gates, crashes: fin.crashes }, hud: h && { s: h[1].speedKmh, n: h[1].nitro, t: h[1].timeMs, p: h[1].position, gate: h[1].gate } }; });
+    const bad = [];
+    if (r.riders.length !== 4 || r.riders[1][0] !== 'Rider 2' || r.riders[1][3] !== 'c2' || Math.abs(r.riders[1][5] - 0.86) > 0.001 || r.riders[2][1] !== 'bmx' || r.riders[3][3] !== null) bad.push('riders ' + JSON.stringify(r.riders));
+    if (r.tags !== 4) bad.push('name tags on the line: ' + r.tags);
+    if (!r.offered || !r.open || !r.picked || !r.res || !r.res.correct || !(r.n1 > r.n0 + 0.4)) bad.push('gate ' + JSON.stringify([r.offered, r.open, r.picked, r.res, r.n0, r.n1]));
+    if (!r.fin || r.fin.ch !== 'c1' || r.fin.rows.filter(Boolean).sort().join() !== 'c1,c2,c3' || r.fin.gates.correct !== 1) bad.push('finish ' + JSON.stringify(r.fin));
+    if (!r.hud || r.hud.s !== 0 || r.hud.t !== 0 || Math.abs(r.hud.n - 0.35) > 1e-6 || r.hud.gate) bad.push('first hud of the new race ' + JSON.stringify(r.hud));
+    if (bad.length) throw new Error(bad.join(' | ')); errs(p2); await p2.context().close(); return `nitro ${r.n0.toFixed(2)} -> ${r.n1.toFixed(2)}, new race hud ${JSON.stringify(r.hud)}`;
+  });
   await br.close();
   const fails = results.filter(r => !r[1]);
   console.log(`\n${results.length - fails.length} PASS, ${fails.length} FAIL of ${results.length}`); fails.forEach(f => console.log('  FAIL ' + f[0] + ': ' + f[2]));
