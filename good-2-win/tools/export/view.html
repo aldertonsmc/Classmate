@@ -12,7 +12,7 @@ const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true
 r.outputColorSpace = THREE.SRGBColorSpace; r.toneMapping = THREE.ACESFilmicToneMapping; r.shadowMap.enabled = true; document.body.appendChild(r.domElement);
 const sc = new THREE.Scene(); sc.background = new THREE.Color(0x9fc1e2);
 sc.add(new THREE.HemisphereLight(0xbfd8ff, 0x9a5a3a, 1.6));
-const sun = new THREE.DirectionalLight(0xfff0d8, 3.2); sun.position.set(2, 4, 3); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+const sun = new THREE.DirectionalLight(0xfff0d8, 3.2); sun.position.set(2, 4, 3); if (q.has('sun')) sun.position.fromArray(q.get('sun').split(':').map(Number)).multiplyScalar(6); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
 Object.assign(sun.shadow.camera, { left: -4, right: 4, top: 4, bottom: -4 }); sun.shadow.bias = -0.0005; sc.add(sun);
 const g = new THREE.Mesh(new THREE.PlaneGeometry(40, 40), new THREE.MeshStandardMaterial({ color: 0xb5562e, roughness: 1 })); g.rotation.x = -Math.PI / 2; g.receiveShadow = true; sc.add(g);
 const names = (q.get('m') || 'mx').split(','), grid = num('grid', 0), L = new GLTFLoader(), info = [];
@@ -22,7 +22,7 @@ for (const n of names) {
   for (const s0 of sets) {
     const [s, at] = s0.split('@');     // name@x:y:z places that model (e.g. a rider on a podium step)
     let gl; try { gl = await L.loadAsync((q.get('dir') || '../../models') + '/' + s + '.glb'); } catch (e) { gl = await L.loadAsync('../../models/' + s + '.glb'); } let t = 0;
-    gl.scene.traverse(o => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; t += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3; }
+    gl.scene.traverse(o => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; if (q.has('ds')) o.material = new THREE.MeshLambertMaterial({ map: o.material.map, vertexColors: true, alphaTest: .45, side: THREE.DoubleSide });   /* ds=1: the world's gum material (Lambert, DoubleSide) */ t += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3; }
       if (o.name === 'front') o.rotation.y += num('steer', 0); if (o.name === 'fork_lower' || (o.name === 'wheel_f' && q.has('fork'))) o.position.y += num('fork', 0); if (o.name === 'swingarm') o.rotation.z = -Math.asin(num('swing', 0) / 0.512); if (o.name === 'wheel_r') o.position.y += num('swing', 0); if (o.name === 'crank') o.rotation.z += num('crank', 0); if (o.name === 'wheel_f' || o.name === 'wheel_r') o.rotation.z -= num('spin', 0); });
     if (q.has('recolour')) {   // recolour=main,accent,dark[,helmet] as hex without '#', n=number : exercises models/graphic.js exactly as the game should
       const [cm, ca, cd, ch] = q.get('recolour').split(',').map(x => '#' + x), kind = s.split('_').length > 1 ? null : s, set = {};

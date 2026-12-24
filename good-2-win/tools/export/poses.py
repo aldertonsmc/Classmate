@@ -42,7 +42,7 @@ def pose_spec(pose, vehicle):
         if pose == 'nohander':    # arms wide and high, chest open
             d = o('nohander'); d.update(pelvis=V(-.27, 0, 1.02), neck=V(-.15, 0, 1.405), hands={1: (V(-.20, .64, 1.66), nrm(V(0, 1, .7))), -1: (V(-.16, -.64, 1.70), nrm(V(.05, -1, .75)))}, elbows={1: V(-.3, .5, -1), -1: V(-.3, -.5, -1)}); return d
         if pose == 'cancan':      # left leg lifted over the seat and kicked out on the camera side
-            d = o('jump'); d.update(pelvis=V(-.30, -.03, 1.06), neck=V(.045, 0, 1.30), yawp=-10, feet={1: (V(.26, -.34, .86), -28)}, knees={1: V(.4, -.5, 1), -1: V(1, -.5, .3)}, toe=4); return d
+            d = o('jump'); d.update(pelvis=V(-.32, -.07, 1.12), neck=V(.03, -.02, 1.36), yawp=-16, feet={1: (V(.10, -.50, .72), -20)}, knees={1: V(.45, -.55, 1), -1: V(1, -.5, .3)}, toe=14); return d     # round 4: foot clear of the arms, outside and below the right forearm
         if pose == 'nacnac':      # right leg swung back off the peg and out behind, rider looks back at it
             d = o('jump'); d.update(pelvis=V(-.27, .03, 1.09), neck=V(.06, .03, 1.33), yawp=-16, yawc=-10, yawh=-34, pitch=4, feet={-1: (V(-.93, -.36, .98), 64)}, knees={-1: V(-.2, -.6, -1), 1: V(1, .5, .3)}); return d
         if pose == 'barhop':      # both legs threaded forward over the bars between the arms
@@ -92,7 +92,7 @@ def pose_spec(pose, vehicle):
 rider.pose_spec = pose_spec
 # (kind, pose) -> cache version. Bump the number when a spec changes (the kit caches geometry by pose name).
 ADDED = {('mx', 'heelclicker'): '3', ('mx', 'crash'): '', ('bmx', 'crash'): '', ('scooter', 'crash'): '',
-         ('mx', 'whip'): '3', ('mx', 'superman'): '3', ('mx', 'nohander'): '3', ('mx', 'cancan'): '3', ('mx', 'nacnac'): '3', ('mx', 'barhop'): '3', ('mx', 'cliffhanger'): '3', ('mx', 'cheer'): '3',
+         ('mx', 'whip'): '3', ('mx', 'superman'): '3', ('mx', 'nohander'): '3', ('mx', 'cancan'): '4', ('mx', 'nacnac'): '3', ('mx', 'barhop'): '3', ('mx', 'cliffhanger'): '3', ('mx', 'cheer'): '3',
          ('bmx', 'tabletop'): '3', ('bmx', 'nofoot'): '3', ('bmx', 'barspin'): '3', ('bmx', 'tuck'): '3', ('bmx', 'cheer'): '3',
          ('scooter', 'nofoot'): '3', ('scooter', 'barspin'): '3', ('scooter', 'kickless'): '3', ('scooter', 'tailwhip'): '3', ('scooter', 'cheer'): '3',
          ('stand', 'idle'): '3', ('stand', 'cheer'): '3'}

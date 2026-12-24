@@ -231,12 +231,65 @@
     return out;
   });
 
+  // ---------------------------------------------------------------- Good 2 Win ("reddirtrush.v1")
+  // The save holds up to four riders: { profiles: [{ id, name, year, best: { trackId: { medal, raceMs, ttMs, tricks } },
+  // topics: { topic: { right, total } }, races, tricks: { name: count }, money }], current }. This reads ONE rider: the
+  // one picked last (current), or else the rider with the most races.
+  // Stars: the game gives medals, not stars, so a medal counts as stars here: bronze (medal 1) = 1, silver (2) = 2,
+  // gold (3) = 3, the best medal on each event. 12 events = 36.
+  // Dates: the save keeps none, so lastPlayed is always null (the home screen uses its own "opened" time instead).
+  // Years: the game's Australian "Year" is the same number as the app's year; the app only knows 3 to 6, so a Year 2 rider reads as no year.
+  var G2W = [["dusty-creek", "Dusty Creek"], ["kangaroo-hop", "Kangaroo Hop"], ["mesa-run", "Mesa Run"], ["thunder-gorge", "Thunder Gorge"], ["pelican-point", "Pelican Point"], ["saltbush-sprint", "Saltbush Sprint"], ["shipwreck-dunes", "Shipwreck Dunes"], ["cyclone-alley", "Cyclone Alley"], ["snowgum-ridge", "Snowgum Ridge"], ["brumby-gully", "Brumby Gully"], ["lyrebird-falls", "Lyrebird Falls"], ["summit-showdown", "Summit Showdown"]];
+  var G2W_MEDAL = ["", "Bronze", "Silver", "Gold"];
+  function g2wTime(ms) { // cut to tenths, like the game's own clock (fmtTime in good-2-win/js/hud.js): 61230 -> "1:01.2"
+    var t = Math.floor(ms / 100), m = Math.floor(t / 600), s = Math.floor((t % 600) / 10);
+    return m + ":" + two(s) + "." + (t % 10);
+  }
+  var good2win = guard(function (save) {
+    var out = blank(), d = obj(save), riders = arr(d.profiles).filter(isObj), p = null, own = Object.prototype.hasOwnProperty;
+    out.starsMax = G2W.length * 3;
+    riders.forEach(function (r) { if (typeof d.current === "string" && r.id === d.current) p = r; });
+    if (!p) riders.forEach(function (r) { if (!p || int(r.races) > int(p.races)) p = r; });
+    if (!p) return out;
+    var best = obj(p.best), races = int(p.races), medals = [0, 0, 0, 0], ridden = 0, fastest = null;
+    out.name = text(p.name, 12); out.year = yearOf(p.year);
+    G2W.forEach(function (row) {
+      var b = own.call(best, row[0]) ? obj(best[row[0]]) : {}, medal = Math.min(3, int(b.medal)), race = pos(b.raceMs), tt = pos(b.ttMs), pts = int(b.tricks);
+      out.stars += medal; if (medal) medals[medal]++;
+      if (race !== null || tt !== null || medal || pts) ridden++;
+      if (race !== null) { out.records.push(rec(row[1], g2wTime(race), "", { lower: true, detail: medal ? "Race · " + G2W_MEDAL[medal] + " medal" : "Race" })); if (fastest === null || race < fastest) fastest = race; }
+      if (tt !== null) out.records.push(rec(row[1], g2wTime(tt), "", { lower: true, detail: "Time trial" }));
+      if (pts) out.records.push(rec(row[1], commas(pts), "trick points", { detail: "Best run" }));
+    });
+    var won = medals[1] + medals[2] + medals[3];
+    out.progress = { n: won, total: G2W.length, words: won + " of " + G2W.length + " events medalled" };
+    out.played = races > 0 || ridden > 0;
+    if (!out.played) return out;
+    out.headline = medals[3] ? plural(medals[3], "gold medal") : won ? plural(won, "medal") + " won" : races ? plural(races, "race") + " ridden" : "Just started";
+    out.practised.push({ label: "Races ridden", value: String(races) });
+    out.practised.push({ label: "Events with a medal", value: won + " of " + G2W.length });
+    if (won) out.practised.push({ label: "Medals", value: medals[3] + " gold, " + medals[2] + " silver, " + medals[1] + " bronze" });
+    var topics = obj(p.topics), right = 0, total = 0, weak = [];
+    keys(topics).forEach(function (k) {
+      var t = obj(topics[k]), n = int(t.total), r = Math.min(n, int(t.right)), label = text(k, 30); if (!n || !label) return;
+      right += r; total += n;
+      if (n >= 3 && r * 2 < n) weak.push({ k: label, miss: n - r });
+    });
+    if (total) out.practised.push({ label: "Questions right first go", value: right + " of " + total });
+    weak.sort(function (a, b) { return b.miss - a.miss; });
+    if (weak.length) out.practised.push({ label: "Topics to practise", value: weak.slice(0, 3).map(function (t) { return t.k; }).join(", ") });
+    var tricks = obj(p.tricks), kinds = 0; keys(tricks).forEach(function (k) { if (int(tricks[k])) kinds++; });
+    if (kinds) out.practised.push({ label: "Different tricks landed", value: String(kinds) });
+    return out;
+  });
+
   var NOTE_AT = "classmate.note.added-time"; // written by Added Time itself: { stars, max, at }
   var GAMES = [
     { id: "added-time", name: "Added Time", subject: "Maths", tagline: "Football maths", href: "added-time/", key: "wingrun.v1", cover: "#071a12", accent: "#d8ff3e", read: addedTime },
     { id: "wild-track", name: "Wild Track", subject: "Science", tagline: "Wildlife science", href: "wild-track/", key: "wildtrack.v1", cover: "#3a2a1c", accent: "#e5a93b", read: wildTrack },
     { id: "pin-drop", name: "Pin Drop", subject: "Geography", tagline: "World geography", href: "pin-drop/", key: "pindrop.v1", cover: "#0a2f73", accent: "#ff7a3d", read: pinDrop },
     { id: "cube-cracker", name: "Cube Cracker", subject: "Maths", tagline: "Times tables", href: "cube-cracker/", key: "cubecracker.v1", cover: "#101a3c", accent: "#ffa51f", read: cubeCracker },
+    { id: "good-2-win", name: "Good 2 Win", subject: "Maths", tagline: "Bike racing", href: "good-2-win/", key: "reddirtrush.v1", cover: "#2a120c", accent: "#ff7a3d", read: good2win },
   ];
   // Read one key without ever throwing (storage can be blocked): the parsed object or null.
   function load(key) { try { return parse(root.localStorage.getItem(key)); } catch (e) { return null; } }
@@ -255,7 +308,7 @@
   var api = {
     GAMES: GAMES, read: read, readAll: readAll,
     parse: parse, load: load, games: GAMES, NOTE_AT: NOTE_AT,
-    addedTime: addedTime, wildTrack: wildTrack, pinDrop: pinDrop, cubeCracker: cubeCracker,
+    addedTime: addedTime, wildTrack: wildTrack, pinDrop: pinDrop, cubeCracker: cubeCracker, good2win: good2win,
   };
   if (typeof module === "object" && module.exports) module.exports = api; else root.ClassmateSaves = api;
 })(typeof self !== "undefined" ? self : this);

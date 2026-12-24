@@ -1,4 +1,4 @@
-/* Classmate: saves the home screen and the four games on the device so they play with no internet.
+/* Classmate: saves the home screen and the games on the device so they play with no internet.
    Sets window.ClassmateOffline. Registers the home worker (sw.js) and then each game's own worker, one at a time,
    smallest first. It only reads the games' caches to count what has arrived; each game still owns its own cache.
    Fails quietly where service workers or storage are blocked. Plain script, no dependencies. */
@@ -10,8 +10,9 @@
     { id: "pin-drop", prefix: "pindrop-" },
     { id: "added-time", prefix: "addedtime-" },
     { id: "wild-track", prefix: "wildtrack-" },
+    { id: "good-2-win", prefix: "good2win-" },
   ];
-  var ORDER = ["added-time", "wild-track", "pin-drop", "cube-cracker"]; // the order status() answers in
+  var ORDER = ["added-time", "wild-track", "pin-drop", "cube-cracker", "good-2-win"]; // the order status() answers in
   var nav = window.navigator || {};
   var supported = false;
   try { supported = !!nav.serviceWorker && !!window.caches && (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1"); } catch (e) {}

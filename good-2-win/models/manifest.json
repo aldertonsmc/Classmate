@@ -1,5 +1,5 @@
 {
- "version": 3,
+ "version": 4,
  "units": "metres",
  "axes": "glTF Y up. X forward, Y up, Z towards the camera side (rider right hand). Origin on the ground midway between the axles.",
  "notes": [
@@ -15,7 +15,8 @@
   "Round 3 poses: see `tricks` for what each new pose is and what the GAME must animate itself. rider_stand_idle / rider_stand_cheer (riders.stand_*) are off-bike podium riders; env_podium has extras.steps [{place, x, top}].",
   "Round 2 poses: mx heelclicker; crash (limbs flung, hands off) and stand (beside the bike, one hand on the grip: podium/menus) for mx, bmx, scooter.",
   "lod: rival level of detail. <kind>_lod.glb has the same nodes as the full vehicle and at most 6 materials (graphic 512x650, main, accent, dark, metal, rim); rider_<kind>_<attack|jump>_lod.glb has materials main, accent, dark, helmet (+ number).",
-  "scenery: env_*.glb, origin on the ground, metres, Y up, X along the track. One material each (white x linear vertex colours with baked occlusion; keep vertexColors on). Gums and spinifex: ONE alpha-tested single-sided material (leaf/blade cards are modelled two-sided with soft outward normals; trunk maps to an opaque patch of the same atlas): safe to merge/instance, give a custom depth material with alphaTest for shadows. size = [x, y, z] bounding box. Child nodes: env_windmill/fan (faces the camera side; spin: rotation.z), env_gate/bar_0..3 (lanes z = 0, -1.5, -3, -4.5; rotation.z 0 = up, -1.4 = dropped forward), env_arch/banner (material `banner`, blank, UV 0..1 for a canvas texture; arch spans z +2 .. -6.5, clear height about 4.2), env_flag/cloth (material `flag`, tintable)."
+  "scenery: env_*.glb, origin on the ground, metres, Y up, X along the track. One material each (white x linear vertex colours with baked occlusion; keep vertexColors on). Gums and spinifex: ONE alpha-tested single-sided material (leaf/blade cards are modelled two-sided with soft outward normals; trunk maps to an opaque patch of the same atlas): safe to merge/instance, give a custom depth material with alphaTest for shadows. size = [x, y, z] bounding box. Child nodes: env_windmill/fan (faces the camera side; spin: rotation.z), env_gate/bar_0..3 (lanes z = 0, -1.5, -3, -4.5; rotation.z 0 = up, -1.4 = dropped forward), env_arch/banner (material `banner`, blank, UV 0..1 for a canvas texture; arch spans z +2 .. -6.5, clear height about 4.2), env_flag/cloth (material `flag`, tintable).",
+  "Round 4: env_gum_a/b/c and env_spinifex leaf cards are now two shells 1.2 cm apart (spinifex 4 mm) with normals bent mostly up: the copy facing the viewer always wins the depth test, so they light softly from every side under FrontSide OR DoubleSide materials (no black back faces). Rider LODs are welded and decimated as one mesh: about 5k triangles. mx cancan re-posed (leg clear of the arms). Contact sheets: node tools/export/sheet.js <dir>, python3 tools/export/sheet.py."
  ],
  "vehicles": {
   "mx": {
@@ -504,8 +505,8 @@
   },
   "mx_cancan": {
    "file": "rider_mx_cancan.glb",
-   "bytes": 613504,
-   "triangles": 21626,
+   "bytes": 616500,
+   "triangles": 21513,
    "nodes": [
     "rider_number",
     "rider"
@@ -1186,98 +1187,80 @@
   },
   "rider_bmx_attack_lod": {
    "file": "rider_bmx_attack_lod.glb",
-   "bytes": 147968,
-   "triangles": 6609,
+   "bytes": 126276,
+   "triangles": 4912,
    "nodes": [
     "rider_number",
     "rider"
    ],
    "materials": [
     "number",
-    "helmet",
-    "dark",
-    "accent",
-    "main"
+    "helmet"
    ]
   },
   "rider_bmx_jump_lod": {
    "file": "rider_bmx_jump_lod.glb",
-   "bytes": 148724,
-   "triangles": 6624,
+   "bytes": 127340,
+   "triangles": 4945,
    "nodes": [
     "rider_number",
     "rider"
    ],
    "materials": [
     "number",
-    "helmet",
-    "dark",
-    "accent",
-    "main"
+    "helmet"
    ]
   },
   "rider_mx_attack_lod": {
    "file": "rider_mx_attack_lod.glb",
-   "bytes": 155836,
-   "triangles": 7062,
+   "bytes": 133976,
+   "triangles": 5221,
    "nodes": [
     "rider_number",
     "rider"
    ],
    "materials": [
     "number",
-    "helmet",
-    "accent",
-    "dark",
-    "main"
+    "helmet"
    ]
   },
   "rider_mx_jump_lod": {
    "file": "rider_mx_jump_lod.glb",
-   "bytes": 153992,
-   "triangles": 6989,
+   "bytes": 132472,
+   "triangles": 5206,
    "nodes": [
     "rider_number",
     "rider"
    ],
    "materials": [
     "number",
-    "helmet",
-    "accent",
-    "dark",
-    "main"
+    "helmet"
    ]
   },
   "rider_scooter_attack_lod": {
    "file": "rider_scooter_attack_lod.glb",
-   "bytes": 147204,
-   "triangles": 6579,
+   "bytes": 126088,
+   "triangles": 4902,
    "nodes": [
     "rider_number",
     "rider"
    ],
    "materials": [
     "number",
-    "helmet",
-    "dark",
-    "accent",
-    "main"
+    "helmet"
    ]
   },
   "rider_scooter_jump_lod": {
    "file": "rider_scooter_jump_lod.glb",
-   "bytes": 148968,
-   "triangles": 6605,
+   "bytes": 128232,
+   "triangles": 4918,
    "nodes": [
     "rider_number",
     "rider"
    ],
    "materials": [
     "number",
-    "helmet",
-    "dark",
-    "accent",
-    "main"
+    "helmet"
    ]
   },
   "scooter_lod": {
@@ -1378,12 +1361,12 @@
   },
   "env_gum_a": {
    "file": "env_gum_a.glb",
-   "bytes": 532132,
+   "bytes": 532136,
    "triangles": 3626,
    "size": [
-    9.89,
+    9.9,
     8.14,
-    8.01
+    8.02
    ],
    "kind": "gum",
    "nodes": [
@@ -1399,9 +1382,9 @@
    "bytes": 453588,
    "triangles": 2062,
    "size": [
-    4.71,
+    4.72,
     6.16,
-    5.78
+    5.79
    ],
    "kind": "gum",
    "nodes": [
@@ -1414,12 +1397,12 @@
   },
   "env_gum_c": {
    "file": "env_gum_c.glb",
-   "bytes": 507368,
+   "bytes": 507364,
    "triangles": 3178,
    "size": [
     10.28,
     9.88,
-    8.49
+    8.5
    ],
    "kind": "gum",
    "nodes": [
@@ -1501,7 +1484,7 @@
   },
   "env_spinifex": {
    "file": "env_spinifex.glb",
-   "bytes": 138744,
+   "bytes": 138740,
    "triangles": 588,
    "size": [
     1.91,

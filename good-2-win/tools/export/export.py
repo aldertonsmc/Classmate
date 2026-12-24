@@ -300,6 +300,14 @@ def rider_pose(kind, pose):
     # number patch last so it is its own primitive; uv-less parts joined first
     nums = [o for o in made if o.name.startswith('n')]
     body = join([o for o in made if o.name.startswith('p')], 'rider'); body.data.validate()
+    if LOD and tris(body.data) > 4000:      # round 4: weld the colour pieces back together, then decimate the whole body as one mesh to about 3.9k
+        import bmesh
+        bm = bmesh.new(); bm.from_mesh(body.data); bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=.0004); bm.to_mesh(body.data); bm.free()
+        for _ in range(3):
+            if tris(body.data) <= 4000: break
+            me = decimated(body, 3800 / tris(body.data)); me.materials.clear()
+            for m_ in body.data.materials: me.materials.append(m_)
+            me.polygons.foreach_set('use_smooth', np.ones(len(me.polygons), bool)); old = body.data; body.data = me; bpy.data.meshes.remove(old); me.name = 'rider'
     total = tris(body.data)
     for o in nums: o.name = 'rider_number'; o.parent = body; o.matrix_parent_inverse = body.matrix_world.inverted(); total += tris(o.data)
     bpy.context.view_layer.update()

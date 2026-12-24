@@ -211,6 +211,12 @@ def grass_atlas(seed=5, size=256):
     im = im.resize((size, size), Image.LANCZOS); a = np.array(im); a[..., :3] = np.where(a[..., 3:4] > 150, a[..., :3], 225); return Image.fromarray(a, 'RGBA')
 GRASS_UV = (.02, .01, .98, .925); GRASS_SOLID = (.5, .97)
 
+def two_sided(P, F, eps=.012):
+    """A card as two coincident shells pushed `eps` apart along the geometric normal: whichever copy faces the viewer is always the nearer one, so the
+    card is lit by its authored (bent) normal from both sides whether the game draws it FrontSide or DoubleSide (a DoubleSide back face flips the normal: black)."""
+    P = np.asarray(P, float); Fa = np.asarray(F); fn = np.cross(P[Fa[:, 1]] - P[Fa[:, 0]], P[Fa[:, 2]] - P[Fa[:, 0]]); vn = np.zeros_like(P)
+    for k in range(3): np.add.at(vn, Fa[:, k], fn)
+    vn = nrm(vn); n = len(P); return np.vstack([P + vn * eps, P - vn * eps]), list(F) + [tuple(i + n for i in f[::-1]) for f in F]
 # ------------------------------------------------------------------ gum trees
 def gum(seed, height=8., lean=.1, spread=1., crown=1.):
     rng = np.random.default_rng(seed); M = Mesh(); tips = []
@@ -257,7 +263,8 @@ def gum(seed, height=8., lean=.1, spread=1., crown=1.):
             nn = nrm(nrm(P - cen) * .8 + np.array([0, .75, 0]))
             hgt = sstep(lo - 1.2, top + .3, P[:, 1]); rad_ = sstep(.0, 3.2, np.linalg.norm((P - cen) * np.array([1, .6, 1]), axis=1))
             col = mix(g_lo, g_mid, hgt * .6 + rad_ * .4); col = mix(col, g_hi, sstep(.55, 1, hgt) * .65) * (.85 + .25 * rng.random()) * (.8 + .2 * np.maximum(hgt, rad_))[:, None]
-            M.add(np.vstack([P, P]), F + [tuple(i + 6 for i in f[::-1]) for f in F], np.vstack([col, col]), N=np.vstack([nn, nn]), U=np.array(U + U))
+            nn = nrm(nrm(P - cen) * .32 + np.array([0, 1., 0]))          # round 4: mostly up, so every side of the crown takes sky and low sun alike
+            M.add(*two_sided(P, F), np.vstack([col, col]), N=np.vstack([nn, nn]), U=np.array(U + U))
     return M
 
 def build_gums():
@@ -282,12 +289,12 @@ def build_spinifex():
                 ww = w * (.55 + .45 * t)
                 for sgn, u in ((-.5, u0), (.5, u1)): P.append(c + tan * ww * sgn - np.array([0, .03, 0]) * (t == 0)); U.append((u if rng is None else u, v1 + (v0 - v1) * t))
             P = np.array(P); t = np.array([0, 0, .5, .5, 1, 1]); col = mix(mix(base * 1.3, green, .5), straw, sstep(0, .45, t)); col = mix(col, pale, sstep(.5, 1, t)) * rng.uniform(.88, 1.1)
-            nn = nrm(out * .5 + np.array([0, 1., 0]) + 0 * P); F = [(0, 1, 2), (1, 3, 2), (2, 3, 4), (3, 5, 4)]; M.add(np.vstack([P, P]), F + [tuple(i + 6 for i in f[::-1]) for f in F], np.vstack([col, col]), N=np.vstack([nn, nn]), U=np.array(U + U))
+            nn = nrm(out * .5 + np.array([0, 1., 0]) + 0 * P); F = [(0, 1, 2), (1, 3, 2), (2, 3, 4), (3, 5, 4)]; M.add(*two_sided(P, F, .004), np.vstack([col, col]), N=np.vstack([nn, nn]), U=np.array(U + U))
     # stiff single-triangle spikes break the silhouette
     for i in range(110):
         a = rng.uniform(0, 6.283); el = rng.uniform(.15, 1.25); out = np.array([math.cos(a), 0, math.sin(a)]); d = nrm(np.array([0, 1, 0]) * math.cos(el) + out * math.sin(el)); tan = np.array([-out[2], 0, out[0]])
         o = out * rng.uniform(.05, .4) + np.array([0, rng.uniform(.02, .2), 0]); L = rng.uniform(.4, .72); w = rng.uniform(.012, .022)
-        M.add([o - tan * w, o + tan * w, o + d * L + np.array([0, -.06 * math.sin(el), 0])] * 2, [(0, 1, 2), (5, 4, 3)], np.tile(np.array([straw * .55, straw * .55, pale * 1.05]) * rng.uniform(.85, 1.1), (2, 1)), N=nrm(np.tile(out * .5 + np.array([0, 1., 0]), (6, 1))), uvpatch=GRASS_SOLID)
+        M.add(*two_sided([o - tan * w, o + tan * w, o + d * L + np.array([0, -.06 * math.sin(el), 0])], [(0, 1, 2)], .002), np.tile(np.array([straw * .55, straw * .55, pale * 1.05]) * rng.uniform(.85, 1.1), (2, 1)), N=nrm(np.tile(out * .5 + np.array([0, 1., 0]), (6, 1))), uvpatch=GRASS_SOLID)
     P = M.arrays()[0]
     write_glb(os.path.join(OUT, 'env_spinifex.glb'), [dict(name='env_spinifex', mesh=M, material=0)], [vc_mat('spinifex', .95, 0, double=False, tex=0, cutoff=.45)], [png_bytes(grass_atlas())],
               extras=dict(size=[round(float(x), 2) for x in (P.max(0) - P.min(0))], kind='spinifex'))
