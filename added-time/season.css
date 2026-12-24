@@ -386,3 +386,14 @@ body { font-family: "Barlow", "Avenir Next", system-ui, -apple-system, "Segoe UI
 .kinds button { font: inherit; color: #fff; font-family: "Barlow Condensed", "Avenir Next Condensed", "Arial Narrow", sans-serif; font-weight: 800; font-size: 20px; letter-spacing: .06em; text-transform: uppercase; padding: 9px 0; border-radius: 8px; border: 2px solid rgba(255,255,255,.25); background: transparent; }
 .kinds button.sel { background: var(--volt); border-color: var(--volt); color: #0a0f1e; }
 .kinds button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+
+/* Back to Classmate: the app's own mark, on the menu only. */
+.cmhome{flex:none;height:48px;min-width:48px;display:inline-flex;align-items:center;justify-content:center;text-decoration:none;-webkit-tap-highlight-color:transparent;transition:transform .12s}
+.cmpill{height:40px;display:inline-flex;align-items:center;gap:2px;padding:0 12px 0 8px;border-radius:20px;background:#fff;box-shadow:0 2px 0 rgba(0,0,0,.25)}
+.cmchev{display:block;width:16px;height:16px}
+.cmmark{display:block;width:24px;height:24px}
+.cmhome:active{transform:scale(.95)}
+.cmhome:focus-visible{outline:none}
+.cmhome:focus-visible .cmpill{outline:3px solid #fff;outline-offset:2px}
+.cmhome.cmfloat{position:absolute !important;width:auto !important;opacity:.8;left:max(10px,env(safe-area-inset-left));top:max(8px,env(safe-area-inset-top));z-index:60}
+.cmhome[hidden]{display:none}

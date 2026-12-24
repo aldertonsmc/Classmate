@@ -57,7 +57,7 @@ function home() {
       ${mode === "track" ? `<span class="pb"><b style="width:${(100 * n) / list.length}%"></b></span>` : ""}</span></button>`;
   }).join("");
   showPage(`
-    <div class="top"><span class="logo">Wild <i>Track</i></span><button class="who" data-go="me"><b>${esc((data.name || "?")[0].toUpperCase())}</b>Year ${data.year}</button></div>
+    <div class="top"><a id="cmHome" class="cmhome" href="../" aria-label="Back to Classmate" title="Back to Classmate"><span class="cmpill"><svg class="cmchev" viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3 5 8l5 5" fill="none" stroke="#1b2340" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg><svg class="cmmark" viewBox="20 22 84 76" aria-hidden="true"><circle cx="55" cy="60" r="27" fill="none" stroke="#2f7df6" stroke-width="18" stroke-linecap="round" stroke-dasharray="126.3 43.4" transform="rotate(46 55 60)"/><circle cx="90" cy="60" r="9.5" fill="#ffb020"/></svg></span></a><span class="logo">Wild <i>Track</i></span><button class="who" data-go="me"><b>${esc((data.name || "?")[0].toUpperCase())}</b>Year ${data.year}</button></div>
     <div class="tally"><div><h2>${tf} of ${ANIMALS.length} animals found</h2><p>${next ? `${next.name} opens at ${next.need} found` : "Every habitat is open"}</p></div>
       <div class="stars">★ ${totalStars()}</div><div class="meter"><b style="width:${(100 * tf) / ANIMALS.length}%"></b></div></div>
     <div class="modes"><button data-mode="track" class="${mode === "track" ? "on" : ""}">Track and photograph</button><button data-mode="chains" class="${mode === "chains" ? "on" : ""}">Food chains</button></div>
@@ -67,12 +67,27 @@ function home() {
 }
 
 // ---------- first run and settings
+// The player made on the Classmate home screen, for a first run only: { name, year }, or null. Read only, and treated
+// as untrusted text: letters, numbers, spaces, ' and - only, 12 characters at most. "Player" is the default, not a name.
+function classmatePlayer() {
+  try {
+    const p = JSON.parse(localStorage.getItem("classmate.v1")).player;
+    if (!p || typeof p !== "object") return null;
+    const name = typeof p.name === "string" ? p.name.replace(/[^\p{L}\p{N} '\-]/gu, "").replace(/\s+/g, " ").trim().slice(0, 12).trim() : "";
+    const year = [3, 4, 5, 6].includes(p.year) ? p.year : 0;
+    const out = { name: name && name !== "Player" ? name : "", year };
+    return out.name || out.year ? out : null;
+  } catch (e) { return null; }
+}
 function settings(first) {
   let year = data.year || 3;
+  // First run: start from the Classmate player, so the name and year are not asked for twice. Nothing is saved until "Start exploring".
+  const cm = first ? classmatePlayer() : null, name = !data.name && cm && cm.name ? cm.name : data.name;
+  if (cm && !data.year && cm.year) year = cm.year;
   showPage(`
-    ${first ? `<div class="top"><span class="logo">Wild <i>Track</i></span></div>` : ""}
-    <div class="sheet"><h2>${first ? "Who is tracking today?" : "Your field kit"}</h2><p class="sub">${first ? "Find the animal from its clues, then take its photograph." : "Change your name, school year or sound."}</p>
-      <label class="lab" for="nm">First name</label><input class="field" id="nm" maxlength="12" autocomplete="off" value="${esc(data.name)}" placeholder="Your first name">
+    ${first ? `<div class="top"><a id="cmHome" class="cmhome" href="../" aria-label="Back to Classmate" title="Back to Classmate"><span class="cmpill"><svg class="cmchev" viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3 5 8l5 5" fill="none" stroke="#1b2340" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg><svg class="cmmark" viewBox="20 22 84 76" aria-hidden="true"><circle cx="55" cy="60" r="27" fill="none" stroke="#2f7df6" stroke-width="18" stroke-linecap="round" stroke-dasharray="126.3 43.4" transform="rotate(46 55 60)"/><circle cx="90" cy="60" r="9.5" fill="#ffb020"/></svg></span></a><span class="logo">Wild <i>Track</i></span></div>` : ""}
+    <div class="sheet"><h2>${first ? (cm && cm.name ? `Ready to track, ${esc(cm.name)}?` : "Who is tracking today?") : "Your field kit"}</h2><p class="sub">${first ? "Find the animal from its clues, then take its photograph." : "Change your name, school year or sound."}</p>
+      <label class="lab" for="nm">Nickname</label><input class="field" id="nm" maxlength="12" autocomplete="off" value="${esc(name)}" placeholder="Your nickname">
       <label class="lab">School year</label><div class="years">${[3, 4, 5, 6].map((y) => `<button data-y="${y}" class="${y === year ? "on" : ""}">${y}<small>Year</small></button>`).join("")}</div>
       <p class="sub">The clues get harder as the years go up.</p>
       ${first ? "" : `<label class="lab">Sound</label><div class="row"><button class="btn ghost" id="snd">${data.sound ? "Sound is on" : "Sound is off"}</button></div>`}
@@ -321,6 +336,32 @@ function chains(habId) {
   };
   build();
 }
+
+// Back to Classmate: when the player came from the Classmate home screen, go back to it rather than forward,
+// so the back gesture on the home screen closes the app and does not re-open this game.
+let cmGoing = false;
+addEventListener("pageshow", () => { cmGoing = false; });
+document.addEventListener("click", (e) => {
+  const a = e.target && e.target.closest ? e.target.closest(".cmhome") : null;
+  if (!a || e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey) return;
+  let via = false;
+  try { via = sessionStorage.getItem("classmate.via") === "1" && document.referrer.replace(/(index\.html)?([?#].*)?$/, "") === new URL("../", location.href).href; } catch (x) {}
+  if (!via || history.length < 2) return; // a plain link
+  e.preventDefault();
+  if (cmGoing) return; // a second tap while the first is still on its way
+  cmGoing = true;
+  // Go back; only if nothing at all has happened after a good while, go forward instead. The wait is long and is
+  // called off as soon as this page starts to leave, so a slow phone never does both.
+  let left = false;
+  const gone = () => { left = true; };
+  addEventListener("pagehide", gone, { once: true });
+  addEventListener("beforeunload", gone, { once: true });
+  document.addEventListener("visibilitychange", gone, { once: true });
+  history.back();
+  setTimeout(() => { cmGoing = false; if (!left) location.replace(a.href); }, 1500);
+});
+// Keeps the whole game on the device so every habitat plays with no signal.
+if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost") && !/claude/.test(location.hostname)) navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).catch(() => {});
 
 window.WT = { S, data, get round() { return round; }, home, expedition, chains };
 home();

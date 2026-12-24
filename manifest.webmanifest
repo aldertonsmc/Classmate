@@ -1,0 +1,126 @@
+{
+ "name": "Classmate",
+ "short_name": "Classmate",
+ "description": "Games that help with school, for Years 3 to 6. Maths, science and geography in one app that works with no internet.",
+ "id": "/Classmate/",
+ "start_url": "./",
+ "scope": "./",
+ "lang": "en-GB",
+ "dir": "ltr",
+ "display": "standalone",
+ "display_override": [
+  "standalone",
+  "minimal-ui"
+ ],
+ "orientation": "any",
+ "background_color": "#fffaf0",
+ "theme_color": "#fffaf0",
+ "categories": [
+  "education",
+  "kids",
+  "games"
+ ],
+ "icons": [
+  {
+   "src": "home/icons/icon-192.png",
+   "sizes": "192x192",
+   "type": "image/png",
+   "purpose": "any"
+  },
+  {
+   "src": "home/icons/icon-512.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "any"
+  },
+  {
+   "src": "home/icons/icon-maskable-512.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "maskable"
+  },
+  {
+   "src": "home/icons/icon-mono-512.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "monochrome"
+  }
+ ],
+ "shortcuts": [
+  {
+   "name": "Added Time",
+   "short_name": "Added Time",
+   "description": "Football maths",
+   "url": "added-time/",
+   "icons": [
+    {
+     "src": "added-time/icons/icon-192.png",
+     "sizes": "192x192",
+     "type": "image/png"
+    }
+   ]
+  },
+  {
+   "name": "Wild Track",
+   "short_name": "Wild Track",
+   "description": "Wildlife science",
+   "url": "wild-track/",
+   "icons": [
+    {
+     "src": "wild-track/icons/icon-192.png",
+     "sizes": "192x192",
+     "type": "image/png"
+    }
+   ]
+  },
+  {
+   "name": "Pin Drop",
+   "short_name": "Pin Drop",
+   "description": "Geography on a globe",
+   "url": "pin-drop/",
+   "icons": [
+    {
+     "src": "pin-drop/icons/icon-192.png",
+     "sizes": "192x192",
+     "type": "image/png"
+    }
+   ]
+  },
+  {
+   "name": "Cube Cracker",
+   "short_name": "Cube Cracker",
+   "description": "Times tables",
+   "url": "cube-cracker/",
+   "icons": [
+    {
+     "src": "cube-cracker/icons/icon-192.png",
+     "sizes": "192x192",
+     "type": "image/png"
+    }
+   ]
+  }
+ ],
+ "screenshots": [
+  {
+   "src": "home/shots/phone-games.png",
+   "sizes": "1080x1920",
+   "type": "image/png",
+   "form_factor": "narrow",
+   "label": "All four games on the Classmate home screen"
+  },
+  {
+   "src": "home/shots/phone-records.png",
+   "sizes": "1080x1920",
+   "type": "image/png",
+   "form_factor": "narrow",
+   "label": "Records and stars, kept on this device"
+  },
+  {
+   "src": "home/shots/laptop-games.png",
+   "sizes": "1280x720",
+   "type": "image/png",
+   "form_factor": "wide",
+   "label": "Classmate on a laptop"
+  }
+ ]
+}

@@ -67,4 +67,4 @@ SOUND (all freesound.org, CC0 1.0)
 
 SOFTWARE AND FONTS
 - three.js r170, MIT licence
-- Fraunces, Nunito Sans and Caveat, SIL Open Font Licence, served by Google Fonts
+- Fraunces, Nunito Sans and Caveat, SIL Open Font License 1.1, kept in fonts/ with the licence text (fonts/OFL.txt)

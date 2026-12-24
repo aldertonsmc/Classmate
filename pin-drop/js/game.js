@@ -151,7 +151,23 @@ function finish() { const p = flight.pack, total = flight.total, stars = starsFo
 }
 
 // ---------- set up and buttons ----------
+// The player made on the Classmate home screen, for a first run only: { name, year }, or null. Read only, and treated
+// as untrusted text: letters, numbers, spaces, ' and - only, 12 characters at most. "Player" is the default, not a name.
+function classmatePlayer() {
+  try {
+    const p = JSON.parse(localStorage.getItem("classmate.v1")).player;
+    if (!p || typeof p !== "object") return null;
+    const name = typeof p.name === "string" ? p.name.replace(/[^\p{L}\p{N} '\-]/gu, "").replace(/\s+/g, " ").trim().slice(0, 12).trim() : "";
+    const year = [3, 4, 5, 6].includes(p.year) ? p.year : 0;
+    const out = { name: name && name !== "Player" ? name : "", year };
+    return out.name || out.year ? out : null;
+  } catch (e) { return null; }
+}
 function openSetup(first) { $('setupTitle').textContent = first ? 'Welcome, explorer' : 'Player'; $('nameIn').value = save.name; $('soundIn').checked = save.sound !== false; let y = save.year || 3;
+  // First run: start from the Classmate player, so the name and year are not asked for twice. Nothing is saved until "Let's go".
+  const cm = first ? classmatePlayer() : null;
+  if (cm) { if (!save.name && cm.name) { $('nameIn').value = cm.name; $('setupTitle').textContent = 'Welcome, ' + cm.name; } if (!save.year && cm.year) y = cm.year; }
+  $('cmHomeSetup').hidden = !first;
   const draw = () => { $('years').innerHTML = [3, 4, 5, 6].map((n) => `<button class="${n === y ? 'on' : ''}" data-y="${n}">Year ${n}</button>`).join(''); }; draw();
   $('years').onclick = (e) => { const b = e.target.closest('button'); if (b) { y = +b.dataset.y; draw(); } };
   $('setupGo').textContent = first ? "Let's go" : 'Save';
@@ -170,5 +186,28 @@ addEventListener('keydown', (e) => { if (e.key === 'Enter' && document.body.data
 setSound(save.sound !== false);
 globe.view.dist = globe.homeDist(); globe.setOffset(0.13);
 globe.ready.then(() => { if (!save.name || !save.year) { show('home'); goHome(); openSetup(true); } else goHome(); }).catch((err) => { $('loadmsg').textContent = 'The globe could not load. Check your connection and try again.'; console.error(err); });
-if ('serviceWorker' in navigator && location.protocol === 'https:' && !/claude/.test(location.hostname)) navigator.serviceWorker.register('sw.js').catch(() => {});
+// Back to Classmate: when the player came from the Classmate home screen, go back to it rather than forward,
+// so the back gesture on the home screen closes the app and does not re-open this game.
+let cmGoing = false;
+addEventListener("pageshow", () => { cmGoing = false; });
+document.addEventListener("click", (e) => {
+  const a = e.target && e.target.closest ? e.target.closest(".cmhome") : null;
+  if (!a || e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey) return;
+  let via = false;
+  try { via = sessionStorage.getItem("classmate.via") === "1" && document.referrer.replace(/(index\.html)?([?#].*)?$/, "") === new URL("../", location.href).href; } catch (x) {}
+  if (!via || history.length < 2) return; // a plain link
+  e.preventDefault();
+  if (cmGoing) return; // a second tap while the first is still on its way
+  cmGoing = true;
+  // Go back; only if nothing at all has happened after a good while, go forward instead. The wait is long and is
+  // called off as soon as this page starts to leave, so a slow phone never does both.
+  let left = false;
+  const gone = () => { left = true; };
+  addEventListener("pagehide", gone, { once: true });
+  addEventListener("beforeunload", gone, { once: true });
+  document.addEventListener("visibilitychange", gone, { once: true });
+  history.back();
+  setTimeout(() => { cmGoing = false; if (!left) location.replace(a.href); }, 1500);
+});
+if ('serviceWorker' in navigator && location.protocol === 'https:' && !/claude/.test(location.hostname)) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
 window.PD = { globe, get flight() { return flight; }, get save() { return save; }, scorePin, PACKS, startFlight, dropPin, afterPin };
