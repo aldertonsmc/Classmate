@@ -439,8 +439,9 @@ export function createWorld(renderer, quality) {
   const pennant = (() => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-0.15, 0, 0, 0.15, 0, 0, 0, -0.36, 0], 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute([0, 0.5, 0.86, 0, 0.5, 0.86, 0, 0.5, 0.86], 3)); g.setIndex([0, 1, 2, 0, 2, 1]); return finish(g, flat(1, 1, 1)); })();
   const LAMP_H = 4.4, LAMP_Z = -7.55;
   const lightPole = (() => { const bb = batch(); addTo(bb, boxGeo(0.16, LAMP_H, 0.16, -0.2, flat(0.2, 0.21, 0.24)), 0, 0, 0); addTo(bb, boxGeo(1.9, 0.62, 0.3, LAMP_H - 0.3, flat(0.1, 0.1, 0.12)), 0, 0, 0.1); addTo(bb, boxGeo(0.07, 1.5, 0.07, LAMP_H - 1.9, flat(0.2, 0.21, 0.24)), 0.5, 0, 0, 0, 1, 1, null, 0, 0.5); return batchGeo(bb); })();
-  const lampFace = finish(new THREE.PlaneGeometry(1.7, 0.46).translate(0, LAMP_H + 0.01, 0.27), flat(1, 1, 1), [0, 0, 1, 1]), glowCard = finish(new THREE.PlaneGeometry(6, 6).translate(0, LAMP_H, 0.35), flat(1, 1, 1), [0, 0, 1, 1]);
-  const lampMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(7, 6.4, 5.2), fog: false }), glowMat = new THREE.MeshBasicMaterial({ map: soft, color: new THREE.Color(0.95, 0.8, 0.55), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
+  // the lamp head: a row of four round lamps, each a soft additive disc (no hard-edged white panel)
+  const lampFace = (() => { const bb = batch(), q = finish(new THREE.PlaneGeometry(0.74, 0.74), flat(1, 1, 1), [0, 0, 1, 1]), core = finish(new THREE.PlaneGeometry(0.3, 0.3), flat(1, 1, 1), [0, 0, 1, 1]); for (const dx of [-0.66, -0.22, 0.22, 0.66]) { addTo(bb, q, dx, LAMP_H + 0.01, 0.27); addTo(bb, core, dx, LAMP_H + 0.01, 0.28); } return batchGeo(bb); })(), glowCard = finish(new THREE.PlaneGeometry(6, 6).translate(0, LAMP_H, 0.35), flat(1, 1, 1), [0, 0, 1, 1]);
+  const lampMat = new THREE.MeshBasicMaterial({ map: soft, color: new THREE.Color(2.6, 2.25, 1.6), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }), glowMat = new THREE.MeshBasicMaterial({ map: soft, color: new THREE.Color(0.95, 0.8, 0.55), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
   // the cone of lit dust under each lamp: a soft additive trapezoid from the lamp head down across the lanes
   const beamGeo = (() => { const g = new THREE.PlaneGeometry(1, 1, 1, 6), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const t = p.getY(i) + 0.5, w = 15 + (1.3 - 15) * t; p.setXYZ(i, p.getX(i) * w, 0.05 + (LAMP_H - 0.05) * t, 0.3 + 6.6 * (1 - t)); } return finish(g, flat(1, 1, 1), [0, 0, 1, 1]); })();
   const beamTex = (() => { const cv = document.createElement('canvas'); cv.width = 64; cv.height = 128; const g = cv.getContext('2d'), im = g.createImageData(64, 128), d = im.data; for (let y = 0; y < 128; y++) for (let x = 0; x < 64; x++) { const u = (x - 31.5) / 32, t = 1 - y / 127, a = Math.exp(-u * u * 5) * (0.16 + 0.84 * t * t) * Math.min(1, (1 - t) * 0 + t * 9) * (1 - Math.pow(Math.abs(u), 6)), k = (y * 64 + x) * 4; d[k] = d[k + 1] = d[k + 2] = 255; d[k + 3] = a * 255; } g.putImageData(im, 0, 0); const t = new THREE.CanvasTexture(cv); return t; })();
@@ -666,7 +667,7 @@ export function createWorld(renderer, quality) {
     if (duskOn) { for (let x = poolP / 2; x < L; x += poolP) { const z = LAMP_Z, y = Math.max(groundY(x, z), tr.heightAt(x) - 0.3); put(lightPole, x, y, z, 0, 1); addTo(lampB, lampFace, x, y, z); addTo(glowB, glowCard, x, y, z); addTo(beamB, beamGeo, x, tr.heightAt(x) - 0.1, z, 0, 1, (y + LAMP_H - tr.heightAt(x)) / LAMP_H); }
       for (const z of [TRACK_BACK - 0.3, -2.2, TRACK_FRONT + 0.3]) { const y = tr.heightAt(archX) + 5.0 - LAMP_H; addTo(lampB, lampFace, archX, y, z, 0, 0.7); addTo(glowB, glowCard, archX, y + LAMP_H * 0.3, z, 0, 0.7); } }
     { const bg = batchGeo(beamB); if (bg) { const bm = new THREE.Mesh(bg, beamMat); bm.renderOrder = 5; g.add(bm); disposables.push(bg); } }
-    { const lg = batchGeo(lampB), gg = batchGeo(glowB); if (lg) { g.add(new THREE.Mesh(lg, lampMat)); const gm = new THREE.Mesh(gg, glowMat); gm.renderOrder = 5; g.add(gm); disposables.push(lg, gg); } }
+    { const lg = batchGeo(lampB), gg = batchGeo(glowB); if (lg) { const lm = new THREE.Mesh(lg, lampMat); lm.renderOrder = 5; g.add(lm); const gm = new THREE.Mesh(gg, glowMat); gm.renderOrder = 5; g.add(gm); disposables.push(lg, gg); } }
     { const sg = batchGeo(spinB); if (sg) { const m = new THREE.Mesh(sg, K.spinK.mat); m.receiveShadow = tier >= 1; m.userData.spk = 1; g.add(m); disposables.push(sg); } }
     gumB.forEach((gb, i) => { const gg = batchGeo(gb); if (gg) { const m = new THREE.Mesh(gg, K.gums[i].mat); m.castShadow = tier >= 1; m.receiveShadow = tier >= 1; m.customDepthMaterial = K.gums[i].depth; m.userData.gum = i; g.add(m); disposables.push(gg); } });
     for (let c = 0; c < nCh; c++) {
@@ -714,7 +715,7 @@ export function createWorld(renderer, quality) {
 
   let nitroK = 0, timeScale = 1, flash = 0;
   // one-shot event effects from the race loop: fx(kind, x, y, z, strength 0..1)
-  function fxEvent(kind, x, y, z, k = 1) { parts.event(kind, x, y, z, k); if (kind === 'win' || (kind === 'finish' && k >= 1)) { winT = 3.6; winN = 0; flash = 1; } if (kind === 'perfect' || kind === 'bigtrick' || kind === 'finish' || kind === 'nitro' || kind === 'boost') flash = Math.max(flash, 0.35 + 0.65 * k); }
+  function fxEvent(kind, x, y, z, k = 1, tint = null) { parts.event(kind, x, y, z, k, tint); if (kind === 'win' || (kind === 'finish' && k >= 1)) { winT = 3.6; winN = 0; flash = 1; } if (kind === 'perfect' || kind === 'bigtrick' || kind === 'finish' || kind === 'nitro' || kind === 'boost') flash = Math.max(flash, 0.35 + 0.65 * k); }
   function setShadowBox(half) { if (tier < 1) return; const sc = sun.shadow.camera; sc.left = -half; sc.right = half; sc.top = half * 0.6; sc.bottom = -half * 0.6; sc.updateProjectionMatrix(); texel = half * 2 / SHADOW_RES; }
   let showcase = false;
   const IP = new THREE.Vector3(), IF = new THREE.Vector3(), GP = new THREE.Vector3(), GQ = new THREE.Quaternion(); let safeN = 0, safeEl = null;
@@ -727,6 +728,7 @@ export function createWorld(renderer, quality) {
       safeEl.innerHTML = rects.map(a => `<div style="position:fixed;left:${cr.left + a[0] - 6}px;top:${cr.top + a[1] - 6}px;width:${a[2] - a[0] + 12}px;height:${a[3] - a[1] + 12}px;outline:2px dashed #3dffb0;background:#3dffb018;font:600 10px sans-serif;color:#3dffb0">HUD SAFE</div>`).join(''); }
   }
   function intro(o = {}) { introDur = o.duration || 4.4; introT = 0; return introDur; }
+  function skipIntro() { introT = 9; introDur = 0; }
   function update(dt, cam, focus, nitro) {
     if (safeN++ % 20 === 0) updateSafe();
     if (introT < introDur && track && !showcase) {            // drone flyover: start well down the course, sweep back to the gate and hand over to the race camera
@@ -772,5 +774,5 @@ export function createWorld(renderer, quality) {
     scene.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => { for (const k of ['map', 'normalMap']) if (m[k]) m[k].dispose(); m.dispose(); }); });
     for (const t of [clouds, rutTex, soft, atlas, blurTex, texTrack, beamTex]) t.dispose(); if (safeEl) safeEl.remove(); if (scene.environment) scene.environment.dispose();
   }
-  return { scene, setTrack, dropGate() { gateTo = -1.4; }, raiseGate() { gateTo = 0; }, get quality() { return ['low', 'medium', 'high'][level]; }, get probing() { return !!probe; }, stats() { const i = renderer.info.render; return { calls: i.calls, triangles: i.triangles }; }, update, intro, emit: parts.emit, fx: fxEvent, setTimeScale(t) { timeScale = Math.max(0.05, Math.min(1, t || 1)); }, setShowcase(on) { showcase = !!on; setShadowBox(on ? 7 : SHADOW_HALF); }, resize() {}, makeBlob, placeBlob, hi, tier, ready, post: post3, particles: parts, sunDir: SUN_DIR, render(camera) { renderer.render(scene, camera); }, dispose };
+  return { scene, setTrack, dropGate() { gateTo = -1.4; }, raiseGate() { gateTo = 0; }, get quality() { return ['low', 'medium', 'high'][level]; }, get probing() { return !!probe; }, stats() { const i = renderer.info.render; return { calls: i.calls, triangles: i.triangles }; }, update, intro, skipIntro, introActive: () => introT < introDur, emit: parts.emit, fx: fxEvent, setTimeScale(t) { timeScale = Math.max(0.05, Math.min(1, t || 1)); }, setShowcase(on) { showcase = !!on; setShadowBox(on ? 7 : SHADOW_HALF); }, resize() {}, makeBlob, placeBlob, hi, tier, ready, post: post3, particles: parts, sunDir: SUN_DIR, render(camera) { renderer.render(scene, camera); }, dispose };
 }

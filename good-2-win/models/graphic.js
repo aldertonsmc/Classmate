@@ -14,7 +14,7 @@ export function makeGraphicCanvas(mask, colours, number = '', numbers = [], scal
   }
   g.putImageData(id, 0, 0);
   const n = String(number || ''); if (!n) return c;
-  g.fillStyle = colours.dark || '#16181b'; g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+  g.fillStyle = colours.numFill || colours.dark || '#16181b'; g.textAlign = 'center'; g.textBaseline = 'alphabetic';
   for (const r of numbers) {   // r: { x, y (centre, mask pixels), h: [digit height for 1, 2, 3 digits] }
     const dh = r.h[Math.min(n.length, 3) - 1] * scale, px = dh / 0.7;
     g.font = `italic 800 ${px}px "Barlow Condensed", "Arial Narrow", sans-serif`; g.fillText(n, r.x * scale, r.y * scale + dh / 2);

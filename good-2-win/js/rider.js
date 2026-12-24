@@ -17,7 +17,7 @@ async function loadGLB(name) {
   } catch (e) { console.warn('model failed', name, e.message); return null; }
 }
 export const POSES = ['attack', 'jump', 'stand', 'seated', 'superman', 'nohander', 'whip', 'heelclicker', 'tailwhip', 'crash',
-  'cancan', 'nacnac', 'barhop', 'cliffhanger', 'tabletop', 'nofoot', 'barspin', 'tuck', 'kickless', 'cheer'];
+  'cancan', 'nacnac', 'cliffhanger', 'tabletop', 'nofoot', 'barspin', 'tuck', 'kickless', 'cheer'];
 const BASE_POSES = ['attack', 'jump', 'stand', 'seated'];
 // Lazy loading: loadAssets only reads the manifest; assets.ensure(vehicle, { poses, lod }) fetches what a race needs.
 export async function loadAssets(onProgress = () => {}) {
@@ -68,20 +68,20 @@ function placeholderRider() {
 
 function graphicTexture(assets, kind, col, number) {
   const mask = assets.masks[kind]; if (!mask) return null;
-  const key = [kind, col.main, col.accent, col.dark, number].join('|');
+  const key = [kind, col.main, col.accent, col.dark, col.plate || '', number].join('|');
   if (!assets.graphics.has(key)) {
     const g = assets.manifest && assets.manifest.vehicles && assets.manifest.vehicles[kind] && assets.manifest.vehicles[kind].graphic;
-    const cv = makeGraphicCanvas(mask, { main: col.main, accent: col.accent, dark: col.dark }, number, (g && g.numbers) || [], mask.width > 1024 ? 0.5 : 1);
+    const cv = makeGraphicCanvas(mask, { main: col.main, accent: col.accent, dark: col.dark, plate: col.plate, numFill: col.numFill, numEdge: col.numEdge }, number, (g && g.numbers) || [], mask.width > 1024 ? 0.5 : 1);
     const t = new THREE.CanvasTexture(cv); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; assets.graphics.set(key, t);
   }
   return assets.graphics.get(key);
 }
 const FIXED = new Set(['metal', 'boot', 'dark', 'number', 'rubber']);      // shared fixed-colour materials: never recoloured
 function numberTexture(assets, number, col) {
-  const key = 'n|' + number + '|' + col.accent + '|' + col.dark; if (assets.graphics.has(key)) return assets.graphics.get(key);
+  const fill = col.numFill || col.accent || '#f4f1ea', edge = col.numEdge || col.dark || '#1b1d24', key = 'n|' + number + '|' + fill + '|' + edge; if (assets.graphics.has(key)) return assets.graphics.get(key);
   const cv = document.createElement('canvas'); cv.width = 512; cv.height = 256; const g = cv.getContext('2d');
   g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; const str = String(number).slice(0, 3);
-  for (const [cx, size] of [[128, str.length > 1 ? 150 : 170], [384, str.length > 1 ? 190 : 215]]) { g.font = `italic 800 ${size}px "Barlow Condensed", "Arial Narrow", Arial, sans-serif`; g.lineWidth = size * 0.13; g.strokeStyle = col.dark || '#1b1d24'; g.strokeText(str, cx, 134, 236); g.fillStyle = col.accent || '#f4f1ea'; g.fillText(str, cx, 134, 236); }
+  for (const [cx, size] of [[128, str.length > 1 ? 150 : 170], [384, str.length > 1 ? 190 : 215]]) { g.font = `italic 800 ${size}px "Barlow Condensed", "Arial Narrow", Arial, sans-serif`; g.lineWidth = size * 0.13; g.strokeStyle = edge; g.strokeText(str, cx, 134, 236); g.fillStyle = fill; g.fillText(str, cx, 134, 236); }
   const t = new THREE.CanvasTexture(cv); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; assets.graphics.set(key, t); return t;
 }
 function setNumber(root, tex) { const n = root.getObjectByName('rider_number'); if (!n) return; n.traverse(o => { if (!o.isMesh) return; const m = Array.isArray(o.material) ? o.material[0] : o.material; m.map = tex; m.alphaTest = 0.5; m.transparent = false; m.polygonOffset = true; m.polygonOffsetFactor = -2; m.polygonOffsetUnits = -2; m.needsUpdate = true; }); }
@@ -121,6 +121,9 @@ export function createRider(assets, { vehicle = 'mx', colours = {}, shadow = fal
   const fit = new THREE.Vector3(); if (vehicle !== 'mx' && !(assets.riders[vehicle] && assets.riders[vehicle].attack) && !useLod) fit.set(vehicle === 'scooter' ? 0.05 : 0.02, vehicle === 'scooter' ? -0.12 : -0.05, 0);
   if (ghost) group.traverse(o => { if (!o.isMesh) return; const conv = m => { const c = m.clone(); c.transparent = true; c.opacity = tint ? 0.46 : 0.34; c.depthWrite = false; if (c.color) c.color.lerp(new THREE.Color(tint || '#bfe6ff'), tint ? 0.72 : 0.6); if (c.emissive) { c.emissive.set(tint || '#3a6a8a'); if (tint) c.emissive.multiplyScalar(0.35); } return c; }; o.material = Array.isArray(o.material) ? o.material.map(conv) : conv(o.material); o.castShadow = false; o.renderOrder = 3; });
   const headP = new THREE.Vector3(); if (front) { bike.updateMatrixWorld(true); front.getWorldPosition(headP); }
+  const chassisN = bike.getObjectByName('chassis'), chassis = chassisN && front && front.parent === chassisN ? chassisN : null, qW = new THREE.Quaternion(); let whipWas = false;
+  const chassis0q = chassis ? chassis.quaternion.clone() : null, chassis0p = chassis ? chassis.position.clone() : null, steerP = new THREE.Vector3(), steerAxis = new THREE.Vector3(0, 1, 0);
+  if (chassis) { steerP.copy(front.position).applyQuaternion(chassis0q).add(chassis0p); steerAxis.applyQuaternion(front0).applyQuaternion(chassis0q).normalize(); }
   const feet = FEET[vehicle] || FEET.mx;
   const cur = { px: 0, py: 0, rz: 0, dx: 0, dy: 0 }; let shown = null, spinR = 0, spinF = 0, roll = 0, yaw = 0, whipSpin = 0, whipDir = 1, barA = 0, crankA = 0, wv = 0, clock = 0, lay = 0, susR = 0, susF = 0;
   let bob = 0, bobV = 0, airT = 0, wasAir = false, leanS = 0, popS = 0;
@@ -155,9 +158,11 @@ export function createRider(assets, { vehicle = 'mx', colours = {}, shadow = fal
     if (tw && !whipSpin) whipDir = kl ? -1 : 1;
     // tailwhip: the bike spins flat under the rider and always finishes the turn it is on
     if (tw) whipSpin += dt * 12.5; else if (whipSpin > 0) { const target = Math.ceil(whipSpin / (Math.PI * 2) - 0.05) * Math.PI * 2; whipSpin = Math.min(target, whipSpin + dt * 16); if (whipSpin >= target) whipSpin = 0; }
-    // (manifest round 5) the frame or deck swings about the steering axis while the bars stay in the rider's hands: the whole bike turns
-    // about the head tube and the `front` assembly is turned back by the same angle
-    { const th = whipSpin * whipDir, cs = Math.cos(th), sn2 = Math.sin(th); bikeSpin.rotation.y = th; bikeSpin.position.set(headP.x - (headP.x * cs + headP.z * sn2), 0, headP.z - (-headP.x * sn2 + headP.z * cs));
+    // (manifest round 5) the frame or deck alone swings about the steering axis: `chassis` turns about the `front` pivot along the raked
+    // steering axis and `front` (its child) is turned back by the same angle, so bars, fork and front wheel stay exactly in the rider's hands
+    { const th = whipSpin * whipDir;
+      if (chassis && front0) { if (th) { qW.setFromAxisAngle(steerAxis, th); chassis.quaternion.copy(qW).multiply(chassis0q); chassis.position.copy(chassis0p).sub(steerP).applyQuaternion(qW).add(steerP); } else if (whipWas) { chassis.quaternion.copy(chassis0q); chassis.position.copy(chassis0p); } whipWas = !!th; }
+      else { const cs = Math.cos(th), sn2 = Math.sin(th); bikeSpin.rotation.y = th; bikeSpin.position.set(headP.x - (headP.x * cs + headP.z * sn2), 0, headP.z - (-headP.x * sn2 + headP.z * cs)); }
       if (front0 && (barA || th)) front.quaternion.copy(front0).multiply(qY.setFromAxisAngle(AX_Y, barA - th)); }
     if (s.crashed && !meshes.crash) pose = meshes.superman ? 'superman' : 'attack';
     const mesh = meshes[pose] ? pose : 'attack';

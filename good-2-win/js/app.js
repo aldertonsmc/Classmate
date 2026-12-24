@@ -30,7 +30,7 @@ async function loadGame() {
   if (!mod) mod = await import('./game-stub.js');
   G = mod;
   const prog = p => { loadP = p; const i = $('.load i'); if (i) i.style.width = Math.round(p * 100) + '%'; };
-  try { game = await mod.createGame(canvasHost(), { quality: store.settings.quality || 'auto', onProgress: prog }); }
+  try { game = await mod.createGame(canvasHost(), { quality: Q.get('quality') || store.settings.quality || 'auto', onProgress: prog }); }
   catch (e) {
     console.warn('createGame failed, using the stub:', e);
     const old = canvasHost(), c = document.createElement('canvas'); c.id = 'game'; old.replaceWith(c);   // a fresh canvas: the old one may hold a WebGL context
@@ -421,7 +421,7 @@ screens.gate = async () => {
   // ghosts: your own best in a time trial; in a family race the other rider's run, in their colours, with the head start applied
   let ghostBits = {};
   if (vs && vs.ghost) { const opp = store.profiles().find(x => x.id === vs.ghostOf), delay = vs.forId === p.id ? vs.delayMs : -vs.delayMs;   // + = the ghost sets off later (the live rider's head start)
-    const src = String(game.startRace), native = /ghosts/.test(src) && /handicap/.test(src);   // feature-detect the round 5 game API
+    const src = String(game.startRace), native = typeof game.startHeadToHead === 'function' || (/ghosts/.test(src) && /handicap/.test(src));   // feature-detect the round 5 game API
     // The game's handicap holds the LIVE rider at the gate (its clock runs meanwhile). So: when the ghost's rider has the head start,
     // the game holds this rider; when this rider has it, the ghost's run is shifted later instead. vs.holdMs is taken off the time afterwards.
     vs.holdMs = native && delay < 0 ? -delay : 0;
@@ -436,7 +436,14 @@ screens.gate = async () => {
   await game.resume?.(); await game.startRace(opts(0));
   await rd; if (!alive()) return;
   setBg('off'); audio.startEngine(v.id);
-  await wait(500); if (!alive()) return;
+  // drone flyover of the course, then the question over the start line, then the lights. A tap or key skips it; a restart never shows it.
+  const fly = !state.noIntro && !Q.has('nointro') && typeof game.intro === 'function' ? game.intro() : 0; state.noIntro = false;
+  if (fly > 0) { setCur('flyover');
+    screen.innerHTML = `<div class="flyover"><small>${esc(t.region || '')}</small><b>${esc(t.name)}</b><span>${state.mode === 'timetrial' ? 'Time trial' : state.mode === 'freeride' ? 'Free ride' : 'Race'} · ${t.laps} ${t.laps === 1 ? 'lap' : 'laps'} · ${Math.round(t.lengthM * t.laps / 10) * 10} m</span><em>Tap to skip</em></div>`;
+    await new Promise(res => { let off = null; const done = () => { if (!off) return; off(); off = null; clearTimeout(tm); removeEventListener('pointerdown', done); removeEventListener('keydown', done); res(); };
+      off = game.on('introDone', done) || (() => {}); const tm = setTimeout(done, Q.has('intro') ? 90000 : Q.has('fast') ? 350 : fly * 1000 + 2500); setTimeout(() => { if (off) { addEventListener('pointerdown', done); addEventListener('keydown', done); } }, 250); });
+    game.skipIntro?.(); if (!alive()) return; $('.flyover')?.classList.add('out'); setCur('gate'); }
+  await wait(fly > 0 ? 250 : 500); if (!alive()) return; screen.innerHTML = '';
   window.__q = q;
   const boost = await askQuestion(q, t, alive); if (!alive()) return;
   raceCtx.startBoost = boost;
@@ -460,7 +467,7 @@ screens.gate = async () => {
 };
 // a ghost shifted in time: + ms waits on the line first, − ms has already gone
 function shiftGhost(g, ms) { const hz = g.hz || 10, n = Math.round(ms / 1000 * hz); if (!n) return g; const sh = a => n > 0 ? Array(n).fill(a[0]).concat(a) : a.slice(Math.min(a.length - 2, -n)); return { ...g, x: sh(g.x), y: sh(g.y), a: sh(g.a), timeMs: g.timeMs + ms }; }
-function restartRace() { coach = null; audio.stopEngine(); raceCtx = null; hud.hide(); go('gate'); }
+function restartRace() { state.noIntro = true; coach = null; audio.stopEngine(); raceCtx = null; hud.hide(); go('gate'); }
 function quitRace() { coach = null; audio.stopEngine(); raceCtx = null; hud.hide(); try { game.resume(); } catch (e) {} hero('hub'); if (state.vs) { state.vs = null; go('versus'); } else go('tracks'); }
 
 // ---------- results ----------
@@ -474,7 +481,7 @@ async function onFinish(e) {
   const { track, mode, startBoost, vs } = raceCtx; raceCtx = null; coach = null; hud.coachOff?.();
   const me = store.current(), fam = store.profiles().filter(x => x.id !== me.id).map(x => ({ name: x.name, ms: store.bestTime(x, track.id), p: x })).filter(x => x.ms).sort((a, b) => a.ms - b.ms), myOld = store.bestTime(me, track.id);
   const medal = medalFor(mode, track, e);
-  if (e.ghost && e.ghost.x) store.saveGhost(track.id, e.ghost);   // every rider's best run on every track is kept (as a ghost) for family races
+  if (e.ghost && e.ghost.x && !(vs && vs.holdMs)) store.saveGhost(track.id, e.ghost);   // (a run that waited at the gate for a head start is not a fair best)   // every rider's best run on every track is kept (as a ghost) for family races
   if (vs) return vsFinish(vs, e, track, medal);
   const placePrize = mode === 'race' ? ([0, 400, 250, 150, 80][e.position] || 50) : 60 + medal * 60;
   const trickPrize = Math.min(300, Math.round((e.trickPoints || 0) / 50) * 5), perfectPrize = (e.perfectLandings || 0) * 10;
@@ -593,7 +600,7 @@ actions.vsGo = () => { const d = vsDraft, p = store.current(), opp = store.profi
     : { live: true, kind: 'ghost', stage: 2, a: opp.id, b: p.id, delayMs: d.ms || 0, forId: d.forId, ghost: store.ghostOf(opp, d.trackId), ghostOf: opp.id, aMs: store.ghostOf(opp, d.trackId).timeMs, trackId: d.trackId };
   go('gate'); };
 async function vsFinish(vs, e, track, medal) {
-  const rec = store.recordResult(track.id, 'timetrial', { timeMs: e.timeMs, medal, trickPoints: e.trickPoints, prize: 0 });
+  const rec = store.recordResult(track.id, 'timetrial', { timeMs: e.timeMs - (vs.holdMs || 0), medal, trickPoints: e.trickPoints, prize: 0 });
   hud.freeze(); hud.banner('Run complete', 'final', 1300); audio.setEngine({ rpm0to1: 0.1, load0to1: 0, speed0to1: 0.2 }); audio.music(null);
   await wait(1300); audio.stopEngine(); hud.hide(); try { game.resume(); } catch (x) {} hero('hub');
   if (vs.kind === 'h2h' && vs.stage === 1) { vs.aMs = e.timeMs; vs.ghost = e.ghost && e.ghost.x ? e.ghost : null; vs.ghostOf = vs.a; vs.live = false; state.vs = vs; return go('handover', vs); }

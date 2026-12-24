@@ -478,6 +478,7 @@ h1:focus-visible, h2:focus-visible { outline: none; }
 .first-paint .tiles li:nth-child(2) .rise, .first-paint .side .rise:nth-child(2) { animation-delay: 640ms; }
 .first-paint .tiles li:nth-child(3) .rise { animation-delay: 690ms; }
 .first-paint .tiles li:nth-child(4) .rise { animation-delay: 740ms; }
+.first-paint .tiles li:nth-child(n + 5) .rise { animation-delay: 790ms; }
 .chip.bump .chip-in, .stars-card.bump .stars-big svg { animation: chip 220ms var(--spring); }
 
 /* The avatar is alive: it blinks, wobbles when held and hops when stars land */
@@ -521,6 +522,13 @@ h1:focus-visible, h2:focus-visible { outline: none; }
 /* ---------- Phone only ---------- */
 @media (max-width: 699px) {
   .tiles li.is-hero { order: 1; }
+  /* An odd number of games: the first one (the newest) takes a whole row, picture beside words, so no gap is left. */
+  .tiles li:first-child:nth-last-child(odd) { grid-column: 1 / -1; }
+  .tiles li:first-child:nth-last-child(odd) .tile { flex-direction: row; }
+  .tiles li:first-child:nth-last-child(odd) .tile-art { flex: none; width: calc(50% - 6px); }
+  .tiles li:first-child:nth-last-child(odd) .tile-body { min-width: 0; justify-content: center; padding-left: 16px; }
+  .tiles li:first-child:nth-last-child(odd) .tile-title { font-size: 1.3125rem; }
+  .tiles li:first-child:nth-last-child(odd) .tile-prog { margin-top: 0; padding-top: 10px; }
   .sheet-in::before { content: ""; position: absolute; top: 8px; left: 50%; width: 36px; height: 4px; margin-left: -18px; border-radius: 2px; background: var(--line); }
   .toasts { padding: 0 12px; }
   .toast { flex: 1; }
@@ -528,6 +536,7 @@ h1:focus-visible, h2:focus-visible { outline: none; }
 }
 @media (max-width: 399px) {
   .tile-art .pill { padding: 0 10px; font-size: .75rem; top: 8px; left: 8px; }
+  .tile-art .pill-new { left: auto; right: 8px; }
 }
 
 /* ---------- Tablet ---------- */
@@ -548,8 +557,16 @@ h1:focus-visible, h2:focus-visible { outline: none; }
   .side { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-top: 20px; }
   .side { align-items: start; }
   .side > :only-child, .side > .stars-card:has(+ [hidden]) { grid-column: 1 / -1; }
-  .tiles { gap: 20px; }
+  .tiles { gap: 20px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .tile-art { aspect-ratio: 3 / 2; }
+  /* Three across. One or two games left over: the first one (the newest) grows to fill the row. */
+  .tiles li:first-child:nth-last-child(3n + 2) { grid-column: span 2; }
+  .tiles li:first-child:nth-last-child(3n + 1) { grid-column: 1 / -1; }
+  .tiles li:first-child:nth-last-child(3n + 2) .tile, .tiles li:first-child:nth-last-child(3n + 1) .tile { flex-direction: row; }
+  .tiles li:first-child:nth-last-child(3n + 2) .tile-art, .tiles li:first-child:nth-last-child(3n + 1) .tile-art { flex: none; width: 56%; aspect-ratio: auto; }
+  .tiles li:first-child:nth-last-child(3n + 2) .tile-body, .tiles li:first-child:nth-last-child(3n + 1) .tile-body { min-width: 0; justify-content: center; padding-left: 22px; }
+  .tiles li:first-child:nth-last-child(3n + 2) .tile-title, .tiles li:first-child:nth-last-child(3n + 1) .tile-title { font-size: 1.625rem; }
+  .tiles li:first-child:nth-last-child(3n + 2) .tile-prog, .tiles li:first-child:nth-last-child(3n + 1) .tile-prog { margin-top: 0; padding-top: 14px; }
   .tile-title { font-size: 1.3125rem; }
   .tile-body { padding: 14px 18px 16px; }
   .rec-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; align-items: start; }
@@ -609,7 +626,15 @@ h1:focus-visible, h2:focus-visible { outline: none; }
   .install-card .install-text { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 0 20px; flex: 1; }
   .install-card .install-row { grid-column: 2; grid-row: 1 / span 3; margin: 0; }
   .install-card .install-facts { margin-top: 2px; }
-  .tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  /* Every game in one row, however many there are (up to six; seven or more wrap four across). */
+  .tiles { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+  .tiles:has(> li:nth-child(7)) { grid-auto-flow: row; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .tiles li:first-child:first-child { grid-column: auto; }
+  .tiles li:first-child:first-child .tile { flex-direction: column; }
+  .tiles li:first-child:first-child .tile-art { width: auto; aspect-ratio: 4 / 3; }
+  .tiles li:first-child:first-child .tile-body { justify-content: flex-start; padding: 10px 16px 12px; }
+  .tiles li:first-child:first-child .tile-title { font-size: 1.3125rem; }
+  .tiles li:first-child:first-child .tile-prog { margin-top: auto; padding-top: 6px; }
   .tile-art { aspect-ratio: 4 / 3; }
   .tile-body { padding: 10px 16px 12px; }
   .tile-prog { padding-top: 6px; gap: 5px; }
@@ -656,7 +681,18 @@ h1:focus-visible, h2:focus-visible { outline: none; }
   .strip-card { height: 62px; }
   .side { display: none; }
   .section-h { margin: 12px 0 8px; font-size: 1.125rem; }
-  .tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+  /* Every game in one row, however many there are (up to six; seven or more wrap four across). */
+  .tiles { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+  .tiles:has(> li:nth-child(7)) { grid-auto-flow: row; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .tiles li:first-child:first-child { grid-column: auto; }
+  .tiles li:first-child:first-child .tile { flex-direction: column; }
+  .tiles li:first-child:first-child .tile-art { width: auto; aspect-ratio: 16 / 10; }
+  .tiles li:first-child:first-child .tile-body { justify-content: flex-start; padding: 8px 12px 12px; }
+  .tiles li:first-child:first-child .tile-title { font-size: 1.0625rem; }
+  .tiles li:first-child:first-child .tile-prog { margin-top: auto; padding-top: 8px; }
+  .tiles:has(> li:nth-child(5)) .tile-line .dot, .tiles:has(> li:nth-child(5)) .tile-line .words { display: none; }
+  .tiles:has(> li:nth-child(5)) .tile-line.invite { white-space: normal; font-size: .8125rem; line-height: 1.2; }
+  .tiles { gap: 12px; }
   .tile-art { aspect-ratio: 16 / 10; }
   .tile-body { padding: 8px 12px 12px; }
   .tile-title { font-size: 1.0625rem; }

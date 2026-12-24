@@ -5,7 +5,7 @@
 // service workers belong to home/offline.js, not this file.
 (function () {
   "use strict";
-  var VERSION = "1.1", KEY = "classmate.v1", W = window, D = document, root = D.documentElement;
+  var VERSION = "1.2", KEY = "classmate.v1", W = window, D = document, root = D.documentElement;
   var CS = W.ClassmateSaves || null, OFF = W.ClassmateOffline || null, AV = W.ClassmateAvatars || null;
   var SVGNS = "http://www.w3.org/2000/svg";
   var reduce = W.matchMedia ? W.matchMedia("(prefers-reduced-motion: reduce)") : { matches: false };

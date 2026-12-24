@@ -1,5 +1,6 @@
 // Good 2 Win: in-race HUD, touch controls and pause menu.
 import { audio, buzz } from './audio.js';
+import { KEYMAP, KEY_HELP } from './input.js';   // the one keyboard map: the HUD's help line, tacho and coach cards all read it
 const ORD = n => ['', 'st', 'nd', 'rd'][n] || 'th';
 export const fmtTime = (ms, dp = 1) => { if (ms == null || !isFinite(ms)) return '--:--.-'; const k = 10 ** dp, v = Math.floor(Math.max(0, ms) / 1000 * k) / k, m = Math.floor(v / 60), x = (v - m * 60).toFixed(dp); return m + ':' + (parseFloat(x) < 10 ? '0' : '') + x; };
 const ICON = {
@@ -26,7 +27,7 @@ export function createHud(root, cb = {}) {
     <div class="hp h-banner"><span></span></div>
     <div class="hp h-crash"><b></b><span>Back on the bike</span></div>
     <div class="h-coach" hidden><div class="cc"><small></small><b></b><span></span></div></div>
-    <div class="hp h-keys">Up or W gas · Down or S brake · Left or A lean back · Right or D lean forward · Space nitro · J K L I tricks in the air · P pause</div>
+    <div class="hp h-keys">${KEY_HELP.map(([a, k]) => `${k} ${a.replace(/ \(.*\)/, '').toLowerCase()}`).join(' · ')} · P pause</div>
     <div class="hp h-flip"><svg viewBox="0 0 60 60"><circle cx="30" cy="30" r="25"/><circle class="k" cx="30" cy="30" r="25" pathLength="100"/></svg><b>Flip</b></div>
     <button class="tc t-lb" data-k="back">${ICON.back}<em>Lean back</em></button>
     <button class="tc t-lf" data-k="fwd">${ICON.fwd}<em>Lean forward</em></button>
@@ -92,8 +93,8 @@ export function createHud(root, cb = {}) {
   }
   window.addEventListener('keydown', e => { if (!active) return;
     if (e.key === 'p' || e.key === 'P' || e.key === 'Escape') { setPaused(!paused); e.preventDefault(); }
-    if (['ArrowUp', 'w', 'W'].includes(e.key)) keys.gas = true; });
-  window.addEventListener('keyup', e => { if (['ArrowUp', 'w', 'W'].includes(e.key)) keys.gas = false; });
+    if (KEYMAP.gas.includes(e.code)) keys.gas = true; });
+  window.addEventListener('keyup', e => { if (KEYMAP.gas.includes(e.code)) keys.gas = false; });
   document.addEventListener('visibilitychange', () => { if (document.hidden && active && !paused) setPaused(true); });
   window.addEventListener('blur', () => { for (const k in held) held[k] = false; keys.gas = false; push(); });
 
@@ -175,7 +176,7 @@ export function createHud(root, cb = {}) {
     clearTimeout(crashTimer); crashTimer = setTimeout(() => crashEl.classList.remove('show'), 1500); }
   // first-race teaching: a freeze-frame card that waits for the one input it asks for (button or key)
   const coachEl = $('.h-coach'); let coachDone = null;
-  const COACH_KEYS = { gas: ['ArrowUp', 'w', 'W'], back: ['a', 'A', 'ArrowLeft'], trick: ['j', 'k', 'l', 'i', 'J', 'K', 'L', 'I', '1', '2', '3', '4'], nitro: [' '] };
+  const COACH_KEYS = { gas: KEYMAP.gas, back: KEYMAP.leanBack, fwd: KEYMAP.leanForward, brake: KEYMAP.brake, trick: [...KEYMAP.trickUp, ...KEYMAP.trickDown, ...KEYMAP.trickLeft, ...KEYMAP.trickRight], nitro: KEYMAP.nitro };
   function coach(o) {
     coachOff();
     return new Promise(res => {
@@ -184,7 +185,7 @@ export function createHud(root, cb = {}) {
       coachEl.dataset.k = o.key; coachEl.hidden = false; root.classList.add('coaching'); btn && btn.classList.add('teach');
       const fin = () => { if (coachDone !== fin) return; coachDone = null; clearTimeout(tm); removeEventListener('keydown', onKey, true); btn && btn.removeEventListener('pointerdown', onBtn); btn && btn.classList.remove('teach'); root.classList.remove('coaching'); coachEl.hidden = true; res(); };
       const ok = () => performance.now() - t0 > 350;   // ignore a thumb that was already on the way down
-      const onKey = e => { if (COACH_KEYS[o.key].includes(e.key) && ok()) fin(); };
+      const onKey = e => { if ((COACH_KEYS[o.key] || []).includes(e.code) && ok()) fin(); };
       const onBtn = () => { if (ok()) { if (o.key === 'trick') airborne = true; fin(); } else setTimeout(fin, 350); };
       addEventListener('keydown', onKey, true); btn && btn.addEventListener('pointerdown', onBtn);
       const tm = setTimeout(fin, o.auto || 9000); coachDone = fin;
