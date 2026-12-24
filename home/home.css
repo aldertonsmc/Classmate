@@ -174,14 +174,14 @@ h1:focus-visible, h2:focus-visible { outline: none; }
 
 /* The phone strip: rank and today's challenges, between the hero and the games */
 .strip { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 12px; margin-top: 14px; }
-.strip-card { display: flex; align-items: center; gap: 10px; height: 76px; min-width: 0; padding: 10px 12px; border-radius: 18px; text-align: left; color: var(--ink); text-decoration: none; transition: transform 80ms; }
+.strip-card { display: flex; align-items: center; gap: 10px; min-height: 76px; min-width: 0; padding: 10px 12px; border-radius: 18px; text-align: left; color: var(--ink); text-decoration: none; transition: transform 80ms; }
 .strip-card:active { transform: translateY(2px); box-shadow: none; }
 .strip-card.strip-today:not([href]):active { transform: none; box-shadow: var(--lip); }
 .medal { display: block; flex: none; width: 36px; height: 36px; }
 .medal svg { width: 100%; height: 100%; overflow: visible; }
 .strip-text { display: flex; flex-direction: column; flex: 1; min-width: 0; }
 .strip-text b { font: 800 1.0625rem/1.15 var(--display); padding-top: .1em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.strip-sub { font-size: .8125rem; line-height: 1.25; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.strip-sub { font-size: .8125rem; line-height: 1.2; color: var(--muted); text-wrap: balance; }
 .strip-text .bar { height: 6px; border-radius: 3px; margin-top: 6px; }
 .strip-today { flex-direction: column; align-items: stretch; justify-content: center; gap: 7px; }
 .strip-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
@@ -650,7 +650,7 @@ h1:focus-visible, h2:focus-visible { outline: none; }
   .strip-today .eyebrow { display: none; }
   .strip-today .strip-sub { white-space: normal; font-size: .875rem; font-weight: 700; color: var(--ink); }
   .strip { display: grid; grid-template-columns: 1fr; gap: 8px; margin-top: 0; }
-  .strip-card { height: 62px; }
+  .strip-card { min-height: 62px; }
   .side { display: none; }
   .section-h { margin: 12px 0 8px; font-size: 1.125rem; }
   .tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }

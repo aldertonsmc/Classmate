@@ -3,6 +3,7 @@
 
 import { LEARN } from "./config.js";
 import { getData, save } from "./store.js";
+import { questionForKey } from "./questions.js";
 
 // Answers given since the page opened, for the result screen. Not saved.
 let session = [];
@@ -35,8 +36,11 @@ export function stat(key) {
  * @param {number} ms         time spent on the question
  * @param {number} wrongCount wrong tries before the right one
  * @param {string} [text]     the question as shown, e.g. "56 ÷ 7"
+ * @param {{hinted?: boolean, first?: boolean}} [how]  hinted: the game showed the answer, so the fact comes round again
+ *                            soon, but it is not a mistake. A hint on the First cube is only learning the keys: not kept.
  */
-export function record(key, ms, wrongCount = 0, text) {
+export function record(key, ms, wrongCount = 0, text, { hinted = false, first = false } = {}) {
+  if (hinted && first && !(wrongCount > 0)) return null;
   const all = facts();
   const now = Date.now();
   const took = Math.max(0, Math.min(LEARN.capMs, Math.round(Number(ms) || 0)));
@@ -49,7 +53,7 @@ export function record(key, ms, wrongCount = 0, text) {
   }
   f.n++;
   f.wrong += wrong > 0 ? 1 : 0;
-  f.miss = Math.round((f.miss * LEARN.missDecay + (wrong > 0 ? 1 : 0)) * 1000) / 1000;
+  f.miss = Math.round((f.miss * LEARN.missDecay + (wrong > 0 ? 1 : hinted ? 0.5 : 0)) * 1000) / 1000;
   f.lastSeen = now;
 
   session.push({ key, ms: took, wrong, label: typeof text === "string" && text ? text : keyLabel(key), at: now });
@@ -102,6 +106,7 @@ export function keyLabel(key) {
   if ((m = /^ooo:(.+)$/.exec(k))) return m[1].replace(/([+−×÷])/g, " $1 ");
   if ((m = /^hcf:(\d+),(\d+)$/.exec(k))) return `HCF ${m[1]} and ${m[2]}`;
   if ((m = /^lcm:(\d+),(\d+)$/.exec(k))) return `LCM ${m[1]} and ${m[2]}`;
+  if ((m = /^(pct|frac|alg):(.+)$/.exec(k))) { const q = questionForKey(k); return q ? q.text : k; }
   if ((m = /^mean:([\d,]+)$/.exec(k))) return "Mean: " + m[1].split(",").join(", ");
   return k;
 }

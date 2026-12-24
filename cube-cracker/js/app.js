@@ -233,7 +233,7 @@ function chooseYear(y) {
 // Every new player starts on the "First cube": 12 easy turns that end in the first prize.
 function firstCube() {
   let p = null;
-  try { p = getPuzzle("first") || null; } catch (e) { p = null; }
+  try { p = Q.firstPuzzle(store.getProfile().year) || null; } catch (e) { p = null; }
   if (!p) { const n = nextUp(); if (isFirstCube(n)) p = n; }
   return p || nextUp();
 }
@@ -416,7 +416,9 @@ function renderShelf() {
   const next = nextUp(), cols = colsNow();
   shelfCols = cols;
   const box = $("shelves"); box.textContent = ""; box.style.setProperty("--cols", cols);
-  for (const sh of SHELVES) {
+  // the player's own year comes first, then the years above it to aim for, then the younger ones
+  const mine = store.getProfile().year, rank = (y) => (y === mine ? 0 : y > mine ? y - mine : 10 + mine - y);
+  for (const sh of SHELVES.slice().sort((a, b) => rank(a.shelf) - rank(b.shelf))) {
     const list = PUZZLES.filter((p) => p.shelf === sh.shelf);
     if (!list.length) continue;
     const opening = pendingUnlock.includes(sh.shelf);
@@ -526,7 +528,7 @@ $("shelves").addEventListener("click", (e) => {
   }
   openPre(p, null);
 });
-$("btnNext").addEventListener("click", () => { const p = getPuzzle($("btnNext").dataset.id) || nextUp(); if (played(p) || isFirstCube(p)) startSolve(p, null); else openPre(p, null); });
+$("btnNext").addEventListener("click", () => { const p = $("btnNext").dataset.id === "first" ? firstCube() : getPuzzle($("btnNext").dataset.id) || nextUp(); if (played(p) || isFirstCube(p)) startSolve(p, null); else openPre(p, null); });
 $("dailyCard").addEventListener("click", () => { const d = dailyNow(); openPre(d.puzzle, d); });
 for (const id of ["btnGear", "btnGrown2"]) $(id).addEventListener("click", () => goto("grown"));
 
@@ -585,7 +587,7 @@ function openPre(p, daily) {
     if (g.crown) { const c = el("span", "ss"); c.appendChild(icon("crown", "on")); box.appendChild(c); } else box.appendChild(starRow(g.stars, 3, "ss"));
     const val = g.ms != null ? formatTime(g.ms) : g.score != null ? g.score + "/" + p.turns : null;
     box.appendChild(el("span", "", val || "Crack it"));
-    box.appendChild(el("small", "", val == null ? "any time" : check ? "or more" : g.crown ? "for the crown" : "or faster"));
+    box.appendChild(el("small", "", val == null ? "any time" : check ? (g.score >= p.turns ? "all right" : "or more") : g.crown ? "for the crown" : "or faster"));
     tg.appendChild(box);
   });
   $("btnVersus").hidden = !canVersus(p, daily);
@@ -715,6 +717,7 @@ async function showResult(r, rec, dailyRec, unlocked) {
   timeEl.textContent = "";
   if (check) { timeEl.appendChild(document.createTextNode(String(r.score))); timeEl.appendChild(el("small", "", "/" + r.total)); } else timeEl.textContent = formatTime(r.ms);
   const starEls = [...$("resStars").querySelectorAll(":scope > svg")]; starEls.forEach((n) => n.setAttribute("class", ""));
+  starEls.forEach((n, i) => { n.style.display = intro && i > 0 ? "none" : ""; });   // the First cube wins one star, and it counts
   $("resStars").style.visibility = fix || (r.daily && practice) ? "hidden" : "";
 
   // one sub-line
@@ -807,8 +810,8 @@ async function showResult(r, rec, dailyRec, unlocked) {
   if (fix && Array.isArray(r.fixed)) facts = r.fixed.map((f) => ({ key: f.key, label: f.label, note: f.fixed ? "fixed!" : (f.ms / 1000).toFixed(1) + " s", cls: f.fixed ? "ok" : "" }));
   else if (check && Array.isArray(r.missed)) facts = r.missed.map((f) => ({ key: f.key, label: f.label + (f.answer != null ? " = " + f.answer : ""), note: f.timedOut ? "out of time" : "missed", cls: "miss" }));
   else if (fixKeys.length) {
-    facts = (r.slow || []).map((f) => ({ key: f.key, label: f.label, note: f.note || ((f.ms / 1000).toFixed(1) + " s" + (f.wrong ? " · slip" : "")), cls: f.wrong ? "miss" : "" }));
-    for (const m of r.missed || []) if (!facts.some((f) => f.key === m.key) && facts.length < 4) facts.push({ key: m.key, label: m.label, note: "slip", cls: "miss" });
+    facts = (r.slow || []).map((f) => ({ key: f.key, label: f.label, note: f.note || ((f.ms / 1000).toFixed(1) + " s" + (f.wrong ? " · slip" : f.hinted ? " · hint" : "")), cls: f.wrong ? "miss" : "" }));
+    for (const m of r.missed || []) if (!facts.some((f) => f.key === m.key) && facts.length < 4) facts.push({ key: m.key, label: m.label, note: m.tries ? "slip" : "hint", cls: m.tries ? "miss" : "" });
     facts.sort((a, b) => (fixKeys.includes(b.key) ? 1 : 0) - (fixKeys.includes(a.key) ? 1 : 0));
   }
   const MAXF = check ? 8 : 4;

@@ -164,7 +164,7 @@
         this.wait = 1.3 + (shot.top ? 0.35 : 0);
       } else {
         this.marks.push("miss");
-        s.shake = 0.2; this.wait = 3;
+        s.shake = 0.2; this.wait = 4;
         if (navigator.vibrate) navigator.vibrate(90);
       }
       if (g.r3 && g.r3.react) g.r3.react(shot.ok ? "goal" : "wrong");

@@ -279,9 +279,9 @@ body:not(.live3d) #promo .bg { background-image: linear-gradient(180deg, rgba(5,
   .cols { flex-direction: row; justify-content: center; align-items: flex-start; gap: 7rem; padding-bottom: 4rem; }
   .col { width: min(91rem, 50% - 3.5rem); }
   .bar { padding-top: 2rem; max-width: 198rem; } #nav button { padding: 2.4rem 0 2.8rem; }
-  #title > :not(.bg) { width: min(110rem, 50%); margin-left: auto; margin-right: 6rem; }
+  #title > :not(.bg) { width: min(104rem, 46%); margin-left: 9rem; margin-right: auto; }
   #title .logohere { margin-top: 12rem; } #title .cta { margin-bottom: 8rem; }
-  #title .bg { background-image: linear-gradient(90deg, rgba(5,8,22,.1) 30%, rgba(5,8,22,.92) 62%), var(--art-hero); background-size: auto, auto 100%; background-position: 0 0, 12% top; }
+  #title .bg { background-image: linear-gradient(90deg, rgba(5,8,22,.94) 20%, rgba(5,8,22,.6) 48%, rgba(5,8,22,0) 66%), var(--art-wide); background-size: auto, cover; background-position: 0 0, 60% center; }
   .bg.a-wide, .bg.a-empty, .bg.a-touch, .bg.a-save, .bg.a-low, .bg.a-above, .bg.a-win, .bg.a-cup { background-size: auto, cover; }
   .bg.a-cup { background-image: linear-gradient(180deg, rgba(5,8,22,.7), rgba(5,8,22,.9) 40%, var(--night) 90%), var(--art-win); }
   .bg.a-wide { background-image: linear-gradient(180deg, rgba(5,8,22,.6), rgba(5,8,22,.86) 40%, var(--night) 90%), var(--art-wide); }
@@ -339,7 +339,7 @@ body { font-family: "Barlow", "Avenir Next", system-ui, -apple-system, "Segoe UI
 .btn { background: var(--volt); color: var(--ink); border-radius: 8px; font-weight: 900; font-style: italic; font-size: 24px; text-transform: uppercase; letter-spacing: .03em; box-shadow: none; padding: 11px 10px; }
 .btn:active { transform: scale(.98); box-shadow: none; }
 .btn.ghost { background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.3); }
-.setup label { font-weight: 700; font-size: 15px; letter-spacing: .1em; text-transform: uppercase; opacity: .7; }
+.setup label, .setup .lab { font-weight: 700; font-size: 15px; letter-spacing: .1em; text-transform: uppercase; opacity: .7; }
 .setup input[type=text], .setup select, input[type=text] { border: 2px solid rgba(255,255,255,.25); border-radius: 8px; color: var(--ink); }
 .setup input[type=text]:focus, .setup select:focus { border-color: var(--volt); outline: none; }
 .swatch.sel { border-color: var(--volt); box-shadow: 0 0 0 3px rgba(217,255,67,.4); }
@@ -397,3 +397,20 @@ body { font-family: "Barlow", "Avenir Next", system-ui, -apple-system, "Segoe UI
 .cmhome:focus-visible .cmpill{outline:3px solid #fff;outline-offset:2px}
 .cmhome.cmfloat{position:absolute !important;width:auto !important;opacity:.8;left:max(10px,env(safe-area-inset-left));top:max(8px,env(safe-area-inset-top));z-index:60}
 .cmhome[hidden]{display:none}
+
+/* the answer to a miss, with one line on how to work it out */
+#qtext .how { display: block; font-family: "Barlow", sans-serif; font-weight: 600; font-size: clamp(14px, 3.8vw, 19px); line-height: 1.25; letter-spacing: 0; text-transform: none; margin-top: 3px; color: #5a1a1a; }
+.missed li small { display: block; opacity: .8; font-size: .9em; }
+/* what became of the shot: on a dark band, so it reads against the crowd */
+#call { padding: 20px 0 18px; background: linear-gradient(90deg, rgba(5,8,22,0), rgba(5,8,22,.8) 16%, rgba(5,8,22,.8) 84%, rgba(5,8,22,0)); -webkit-mask-image: linear-gradient(transparent, #000 14px, #000 calc(100% - 14px), transparent); mask-image: linear-gradient(transparent, #000 14px, #000 calc(100% - 14px), transparent); }
+#call small { font-size: 19px; font-weight: 600; opacity: 1; }
+.paused #qtext, .paused #chips, .paused #sum { visibility: hidden; }
+#sumGrid .h { font-size: 15px; line-height: 20px; height: 20px; opacity: .8; text-align: center; }
+.setup .lab { display: block; font-family: "Barlow Condensed", "Arial Narrow", sans-serif; }
+.kinds.four { grid-template-columns: repeat(4, 1fr); }
+@media (max-height: 480px) { #qtext .how { font-size: 14px; margin-top: 0; } #call { padding: 6px 0; } #sumGrid .h { font-size: 13px; line-height: 17px; height: 17px; } }
+
+/* the few seconds while his own pictures are being drawn: floodlit grass with a sweep of light, not an empty box */
+.photos .mode, .photos .hero { background-image: linear-gradient(100deg, rgba(255,255,255,0) 40%, rgba(255,255,255,.16) 50%, rgba(255,255,255,0) 60%), linear-gradient(180deg, #0b1535 0, #16306b 46%, #1c6b34 47%, #0f4a22 100%); background-size: 260% 100%, 100% 100%; animation: photos 1.6s linear infinite; }
+@keyframes photos { from { background-position: 130% 0, 0 0; } to { background-position: -60% 0, 0 0; } }
+@media (prefers-reduced-motion: reduce) { .photos .mode, .photos .hero { animation: none; } }

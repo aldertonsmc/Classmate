@@ -64,8 +64,8 @@ const CSS = `
 #lastFact{transition:opacity .35s}
 #lastFact.gone{opacity:0}
 .qwrap.gap .q{opacity:0}
-.q.two{flex-direction:column;gap:.14em;font-size:clamp(24px,7.6vw,38px);white-space:nowrap}
-.q.two .qt{font-size:.8em}
+.q.two{flex-direction:column;gap:.1em;margin-bottom:.12em;font-size:clamp(26px,min(8.4vw,calc(132cqw / var(--n,12))),60px);white-space:nowrap}
+.q.two .qt{font-size:1em}.qwrap{container-type:inline-size}
 .q.two .qt.tail{font-size:1.1em}
 @media (max-height:700px){.q.two{font-size:21px;gap:.06em}}
 @media (min-width:900px){.q.two{font-size:clamp(36px,3.5vw,62px)}}
@@ -362,15 +362,17 @@ export function createSolve({ getStage, onDone, onPhase, onVersus }) {
         tokens(a.trim() ? a : "", line); line.appendChild(slot); tokens(b || "", line);
         if (total > 13) box.classList.add("xlong"); else if (total > 9) box.classList.add("long");
         box.appendChild(line);
-      } else if (S.twoLine) {
+      } else if (S.twoLine || q.find) {
         // a pack with long questions: every question is two lines, the words above and the box alone below
         // (no "="), so nothing is ever left hanging and nothing moves between questions
         tokens(q.text, line);
         box.appendChild(line);
         const tail = el("span", "qt tail");
+        if (q.find) { tail.appendChild(document.createTextNode(q.find + " ")); tail.appendChild(el("em", "", "=")); }
         tail.appendChild(slot);
         box.appendChild(tail);
         box.classList.add("two");
+        box.style.setProperty("--n", Math.max(8, q.text.length));
       } else {
         tokens(q.text, line);
         line.appendChild(el("em", "", "=")); line.appendChild(slot);
@@ -467,7 +469,7 @@ export function createSolve({ getStage, onDone, onPhase, onVersus }) {
   function right() {
     const q = S.q, t = now(), dt = Math.max(0, t - S.qStart);
     const clean = S.misses === 0 && !S.hinted;
-    try { if (!S.noLearn) learn.record(q.key, Math.round(dt), S.misses + (S.hinted ? 1 : 0), q.text); } catch (e) { console.warn(e); }
+    try { if (!S.noLearn) learn.record(q.key, Math.round(dt), S.misses, q.text, { hinted: S.hinted, first: !!S.puzzle.first }); } catch (e) { console.warn(e); }
     logAnswer(q, dt);
     const quick = dt <= S.chainMs && clean;
     if (quick) S.chain++; else if (S.chain) breakChain(false);
@@ -934,14 +936,14 @@ export function createSolve({ getStage, onDone, onPhase, onVersus }) {
     const worst = new Map();
     S.log.forEach((e, i) => {
       const t = Math.max(0, e.ms - (i === 0 ? GO_REACTION_MS : 0));
-      const bad = e.wrong > 0 || e.hinted || e.timedOut;
-      if (!bad && t <= slowMs) return;
+      const bad = e.wrong > 0 || e.timedOut;            // a hint the game offered is never called a slip
+      if (!bad && !e.hinted && t <= slowMs) return;
       const had = worst.get(e.key);
-      if (!had || t > had.ms) worst.set(e.key, { key: e.key, label: e.label, ms: t, wrong: (had ? had.wrong : 0) + (bad ? Math.max(1, e.wrong) : 0) });
-      else if (bad) had.wrong += Math.max(1, e.wrong);
+      if (!had || t > had.ms) worst.set(e.key, { key: e.key, label: e.label, ms: t, wrong: (had ? had.wrong : 0) + (bad ? Math.max(1, e.wrong) : 0), hinted: !!e.hinted || !!(had && had.hinted) });
+      else { if (bad) had.wrong += Math.max(1, e.wrong); had.hinted = had.hinted || !!e.hinted; }
     });
     const slowAll = [...worst.values()].sort((a, b) => (b.wrong > 0) - (a.wrong > 0) || b.ms - a.ms)
-      .map((f) => ({ ...f, note: (f.ms / 1000).toFixed(1) + " s" + (f.wrong ? " · slip" : ""), text: f.label + " took " + (f.ms / 1000).toFixed(1) + " s" }));
+      .map((f) => ({ ...f, note: (f.ms / 1000).toFixed(1) + " s" + (f.wrong ? " · slip" : f.hinted ? " · hint" : ""), text: f.label + " took " + (f.ms / 1000).toFixed(1) + " s" }));
     const slow = slowAll.slice(0, 3);
     // "Fix these": missed first, then the slow ones. Empty when nothing was missed or slow.
     const fixKeys = [];

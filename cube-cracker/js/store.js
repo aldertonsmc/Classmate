@@ -175,7 +175,7 @@ function sanitise(raw) {
 function starsIn(d) {
   let n = 0;
   for (const p of PUZZLES) { const s = d.puzzles[p.id]; if (s) n += s.stars || 0; }
-  return n;
+  return n + (d.puzzles[FIRST.id] && d.puzzles[FIRST.id].best ? 1 : 0);
 }
 /** Add to the owned lists whatever the player's stars and best streak now pay for. Returns the new ones. */
 function ownNow(d) {
@@ -352,6 +352,7 @@ export function starsFor(puzzle, value) {
     return stars;
   }
   if (!(value > 0)) return 0;
+  if (p.first) return 1;            // the welcome cube: one star, whatever the time
   return 1 + (value <= p.stars[1] ? 1 : 0) + (value <= p.stars[2] ? 1 : 0);
 }
 
@@ -410,7 +411,7 @@ export function shelfStars(shelf) {
 export function totalStars() {
   let n = 0;
   for (const p of PUZZLES) n += puzzleStats(p.id).stars;
-  return n;
+  return n + (puzzleStats(FIRST.id).best ? 1 : 0);
 }
 
 // ------------------------------------------------------------------------------------------------

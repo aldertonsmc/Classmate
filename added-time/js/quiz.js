@@ -81,4 +81,56 @@
     }
   }
   WR.Quiz = Quiz;
+
+  /* How to work it out: one short line shown under the answer after a miss, or "" when the explanation already says how.
+     It is read from the question itself, so a question saved from an earlier day gets one too. */
+  const val = (s) => Number(String(s).replace(/,/g, "").replace("−", "-"));
+  const big = (n) => (n >= 1000 ? n.toLocaleString("en-GB") : String(Number(n.toFixed(3))));
+  const PLACES = { "10": ["ones", 1], "100": ["tens", 10], "1,000": ["hundreds", 100], "10,000": ["thousands", 1000], "100,000": ["ten thousands", 10000], "1,000,000": ["hundred thousands", 100000],
+    "whole number": ["tenths", 0.1], "1 decimal place": ["hundredths", 0.01], "2 decimal places": ["thousandths", 0.001] };
+  const WORTH = { 1: "ones", 10: "tens", 100: "hundreds", 1000: "thousands", 10000: "ten thousands" };
+  // the jumps up from a to a round total: 3,690 goes 10, 300, 6,000 to reach 10,000
+  function jumps(a, total) {
+    const k = 1000; let n = Math.round(a * k); const end = Math.round(total * k), out = [];
+    for (let p = 1; n < end && p <= end; p *= 10) { const to = Math.min(end, Math.ceil(n / (p * 10)) * p * 10); if (to > n) { out.push((to - n) / k); n = to; } }
+    return out;
+  }
+  function times(t, n) {
+    const p = t * n;
+    if (n === 1) return `One ${t} is ${t}`;
+    if (n === 2) return `Double ${t} is ${p}`;
+    if (n === 3) return `Double ${t} is ${2 * t}, and one more ${t} is ${p}`;
+    if (n === 4) return `Double ${t} is ${2 * t}, and double again is ${p}`;
+    if (n === 5) return `10 × ${t} = ${10 * t}, and half of that is ${p}`;
+    if (n === 6) return `5 × ${t} = ${5 * t}, and one more ${t} is ${p}`;
+    if (n === 7) return `5 × ${t} = ${5 * t} and 2 × ${t} = ${2 * t}. Add them`;
+    if (n === 8) return `4 × ${t} = ${4 * t}, and double that is ${p}`;
+    if (n === 9) return `10 × ${t} = ${10 * t}, take away one ${t}`;
+    if (n === 10) return `${t} tens are ${p}`;
+    return `10 × ${t} = ${10 * t} and ${n - 10} × ${t} = ${(n - 10) * t}. Add them`;
+  }
+  WR.method = function (q) {
+    const t = q.text || ""; let m;
+    if ((m = /^Round ([\d.,]+) to (?:the nearest )?(.+)$/.exec(t)) && PLACES[m[2]]) {
+      const [name, unit] = PLACES[m[2]], n = val(m[1]), d = Math.floor(Math.round((n / unit) * 1000) / 1000) % 10;
+      return `Look at the ${name}: ${d} ${d === 5 ? "rounds up" : d > 5 ? "is 5 or more, so round up" : "is under 5, so round down"}`;
+    }
+    if ((m = /^Which number rounds to ([\d,]+)\? \(nearest ([\d,]+)\)$/.exec(t))) { const n = val(m[1]), u = val(m[2]); return `${big(n - u / 2)} up to ${big(n + u / 2 - 1)} all round to ${m[1]}`; }
+    if ((m = /^([\d.,]+) \+ \? = ([\d.,]+)$/.exec(t)) || (m = /^([\d.,]+) − ([\d.,]+) = \?$/.exec(t))) {
+      const plus = t.includes("+"), a = val(plus ? m[1] : m[2]), total = val(plus ? m[2] : m[1]);
+      if (!(total > a) || !/^10*$/.test(String(total)) && total !== 20) return "";
+      const j = jumps(a, total);
+      return j.length > 1 ? `Count up from ${big(a)}: add ${j.map(big).join(", then ")}` : `${big(a)} needs ${big(total - a)} more to make ${big(total)}`;
+    }
+    if (!t.includes("%") && (m = /^(\d+) × (\d+) = (\d+)$/.exec(q.explain || "")) && +m[1] <= 12 && +m[2] <= 12) return /×.*= \?$/.test(t) ? times(+m[1], +m[2]) : `Count in ${m[1]}s until you reach ${m[3]}`;
+    if ((m = /^(\d+) ÷ (\d+) = (\d+)$/.exec(q.explain || "")) && +m[2] <= 12) return /^\?/.test(t) ? `Turn it round: ${m[2]} × ${m[3]} = ${m[1]}` : / of /.test(t) ? `Share ${m[1]} into ${m[2]} equal parts` : `How many ${m[2]}s make ${m[1]}? ${m[2]} × ${m[3]} = ${m[1]}`;
+    if ((m = /^([\d,.]+) ([×÷]) (10+) = \?$/.exec(t)) && !String(q.answer).includes("/")) { const z = m[3].length - 1; return `Every digit moves ${z} ${z === 1 ? "place" : "places"} to the ${m[2] === "×" ? "left" : "right"}`; }
+    if ((m = /^([\d,]+) (more|less) than ([\d,]+)$/.exec(t)) && WORTH[val(m[1])]) return `${m[2] === "more" ? "Add 1 to" : "Take 1 from"} the ${WORTH[val(m[1])]}`;
+    if ((m = /^What is the (\d) worth in/.exec(t))) { const w = val(q.answer) / +m[1]; return WORTH[w] ? `The ${m[1]} is in the ${WORTH[w]} place` : ""; }
+    if ((m = /^([IVXLC]+) = \? \(Roman/.exec(t))) {
+      const one = { I: 1, V: 5, X: 10, L: 50, C: 100 }, parts = m[1].match(/IV|IX|XL|XC|X+|I+|V|L|C+/g), worth = (p) => (p.length === 2 && one[p[0]] < one[p[1]] ? one[p[1]] - one[p[0]] : p.length * one[p[0]]);
+      return parts.length > 1 ? parts.map((p) => `${p} is ${worth(p)}`).join(", ") : "";
+    }
+    return "";
+  };
 })();

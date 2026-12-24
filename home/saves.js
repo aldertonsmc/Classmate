@@ -42,9 +42,9 @@
   function parse(raw) { if (typeof raw !== "string" || !raw) return null; try { var v = JSON.parse(raw); return isObj(v) ? v : null; } catch (e) { return null; } }
 
   // ---------------------------------------------------------------- Cube Cracker ("cubecracker.v1")
-  // Stars: real, 0 to 3 per puzzle, stored per puzzle (and worked out again by the game from the bests). 21 puzzles = 63.
-  // "first" (the welcome cube), "fix" and the Daily are not on the shelf and do not count, as in the game's totalStars().
-  var CUBE = [["warm", "2, 5 and 10 warm-up"], ["t3", "3 times table"], ["t4", "4 times table"], ["t8", "8 times table"], ["mix348", "3, 4 and 8 mix"], ["t6", "6 times table"], ["t7", "7 times table"], ["t9", "9 times table"], ["t11", "11 times table"], ["t12", "12 times table"], ["all", "All the tables"], ["check", "Tables Check"], ["square", "Square numbers"], ["cube", "Cube numbers"], ["prime20", "Primes to 20"], ["prime100", "Primes to 100"], ["factor", "Factor pairs"], ["tens", "10, 100 and 1,000"], ["order", "BODMAS"], ["hcflcm", "HCF and LCM"], ["mean", "Find the mean"]];
+  // Stars: real, 0 to 3 per puzzle, stored per puzzle (and worked out again by the game from the bests). 24 puzzles = 72, and the welcome
+  // cube ("first") is worth 1 more. "fix" and the Daily do not count, as in the game's totalStars().
+  var CUBE = [["warm", "2, 5 and 10 warm-up"], ["t3", "3 times table"], ["t4", "4 times table"], ["t8", "8 times table"], ["mix348", "3, 4 and 8 mix"], ["t6", "6 times table"], ["t7", "7 times table"], ["t9", "9 times table"], ["t11", "11 times table"], ["t12", "12 times table"], ["all", "All the tables"], ["check", "Tables Check"], ["square", "Square numbers"], ["cube", "Cube numbers"], ["prime20", "Primes to 20"], ["prime100", "Primes to 100"], ["factor", "Factor pairs"], ["tens", "10, 100 and 1,000"], ["order", "BODMAS"], ["hcflcm", "HCF and LCM"], ["percent", "Percentages"], ["fracof", "Fractions of an amount"], ["algebra", "Find n"], ["mean", "Find the mean"]];
   function cubeTime(ms) { // cut to hundredths, like the game's timer: 12340 -> "12.34", 62340 -> "1:02.34"
     var h = Math.floor(ms / 10), s = Math.floor(h / 100);
     return s < 60 ? s + "." + two(h % 100) : Math.floor(s / 60) + ":" + two(s % 60) + "." + two(h % 100);
@@ -53,7 +53,7 @@
   var cubeCracker = guard(function (save) {
     var out = blank(), d = obj(save), puzzles = obj(d.puzzles), prof = obj(d.profile), daily = obj(d.daily), facts = obj(d.facts);
     var solves = 0, cracked = 0, fastest = null, last = null;
-    out.starsMax = CUBE.length * 3;
+    out.starsMax = CUBE.length * 3 + 1;
     out.name = text(prof.name, 12); out.year = yearOf(prof.year);
     CUBE.forEach(function (row) {
       var p = obj(puzzles[row[0]]), best = pos(p.best), score = num(p.bestScore), stars = Math.min(3, int(p.stars));
@@ -67,7 +67,7 @@
       if (pos(p.bestAo5)) out.records.push(cubeRec(row[1], p.bestAo5, { detail: "Average of 5" }));
     });
     var first = obj(puzzles.first);
-    solves += int(first.count);
+    solves += int(first.count); if (pos(first.best)) out.stars += 1;
     arr(first.solves).forEach(function (s) { last = later(last, isoDay(obj(s).date)); });
     last = later(last, isoDay(daily.date));
     var answers = 0, wrong = 0, seen = 0, tricky = [];
@@ -76,8 +76,7 @@
       seen++; answers += n; wrong += Math.min(n, int(f.wrong)); last = later(last, iso(f.lastSeen));
       if (pos(f.miss) && /^\d{1,2}x\d{1,2}$/.test(k)) tricky.push({ k: k.replace("x", " × "), miss: f.miss });
     });
-    // The welcome cube is not on the shelf and wins no stars (the game's own star total leaves it out), but it is a real
-    // solve the game celebrated, so it is a record.
+    // The welcome cube is not on the shelf, but it is a real solve the game celebrated, so it is a record.
     if (pos(first.best)) out.records.push(cubeRec("First cube", first.best));
     if (int(daily.bestStreak)) out.records.push(rec("Best daily streak", int(daily.bestStreak), int(daily.bestStreak) === 1 ? "day" : "days"));
     if (pos(daily.ms) && isoDay(daily.date)) out.records.push(cubeRec("Latest Daily Scramble", daily.ms));

@@ -12,6 +12,7 @@
   const url = (n) => (ready() ? at(n) : (ownKey === key() && own[n]) || "");
   function paint() {
     for (const [k, f] of Object.entries(FILES)) { const u = url(f); document.documentElement.style.setProperty("--art-" + k, u ? `url("${u}")` : "none"); }
+    document.documentElement.classList.toggle("photos", Object.values(FILES).some((f) => !url(f))); // still being taken
   }
   // drawn pictures are kept on the device, one set, for the player they show
   const db = (how, run) => new Promise((ok) => {

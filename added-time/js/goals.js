@@ -139,18 +139,35 @@
 
   // ----- opening the years -----
   const touched = (year) => WR.YEARS[year].packs.concat(WR.YEARS[year].tables).some((p) => ways(p).some((m) => saved(p.id)[WR.MODES[m].key].hist.length));
+  // The player's own school year, from the Classmate home screen or from setup here: every year up to it is open from the
+  // start, so nobody has to play younger children's maths first. Going up beyond it is still the league's reward.
+  function ownYear() {
+    const mine = WR.store.data.player.year;
+    let home = 0;
+    try { home = JSON.parse(localStorage.getItem("classmate.v1")).player.year; } catch (e) {}
+    return years.includes(home) ? home : years.includes(mine) ? mine : 0;
+  }
+  function openOwn() {
+    const d = WR.store.data, own = ownYear();
+    d.open = d.open || {};
+    if (!own || d.own === own) return;
+    years.forEach((y) => { if (y <= own && !isOpen(y)) d.open[y] = Date.now(); });
+    // start there, unless he is already part of the way through a season
+    if (own > d.year ? !touched(d.year) : !d.own && !years.some(touched)) d.year = own;
+    d.own = own; WR.store.save();
+  }
   const isOpen = (year) => year === years[0] || !!(WR.store.data.open && WR.store.data.open[year]);
   const newest = () => years.filter(isOpen).pop();
   // Opens any year he has earned, and any he had already played before years were locked. Once open, a year stays open,
   // even if the numbers above change. Returns the years that have just opened.
   function settle() {
     const d = WR.store.data, just = [];
-    d.open = d.open || {};
+    openOwn();
     for (const y of years) if (!isOpen(y) && ((isOpen(y - 1) && league(y - 1).up) || touched(y))) { d.open[y] = Date.now(); just.push(y); }
     if (!isOpen(d.year)) d.year = newest();
     if (just.length) WR.store.save();
     return just;
   }
 
-  WR.Goals = { years, goals, timed, starsFor, exercise, ways, fixtures, league, placeFor, nextFixture, cup, tie, card, allStars, isOpen, newest, settle, STARS, TARGET: 80 };
+  WR.Goals = { years, goals, timed, starsFor, exercise, ways, fixtures, league, placeFor, nextFixture, cup, tie, card, allStars, isOpen, newest, ownYear, settle, STARS, TARGET: 80 };
 })();

@@ -281,7 +281,7 @@
     show($("btnShare"), timed ? r.finished : r.score > 0);
     const missed = $("resMissed"); missed.textContent = ""; show(missed, r.missed.length > 0);
     if (r.missed.length) {
-      const ul = el("ul"); r.missed.slice(0, 6).forEach((m) => { const li = el("li"); WR.rich(li, m.explain); ul.append(li); });
+      const ul = el("ul"); r.missed.slice(0, 6).forEach((m) => { const li = el("li"); WR.rich(li, m.explain); const how = WR.method(m); if (how) li.append(el("small", "", how)); ul.append(li); });
       missed.append(el("b", "", "Ones to practise"), ul);
     }
     // what comes next: a big moment if there is one, otherwise the table
