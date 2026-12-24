@@ -8,15 +8,18 @@ const rnd = Math.random;
 // 2x2 atlas: 0 = dust puff A, 1 = dust puff B, 2 = dirt clod, 3 = soft glow. RGB = shading, A = density.
 function particleAtlas() {
   const S = 256, cv = document.createElement('canvas'); cv.width = cv.height = S * 2; const g = cv.getContext('2d');
+  // noise-eroded puff: a warped radial falloff times fbm, so the shader can eat it away from the thin parts as it ages
   const puff = (ox, oy, seed) => {
-    let s = seed; const r = () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
-    { const cx = ox + S / 2, cy = oy + S / 2, bg = g.createRadialGradient(cx, cy, 0, cx, cy, S * 0.46); bg.addColorStop(0, 'rgba(232,232,232,0.5)'); bg.addColorStop(0.5, 'rgba(226,226,226,0.26)'); bg.addColorStop(1, 'rgba(220,220,220,0)'); g.fillStyle = bg; g.fillRect(ox, oy, S, S); }
-    for (let i = 0; i < 34; i++) {
-      const a = r() * 6.283, d = Math.pow(r(), 0.6) * S * 0.3, x = ox + S / 2 + Math.cos(a) * d, y = oy + S / 2 + Math.sin(a) * d * 0.85, rad = S * (0.07 + r() * 0.12) * (1.25 - d / (S * 0.3) * 0.5);
-      const lit = 205 + ((S / 2 - (y - oy)) / S) * 80 + ((S / 2 - (x - ox)) / S) * 50 | 0, c = Math.max(140, Math.min(255, lit));
-      const gr = g.createRadialGradient(x, y, 0, x, y, rad); gr.addColorStop(0, `rgba(${c},${c},${c},0.22)`); gr.addColorStop(0.5, `rgba(${c},${c},${c},0.09)`); gr.addColorStop(1, `rgba(${c},${c},${c},0)`);
-      g.save(); g.beginPath(); g.rect(ox, oy, S, S); g.clip(); g.fillStyle = gr; g.fillRect(x - rad, y - rad, rad * 2, rad * 2); g.restore();
+    const h = (x, y) => { let n = (x * 374761393 + y * 668265263 + seed * 1442695041) | 0; n = Math.imul(n ^ (n >>> 13), 1274126177); return ((n ^ (n >>> 16)) >>> 0) / 4294967296; };
+    const vn = (x, y) => { const xi = Math.floor(x), yi = Math.floor(y), fx = x - xi, fy = y - yi, u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy); return (h(xi, yi) * (1 - u) + h(xi + 1, yi) * u) * (1 - v) + (h(xi, yi + 1) * (1 - u) + h(xi + 1, yi + 1) * u) * v; };
+    const fbm = (x, y) => vn(x, y) * 0.5 + vn(x * 2.03 + 7, y * 2.03 + 3) * 0.27 + vn(x * 4.1 + 13, y * 4.1 + 17) * 0.15 + vn(x * 8.3 + 5, y * 8.3 + 29) * 0.08;
+    const im = g.createImageData(S, S), d = im.data;
+    for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+      const u = x / S, v = y / S, wx = (fbm(u * 3 + 20, v * 3) - 0.5) * 0.3, wy = (fbm(u * 3, v * 3 + 40) - 0.5) * 0.3, dx = (u - 0.5 + wx) * 2, dy = (v - 0.5 + wy) * 2, r = Math.hypot(dx, dy);
+      const fall = Math.max(0, 1 - r * 1.08), n = fbm(u * 5.5, v * 5.5), a = Math.min(1, Math.max(0, fall * fall * (3 - 2 * fall) * (0.25 + 1.5 * n))), k = (y * S + x) * 4, c = 215 + 40 * n;
+      d[k] = d[k + 1] = d[k + 2] = c; d[k + 3] = a * 255;
     }
+    g.putImageData(im, ox, oy);
   };
   puff(0, S, 7); puff(S, S, 131);                       // bottom row of the canvas = atlas row 0
   // clod: a chunky irregular polygon with a lit top edge
@@ -31,25 +34,27 @@ function particleAtlas() {
 
 export function createFx(scene, renderer, { tier = 2, hdr = true } = {}) {
   const lum = hdr ? 1 : 0.5;                                   // without the post chain the built-in tone curve runs per sprite: keep dust from glowing
-  const N = tier >= 2 ? 1100 : tier === 1 ? 700 : 380;
-  const trailEvery = tier >= 2 ? 1 : tier === 1 ? 2 : 3, clodMul = tier >= 2 ? 3 : tier === 1 ? 2 : 1;
+  const N = tier >= 2 ? 1500 : tier === 1 ? 900 : 440;
+  const TRAIL_GAP = tier >= 2 ? 0.42 : tier === 1 ? 0.62 : 0.95, TRAIL_LIFE = tier >= 1 ? 2.6 : 1.8, trailEvery = tier >= 2 ? 1 : tier === 1 ? 2 : 3, clodMul = tier >= 2 ? 3 : tier === 1 ? 2 : 1;
   const base = new THREE.PlaneGeometry(1, 1), geo = new THREE.InstancedBufferGeometry();
   geo.index = base.index; geo.setAttribute('position', base.attributes.position); geo.setAttribute('uv', base.attributes.uv);
-  const iPos = new Float32Array(N * 3), iSR = new Float32Array(N * 4), iCol = new Float32Array(N * 4);
-  const aPos = new THREE.InstancedBufferAttribute(iPos, 3), aSR = new THREE.InstancedBufferAttribute(iSR, 4), aCol = new THREE.InstancedBufferAttribute(iCol, 4);
-  for (const a of [aPos, aSR, aCol]) a.setUsage(THREE.DynamicDrawUsage);
-  geo.setAttribute('iPos', aPos); geo.setAttribute('iSR', aSR); geo.setAttribute('iCol', aCol); geo.instanceCount = N;
+  const iPos = new Float32Array(N * 3), iSR = new Float32Array(N * 4), iCol = new Float32Array(N * 4), iAge = new Float32Array(N).fill(-1);
+  const aPos = new THREE.InstancedBufferAttribute(iPos, 3), aSR = new THREE.InstancedBufferAttribute(iSR, 4), aCol = new THREE.InstancedBufferAttribute(iCol, 4), aAge = new THREE.InstancedBufferAttribute(iAge, 1);
+  for (const a of [aPos, aSR, aCol, aAge]) a.setUsage(THREE.DynamicDrawUsage);
+  geo.setAttribute('iPos', aPos); geo.setAttribute('iSR', aSR); geo.setAttribute('iCol', aCol); geo.setAttribute('iAge', aAge); geo.instanceCount = N;
   const atlas = particleAtlas();
   const mat = new THREE.ShaderMaterial({
-    uniforms: { map: { value: atlas } }, transparent: true, depthWrite: false, toneMapped: true,
+    uniforms: { map: { value: atlas }, sunS: { value: new THREE.Vector2(-0.72, 0.6) } }, transparent: true, depthWrite: false, toneMapped: true,
     blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
-    vertexShader: `attribute vec3 iPos; attribute vec4 iSR; attribute vec4 iCol; varying vec2 vUv; varying vec4 vCol; varying float vAdd;
+    vertexShader: `attribute vec3 iPos; attribute vec4 iSR; attribute vec4 iCol; attribute float iAge; varying vec2 vUv; varying vec4 vCol; varying float vAdd; varying vec3 vQ;
       void main(){ vec4 mv = viewMatrix * vec4(iPos, 1.0); float fr = floor(iSR.z + 0.5); float add = step(3.5, fr); fr -= add * 4.0;
-        float c = cos(iSR.y), s = sin(iSR.y); vec2 p = position.xy * iSR.x; p.x *= iSR.w; p = vec2(c * p.x - s * p.y, s * p.x + c * p.y); mv.xy += p;
+        float c = cos(iSR.y), s = sin(iSR.y); vec2 p = position.xy * iSR.x; p.x *= iSR.w; p = vec2(c * p.x - s * p.y, s * p.x + c * p.y); mv.xy += p; vQ = vec3(p / max(iSR.x, 1e-4), iAge);
         gl_Position = projectionMatrix * mv; vUv = (uv + vec2(mod(fr, 2.0), floor(fr * 0.5))) * 0.5; vCol = iCol; vAdd = add; }`,
-    fragmentShader: `uniform sampler2D map; varying vec2 vUv; varying vec4 vCol; varying float vAdd;
-      void main(){ vec4 t = texture2D(map, vUv); float a = t.a * vCol.a; if (a < 0.003) discard;
-        gl_FragColor = vec4(vCol.rgb * t.rgb * a, a * (1.0 - vAdd));
+    fragmentShader: `uniform sampler2D map; uniform vec2 sunS; varying vec2 vUv; varying vec4 vCol; varying float vAdd; varying vec3 vQ;
+      void main(){ vec4 t = texture2D(map, vUv); float dustK = step(0.0, vQ.z), er = max(vQ.z, 0.0) * 0.5;
+        float a = mix(t.a, smoothstep(er, er + 0.62, t.a), dustK) * vCol.a; if (a < 0.003) discard;
+        float sh = 1.0 + dustK * (dot(vQ.xy, sunS) * 0.9 + (t.a - 0.5) * 0.25);            // lit from the sun side, thin edges a touch darker
+        gl_FragColor = vec4(vCol.rgb * t.rgb * sh * a, a * (1.0 - vAdd));
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
@@ -64,18 +69,19 @@ export function createFx(scene, renderer, { tier = 2, hdr = true } = {}) {
     iPos[i * 3] = x; iPos[i * 3 + 1] = y; iPos[i * 3 + 2] = z; vel[i * 3] = vx; vel[i * 3 + 1] = vy; vel[i * 3 + 2] = vz;
     iSR[i * 4] = size; iSR[i * 4 + 1] = rnd() * 6.283; iSR[i * 4 + 2] = frame; iSR[i * 4 + 3] = stretch;
     iCol[i * 4] = r; iCol[i * 4 + 1] = g; iCol[i * 4 + 2] = b; iCol[i * 4 + 3] = 0;
-    kind[i] = k; life[i] = max[i] = lifeS; grow[i] = gr; alpha[i] = a; drag[i] = dr; rotv[i] = (rnd() - 0.5) * (k === 1 ? 14 : 0.7);
+    iAge[i] = k === 0 ? 0 : -1; kind[i] = k; life[i] = max[i] = lifeS; grow[i] = gr; alpha[i] = a; drag[i] = dr; rotv[i] = (rnd() - 0.5) * (k === 1 ? 14 : 0.7);
     if (stretch > 2) { iSR[i * 4 + 1] = 0; rotv[i] = 0; }
+    if (k === 1) { iSR[i * 4 + 1] = Math.atan2(vy, vx); rotv[i] = 0; }
   }
   // sunlit dust is a warm peach, a little over 1.0 so the bloom catches the thick parts
   let DC = [1.2, 0.7, 0.4], CC = [0.82, 0.27, 0.09];
   const dustCol = () => { const j = (0.88 + rnd() * 0.24) * lum; return [DC[0] * j, DC[1] * j, DC[2] * j]; };
   const clodCol = () => { const j = 0.7 + rnd() * 0.7; return [CC[0] * j, CC[1] * j, CC[2] * j]; };
-  function dust(x, y, z, vx, vy, size, lifeS, a, gr, dr = 1.6) { const c = dustCol(); spawn(0, x + (rnd() - 0.5) * 0.3, y + rnd() * 0.15, z + (rnd() - 0.5) * 0.5, vx, vy, (rnd() - 0.5) * 0.7, size, lifeS, a, c[0], c[1], c[2], rnd() < 0.5 ? 0 : 1, gr, dr); }
-  function clod(x, y, z, vx, vy, big = 1) { const c = clodCol(); spawn(1, x + (rnd() - 0.5) * 0.2, y + rnd() * 0.1, z + (rnd() - 0.5) * 0.35, vx, vy, (rnd() - 0.5) * 3.2, (0.07 + rnd() * rnd() * 0.17) * big, 1.6, 1, c[0], c[1], c[2], 2, 0, 0.25, 0.7 + rnd() * 0.6); }
+  function dust(x, y, z, vx, vy, size, lifeS, a, gr, dr = 1.6, dark = 0) { const c = dustCol(); if (dark) { const j = lum * (0.8 + rnd() * 0.3); c[0] += (CC[0] * j - c[0]) * dark; c[1] += (CC[1] * j - c[1]) * dark; c[2] += (CC[2] * j - c[2]) * dark; } spawn(0, x + (rnd() - 0.5) * 0.3, y + rnd() * 0.15, z + (rnd() - 0.5) * 0.5, vx, vy, (rnd() - 0.5) * 0.7, size, lifeS, a, c[0], c[1], c[2], rnd() < 0.5 ? 0 : 1, gr, dr); }
+  function clod(x, y, z, vx, vy, big = 1) { const c = clodCol(); spawn(1, x + (rnd() - 0.5) * 0.2, y + rnd() * 0.1, z + (rnd() - 0.5) * 0.35, vx, vy, (rnd() - 0.5) * 3.2, (0.045 + rnd() * rnd() * 0.11) * big, 1.6, 1, c[0], c[1], c[2], 2, 0, 0.25, 1.5 + rnd() * 1.1); }
 
   const lanes = new Map(); let lips = [], trackLen = 0;
-  const lane = z => { const k = Math.round(z * 4); let l = lanes.get(k); if (!l) lanes.set(k, l = { n: 0, t: -9, x: 0, y: 0, z, vx: 0, vy: 0, live: false }); return l; };
+  const lane = z => { const k = Math.round(z * 4); let l = lanes.get(k); if (!l) lanes.set(k, l = { n: 0, acc: 0, t: -9, x: 0, y: 0, z, vx: 0, vy: 0, live: false }); return l; };
 
   function emit(type, x, y, z, vx, vy, n = 1, power = 1) {
     if (type === 'dust') {
@@ -86,14 +92,17 @@ export function createFx(scene, renderer, { tier = 2, hdr = true } = {}) {
         for (let i = 0; i < m * clodMul / 2; i++) clod(x, y, z, vx * 0.5 + (rnd() - 0.5) * 7, 2 + rnd() * 4.5 * power);
         return;
       }
-      const l = lane(z); l.n++;
-      if (l.n % trailEvery) return;
-      // the hanging trail: big, slow, long-lived
-      dust(x - 0.1 + (rnd() - 0.5) * 0.5, y + 0.2 + rnd() * 0.25, z, vx + 0.4 + (rnd() - 0.5) * 1.2, 0.4 + rnd() * 0.8, (0.85 + rnd() * 0.4) * power, 2.4 + rnd() * 1.4, (0.15 + rnd() * 0.08) * (trailEvery > 1 ? 1.3 : 1), 0.9 + rnd() * 0.7, 1.2);
+      // the hanging trail: one continuous billow. Puffs are laid every `gap` metres of travel (not per frame), big enough to overlap three deep
+      const l = lane(z), gap = TRAIL_GAP * Math.max(1, power * 0.9), dx = x - (l.tx ?? x), dy = y - (l.ty ?? y), dist = Math.hypot(dx, dy), fresh = time - (l.tt ?? -9) < 0.3 && dist < 6; l.tt = time;
+      if (!fresh) { l.tx = x; l.ty = y; l.acc = gap; }
+      l.acc = (l.acc || 0) + dist; 
+      while (l.acc >= gap) { l.acc -= gap; const f = dist > 1e-3 ? 1 - Math.min(1, Math.max(0, l.acc / dist)) : 1, px = (l.tx ?? x) + dx * f, py = (l.ty ?? y) + dy * f;
+        dust(px + (rnd() - 0.5) * 0.25, py + 0.18 + rnd() * 0.22, z, vx + 0.3 + (rnd() - 0.5) * 0.9, 0.35 + rnd() * 0.7, (1.0 + rnd() * 0.45) * Math.min(1.5, power), TRAIL_LIFE * (0.8 + rnd() * 0.5), 0.17 + rnd() * 0.06, 1.0 + rnd() * 0.7, 1.2); }
+      l.tx = x; l.ty = y;
     } else if (type === 'roost') {
       const l = lane(z); l.t = time; l.x = x; l.y = y; l.vx = vx; l.vy = vy; l.live = true;
-      for (let i = 0; i < n * clodMul; i++) { const sp = 0.45 + rnd() * 0.95, an = (rnd() - 0.5) * 0.5, c = Math.cos(an), s = Math.sin(an); clod(x, y, z, (vx * c - vy * s) * sp, (vx * s + vy * c) * sp + rnd() * 1.5); }
-      if (tier >= 1 || (l.n & 1)) { const sp = 0.35 + rnd() * 0.45; dust(x, y + 0.05, z, vx * sp, vy * sp, 0.42, 0.7 + rnd() * 0.5, 0.4, 2.6, 2.0); }
+      for (let i = 0; i < n * clodMul + 1; i++) { const sp = 0.4 + rnd() * 1.1, an = (rnd() - 0.5) * 0.85 + 0.12, c = Math.cos(an), s = Math.sin(an); clod(x, y, z, (vx * c - vy * s) * sp, (vx * s + vy * c) * sp + rnd() * 1.5); }
+      l.n = (l.n || 0) + 1; if (tier >= 1 || (l.n & 1)) { const sp = 0.3 + rnd() * 0.5; dust(x, y + 0.05, z, vx * sp, vy * sp + 0.4, 0.5, 0.7 + rnd() * 0.5, 0.2, 2.8, 2.0, 0.45); if (n > 1) dust(x - 0.3, y + 0.3, z, vx * sp * 1.4, vy * sp * 1.3, 0.7, 0.9 + rnd() * 0.4, 0.16, 3.0, 1.8, 0.3); }
     } else if (type === 'spark') {                           // nitro flame: blue-white core that cools to orange; it rides along with the bike
       const l = lane(z), gap = time - (l.st || -9); if (gap > 0.004 && gap < 0.2) l.sv = Math.max(0, Math.min(45, (x - l.sx) / gap)); else if (gap >= 0.2) l.sv = 0; l.st = time; l.sx = x; const bv = l.sv || 0;
       for (let i = 0; i < n; i++) {
@@ -134,17 +143,17 @@ export function createFx(scene, renderer, { tier = 2, hdr = true } = {}) {
       iPos[i3] += vel[i3] * dt; iPos[i3 + 1] += vel[i3 + 1] * dt; iPos[i3 + 2] += vel[i3 + 2] * dt; iSR[i4 + 1] += rotv[i] * dt;
       const d = Math.max(0, 1 - drag[i] * dt);
       if (k === 1) {
-        vel[i3] *= d; vel[i3 + 1] -= 15 * dt; iCol[i4 + 3] = Math.min(1, u * 6);
+        vel[i3] *= d; vel[i3 + 1] -= 15 * dt; iCol[i4 + 3] = Math.min(1, u * 6); iSR[i4 + 1] = Math.atan2(vel[i3 + 1], vel[i3]);
         if (track && vel[i3 + 1] < 0 && iPos[i3 + 1] < track.heightAt(iPos[i3]) + 0.03) { life[i] = 0; iCol[i4 + 3] = 0; iSR[i4] = 0; if (tier >= 1 && rnd() < 0.22) dust(iPos[i3], iPos[i3 + 1], iPos[i3 + 2], vel[i3] * 0.15, 0.3, 0.22, 0.6, 0.22, 1.2, 2); }
       } else if (k === 2) {
         vel[i3] *= d; vel[i3 + 1] *= d; iSR[i4] = Math.max(0.02, iSR[i4] + grow[i] * dt); iCol[i4 + 3] = alpha[i] * u * u;
         if (iCol[i4 + 2] > 0.6) { iCol[i4] += dt * 7; iCol[i4 + 2] -= dt * 9; }          // blue core cools towards orange
       } else {
-        vel[i3] *= d; vel[i3 + 1] = vel[i3 + 1] * d + 0.12 * dt; vel[i3 + 2] *= d; iSR[i4] += grow[i] * dt * (0.35 + 0.65 * u);
-        iCol[i4 + 3] = alpha[i] * Math.min(1, (1 - u) * 9) * Math.pow(u, 0.8);
+        vel[i3] *= d; vel[i3 + 1] = vel[i3 + 1] * d + 0.22 * dt; vel[i3 + 2] *= d; iSR[i4] += grow[i] * dt * (0.35 + 0.65 * u); iAge[i] = 1 - u;
+        iCol[i4 + 3] = alpha[i] * Math.min(1, (1 - u) * 7) * Math.min(1, u * 1.6);
       }
     }
-    aPos.needsUpdate = true; aSR.needsUpdate = true; aCol.needsUpdate = true;
+    aPos.needsUpdate = true; aSR.needsUpdate = true; aCol.needsUpdate = true; aAge.needsUpdate = true;
     sMat.opacity += ((nitro ? 0.42 : 0) - sMat.opacity) * Math.min(1, dt * 7);
     streaks.visible = sMat.opacity > 0.02;
     if (streaks.visible) {
@@ -179,7 +188,7 @@ export function createPost(renderer, { tier = 2 } = {}) {
   if (!ok) return { ok: false, render() {}, uniforms: null, dispose() {} };
   const bloomOn = tier >= 2;
   const mk = (samples, depth) => new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, format: THREE.RGBAFormat, depthBuffer: depth, stencilBuffer: false, samples, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false });
-  const rtScene = mk(tier >= 2 ? 4 : 0, true), levels = bloomOn ? [mk(0, false), mk(0, false), mk(0, false)] : [], temps = bloomOn ? [mk(0, false), mk(0, false), mk(0, false)] : [];
+  const rtScene = mk(tier >= 2 ? 4 : 2, true), levels = bloomOn ? [mk(0, false), mk(0, false), mk(0, false)] : [], temps = bloomOn ? [mk(0, false), mk(0, false), mk(0, false)] : [];
   const tri = new THREE.BufferGeometry(); tri.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3)); tri.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 2, 0, 0, 2], 2));
   const quad = new THREE.Mesh(tri, null); quad.frustumCulled = false; const fsScene = new THREE.Scene(); fsScene.add(quad); const fsCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   const bright = fsMat(`uniform sampler2D tMap; uniform vec2 px; uniform float thr; varying vec2 vUv;

@@ -16,16 +16,16 @@ function tyres(year) {
   let total, front, step = 1, story, rule, working, fixedRear = null, topic;
   if (year <= 3) {
     total = year === 2 ? R(14, 20) : R(26, 48); const rear = R(Math.ceil(total * 0.4), Math.floor(total * 0.65)); front = total - rear; fixedRear = rear; topic = 'Subtraction';
-    story = `Both tyres together need ${total} psi. The rear is already at ${rear} psi.`; rule = 'Pump the front tyre to the right pressure.'; working = `${total} − ${rear} = ${front}, so the front needs ${front} psi`;
+    story = `The two tyres need ${total} psi altogether. The rear has ${rear} psi.`; rule = 'Pump the front tyre to the right amount.'; working = `${total} − ${rear} = ${front}, so the front needs ${front} psi`;
   } else if (year === 4) {
     front = R(8, 15); total = front * 3; topic = 'Multiplication';
     story = `The compressor has ${total} psi to share between the tyres.`; rule = 'The rear needs exactly twice as much as the front.'; working = `${front} + ${front * 2} = ${total}, and ${front * 2} is twice ${front}`;
   } else if (year === 5) {
-    step = 0.5; front = R(18, 28) / 2; const more = pick([1.5, 2.5, 3.5]); total = fx2(front * 2 + more); topic = 'Decimals';
-    story = `The compressor has ${total} psi to share between the tyres.`; rule = `The rear needs ${more} psi more than the front.`; working = `${front} + ${fx2(front + more)} = ${total}, and ${fx2(front + more)} − ${front} = ${more}`;
+    front = R(9, 15); const more = pick([2, 4, 6]); total = front * 2 + more; topic = 'Two-step problems';
+    story = `The compressor has ${total} psi to share between the tyres.`; rule = `The rear needs ${more} psi more than the front.`; working = `${total} − ${more} = ${total - more}, half is ${front}: front ${front}, rear ${front + more}`;
   } else {
-    const k = R(4, 8), [a, b] = pick([[2, 3], [3, 4], [3, 5]]); front = a * k; total = (a + b) * k; topic = 'Ratio';
-    story = `The compressor has ${total} psi to share between the tyres.`; rule = `Share it front to rear in the ratio ${a} : ${b}.`; working = `${a + b} parts of ${k} psi each: front ${a} × ${k} = ${front}, rear ${b} × ${k} = ${total - front}`;
+    const k = R(4, 8), [a, b] = pick([[2, 3], [3, 4], [3, 5], [1, 3]]); front = a * k; total = (a + b) * k; topic = 'Fractions';
+    story = `The compressor has ${total} psi to share between the tyres.`; rule = `The front tyre gets ${a}/${a + b} of it.`; working = `1/${a + b} of ${total} is ${k}, so the front gets ${a} × ${k} = ${front} psi`;
   }
   const max = fixedRear != null ? total : total;
   return { kind: 'tyres', stat: 'grip', title: 'Tyre pressure', topic, story: story + ' ' + rule,
@@ -42,21 +42,27 @@ function tyres(year) {
 }
 
 // 2. gearing: pick two sprockets from the rack
-function sprocketSvg(n) { const t = Math.max(8, Math.min(22, Math.round(8 + n / 5))); return `<svg viewBox="0 0 100 100"><g fill="currentColor">${Array.from({ length: t }, (_, i) => `<rect x="46" y="3" width="8" height="14" rx="2" transform="rotate(${i * 360 / t} 50 50)"/>`).join('')}<circle cx="50" cy="50" r="38"/></g><circle cx="50" cy="50" r="27" fill="#14171c"/><circle cx="50" cy="50" r="6" fill="currentColor"/></svg>`; }
+function sprocketSvg(n) { const t = Math.max(8, Math.min(22, Math.round(8 + n / 5))); return `<svg viewBox="0 0 100 100"><g fill="currentColor">${Array.from({ length: t }, (_, i) => `<rect x="46" y="3" width="8" height="14" rx="2" transform="rotate(${i * 360 / t} 50 50)"/>`).join('')}<circle cx="50" cy="50" r="38"/></g><circle cx="50" cy="50" r="27" fill="#14171c"/></svg>`; }
 function sprockets(year) {
-  let a, b, ok, story, working, topic;
-  if (year <= 4) {
-    const tables = year <= 2 ? [2, 5, 10] : year === 3 ? [3, 4, 5, 6] : [6, 7, 8, 9];
-    a = pick(tables); do { b = R(year <= 2 ? 2 : 3, year <= 2 ? 6 : 9); } while (b === a); const target = a * b; topic = 'Times tables';
-    ok = (x, y) => x * y === target; story = `The drive needs ${target} teeth in total. Pick the two sprockets whose teeth multiply to make ${target}.`; working = `${a} × ${b} = ${target}`;
+  let a, b, ok, story, working, topic, eq;
+  if (year <= 2) {            // Year 2 adds: no multiplication
+    a = R(2, 9); do { b = R(2, 9); } while (b === a); const target = a + b; topic = 'Addition';
+    ok = (x, y) => x + y === target; eq = (x, y) => `${x} + ${y}`; story = `Pick two sprockets that add to ${target} teeth.`; working = `${a} + ${b} = ${target}`;
+  } else if (year <= 4) {
+    const tables = year === 3 ? [2, 3, 4, 5, 10] : [6, 7, 8, 9];
+    a = pick(tables); do { b = R(3, year === 3 ? 10 : 9); } while (b === a); const target = a * b; topic = 'Times tables';
+    ok = (x, y) => x * y === target; eq = (x, y) => `${x} × ${y}`; story = `Pick two sprockets that multiply to make ${target}.`; working = `${a} × ${b} = ${target}`;
+  } else if (year === 5) {
+    const k = pick([2, 3, 4]); a = R(11, 16); b = a * k; topic = 'Multiplication';
+    ok = (x, y) => Math.max(x, y) === Math.min(x, y) * k; eq = (x, y) => `${Math.min(x, y)} × ${k} = ${Math.min(x, y) * k}`; story = `The rear sprocket needs ${k} times as many teeth as the front. Pick the pair.`; working = `${a} × ${k} = ${b}, so front ${a} and rear ${b}`;
   } else {
-    const ratio = year === 5 ? pick([2, 3, 4]) : pick([2.5, 3.5, 4.5]); a = year === 5 ? R(11, 16) : pick([10, 12, 14, 16]); b = a * ratio; topic = year === 5 ? 'Division' : 'Ratio';
-    ok = (x, y) => Math.max(x, y) / Math.min(x, y) === ratio; story = `This track wants a gear ratio of ${ratio}. Pick a front and a rear sprocket so that rear ÷ front = ${ratio}.`; working = `${b} ÷ ${a} = ${ratio}`;
+    const [p, k, w] = pick([[25, 4, 'one quarter'], [50, 2, 'one half'], [20, 5, 'one fifth']]); a = R(9, 14); b = a * k; topic = 'Percentages';
+    ok = (x, y) => Math.max(x, y) === Math.min(x, y) * k; eq = (x, y) => `${p}% of ${Math.max(x, y)} = ${fx2(Math.max(x, y) / k)}`; story = `The front sprocket needs ${p}% of the teeth on the rear. Pick the pair.`; working = `${p}% is ${w}, and ${b} ÷ ${k} = ${a}: front ${a}, rear ${b}`;
   }
   const set = new Set([a, b]); let guard = 0;
-  while (set.size < 6 && guard++ < 200) { const c = year <= 4 ? R(2, year <= 2 ? 10 : 12) : R(10, 70); if ([...set].every(x => !ok(x, c)) && !ok(c, c)) set.add(c); }
+  while (set.size < 6 && guard++ < 200) { const c = year <= 4 ? R(2, year <= 2 ? 9 : 12) : R(10, 70); if ([...set].every(x => !ok(x, c)) && !ok(c, c)) set.add(c); }
   const rack = shuffle([...set]);
-  return { kind: 'sprocket', stat: 'power', title: 'Gearing', topic, story,
+  return { kind: 'sprocket', stat: 'power', title: 'Gearing', topic, story, test: { rack, ok },
     html: `<div class="wz-rack">${rack.map(n => `<button class="spr" data-n="${n}">${sprocketSvg(n)}<b>${n}</b></button>`).join('')}</div><div class="wz-eq" id="sp-eq">Tap two sprockets</div>`,
     mount(root, fx) {
       let sel = [];
@@ -64,7 +70,7 @@ function sprockets(year) {
         if (sel.includes(n)) sel = sel.filter(x => x !== n); else { if (sel.length === 2) sel.shift(); sel.push(n); }
         fx.sound.chink(sel.length);
         root.querySelectorAll('.spr').forEach(x => x.classList.toggle('on', sel.includes(+x.dataset.n)));
-        root.querySelector('#sp-eq').textContent = sel.length === 2 ? (year <= 4 ? `${sel[0]} × ${sel[1]}` : `${Math.max(...sel)} ÷ ${Math.min(...sel)}`) : sel.length ? `${sel[0]} and ...` : 'Tap two sprockets'; });
+        root.querySelector('#sp-eq').textContent = sel.length === 2 ? eq(sel[0], sel[1]) : sel.length ? `${sel[0]} and ...` : 'Tap two sprockets'; });
       return { check: () => ({ right: sel.length === 2 && ok(sel[0], sel[1]), working }) };
     } };
 }
@@ -72,11 +78,11 @@ function sprockets(year) {
 // 3. fuel: fill the measuring jug to the line by reading the scale (no number is shown while pouring)
 function fuel(year) {
   let cap, step, major, unit, target, ask, working, topic = 'Measurement';
-  if (year <= 2) { cap = 10; step = 1; major = 2; unit = 'L'; const a = R(2, 5), b = R(1, 4); target = a + b; ask = `Pour ${a} litres, then ${b} litres more.`; working = `${a} + ${b} = ${target} litres`; topic = 'Addition'; }
+  if (year <= 2) { cap = 10; step = 1; major = 2; unit = 'L'; const a = R(2, 5), b = R(1, 4); target = a + b; ask = `Pour ${a} litres, then ${b} ${b === 1 ? 'litre' : 'litres'} more.`; working = `${a} + ${b} = ${target} litres`; topic = 'Addition'; }
   else if (year === 3) { cap = 1000; step = 100; major = 200; unit = 'mL'; if (Math.random() < 0.5) { target = 500; ask = 'Pour exactly half a litre.'; working = '1 litre is 1000 mL, so half a litre is 500 mL'; } else { target = pick([300, 700, 900]); ask = `Pour ${target} mL.`; working = `${target} mL is the small line just ${target % 200 ? 'after ' + (target - 100) : 'at ' + target} mL`; } }
   else if (year === 4) { cap = 2000; step = 100; major = 500; unit = 'L'; const ml = pick([300, 400, 700, 800]); const l = pick([0, 1]); target = l * 1000 + ml; ask = l ? `Pour 1 litre and ${ml} mL.` : `Pour ${ml} mL. The jug is marked in litres.`; working = `${target} mL = ${target / 1000} L`; }
   else if (year === 5) { cap = 2000; step = 50; major = 500; unit = 'L'; const t = pick([[250, 'a quarter of a litre'], [750, 'three quarters of a litre'], [1250, '1.25 litres'], [1750, '1.75 litres'], [350, '0.35 litres'], [1450, '1.45 litres']]); target = t[0]; ask = `Pour ${t[1]}.`; working = `${t[1]} = ${target} mL = ${target / 1000} L`; topic = 'Decimals'; }
-  else { cap = 2000; step = 50; major = 500; unit = 'L'; const p = pick([15, 30, 35, 45, 65, 85]); target = cap * p / 100; ask = `The mix needs ${p}% of this 2 litre jug.`; working = `${p}% of 2000 mL = ${target} mL = ${target / 1000} L`; topic = 'Percentages'; }
+  else { cap = 2000; step = 50; major = 500; unit = 'L'; const p = pick([10, 20, 25, 30, 40, 60, 75]); target = cap * p / 100; ask = `The mix needs ${p}% of this 2 litre jug.`; working = `10% of 2000 mL is 200 mL, so ${p}% is ${target} mL (${target / 1000} L)`; topic = 'Percentages'; }
   const n = cap / step, H = 200, y = v => 215 - v / cap * H;
   const ticks = Array.from({ length: n + 1 }, (_, i) => { const v = i * step, big = v % major === 0, mid = !big && v % (major / 2) === 0 && step < major / 2;
     return `<path d="M${big ? 92 : mid ? 104 : 112} ${y(v)}H128" stroke="#fff" stroke-width="${big ? 2.5 : 1.2}" opacity="${big ? 1 : 0.7}"/>${big && v ? `<text x="86" y="${y(v) + 5}" text-anchor="end">${unit === 'L' && cap > 10 ? v / 1000 : v}</text>` : ''}`; }).join('');
@@ -101,10 +107,10 @@ function bolts(year) {
   let seq, rule, topic = 'Number patterns', fmt = String;
   const run = (start, step, n = 5) => Array.from({ length: n }, (_, i) => fx2(start + i * step));
   if (year <= 2) { const s = pick([2, 5, 10]); seq = run(s * R(1, 6), s); rule = `Count on in ${s}s`; }
-  else if (year === 3) { const s = pick([3, 4, 6]); if (Math.random() < 0.5) { seq = run(s * R(2, 6), s); rule = `Count on in ${s}s`; } else { seq = run(s * R(8, 12), -s); rule = `Count back in ${s}s`; } }
+  else if (year === 3) { const s = pick([3, 4, 5]); if (Math.random() < 0.5) { seq = run(s * R(2, 6), s); rule = `Count on in ${s}s`; } else { seq = run(s * R(8, 12), -s); rule = `Count back in ${s}s`; } }
   else if (year === 4) { const s = pick([7, 8, 9, 25]); if (Math.random() < 0.5) { seq = run(s * R(2, 5), s); rule = `Count on in ${s}s`; } else { seq = run(s * R(8, 11), -s); rule = `Count back in ${s}s`; } }
-  else if (year === 5) { const s = pick([0.25, 0.5, 0.2, 1.5]); seq = run(fx2(s * R(1, 4)), s); rule = `Add ${s} each time`; topic = 'Decimals'; }
-  else { if (Math.random() < 0.5) { const a = R(2, 5); seq = [a, a * 2, a * 4, a * 8, a * 16]; rule = 'Double each time'; } else { const s = pick([0.15, 0.35, 1.25]); seq = run(fx2(s * R(1, 3)), s); rule = `Add ${s} each time`; topic = 'Decimals'; } }
+  else if (year === 5) { if (Math.random() < 0.4) { const a = R(2, 6); seq = [a, a * 2, a * 4, a * 8, a * 16]; rule = 'Double each time'; } else { const s = pick([11, 12, 15, 50]); seq = run(s * R(2, 5), s); rule = `Count on in ${s}s`; } }
+  else { const s = pick([0.2, 0.25, 0.5, 1.5]); seq = run(fx2(s * R(1, 4)), s); rule = `Add ${s} each time`; topic = 'Decimals'; }
   const order = shuffle(seq.map((v, i) => i));
   return { kind: 'bolts', stat: 'suspension', title: 'Head bolts', topic, story: `Tighten the bolts in pattern order. ${rule}, starting from ${fmt(seq[0])}.`,
     html: `<div class="wz-bolts"><div class="head"></div>${order.map((si, k) => `<button class="bolt" data-i="${si}" style="--a:${k * 72 - 90}deg"><i></i><b>${fmt(seq[si])}</b></button>`).join('')}<div class="wz-eq" id="bl-n">0 of 5 tight</div></div>`,
@@ -125,11 +131,11 @@ function pay(year) {
   else if (year === 3) { price = R(11, 45) * 100 + pick([0, 50, 50]); den = [2000, 1000, 500, 200, 100, 50]; }
   else if (year === 4) { price = R(12, 48) * 100 + pick([10, 20, 30, 40, 60, 70, 80, 90]); den = [2000, 1000, 500, 200, 100, 50, 20, 10]; }
   else { price = R(year === 5 ? 21 : 52, year === 5 ? 68 : 98) * 100 + R(1, 19) * 5; den = [5000, 2000, 1000, 500, 200, 100, 50, 20, 10, 5]; }
-  const part = pick(['fork oil', 'a brake lever', 'a new chain', 'an air filter', 'a set of spokes', 'a spark plug', 'new grips', 'a tyre tube']);
+  const [part, many] = pick([['fork oil', 0], ['a brake lever', 0], ['a new chain', 0], ['an air filter', 0], ['a set of spokes', 0], ['a spark plug', 0], ['new grips', 1], ['a tyre tube', 0], ['brake pads', 1]]);
   const best = []; let left = price; for (const d of den) while (left >= d) { best.push(d); left -= d; }
   const working = best.map(cents).join(' + ') + ' = ' + cents(price);
   const showTotal = year <= 3;
-  return { kind: 'pay', stat: 'power', title: 'Parts counter', topic: 'Money', story: `You need ${part}. It costs ${cents(price)}. Put the exact money on the counter.`,
+  return { kind: 'pay', stat: 'power', title: 'Parts counter', topic: 'Money', story: `You need ${part}. ${many ? 'They cost' : 'It costs'} ${cents(price)}. Put the exact money on the counter.`,
     html: `<div class="wz-pay"><div class="till">${den.map(d => `<button class="cash ${d >= 500 ? 'note' : 'coin'} ${d === 100 || d === 200 ? 'gold' : ''} n${d}" data-d="${d}">${cents(d)}</button>`).join('')}</div>
       <div class="counter"><div class="lab">On the counter ${showTotal ? '<b id="py-t">$0</b>' : '<b id="py-t"></b>'}</div><div class="laid" id="py-l"><span class="hint">Tap notes and coins. Tap one here to take it back</span></div></div></div>`,
     mount(root, fx) {

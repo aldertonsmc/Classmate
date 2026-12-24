@@ -3,6 +3,7 @@
 <body><div id="i"></div>
 <script type="importmap">{"imports":{"three":"../../vendor/three.module.min.js"}}</script>
 <script type="module">
+// dir=_stage (load from tools/export/_stage), fork=-0.08 / swing=0.08 (suspension), roll/yaw/lift (whip attitude), draws = draw-call count in the caption
 // view.html?m=mx,rider_mx_attack&az=90&el=8&d=3&steer=0.3&spin=1&grid=3  (m: comma list drawn together; grid=N lays the list out in columns instead)
 import * as THREE from 'three';
 import { GLTFLoader } from '../../vendor/jsm/loaders/GLTFLoader.js';
@@ -18,10 +19,11 @@ const names = (q.get('m') || 'mx').split(','), grid = num('grid', 0), L = new GL
 let i = 0;
 for (const n of names) {
   const sets = n.split('+'), grp = new THREE.Group();
-  for (const s of sets) {
-    const gl = await L.loadAsync('../../models/' + s + '.glb'); let t = 0;
+  for (const s0 of sets) {
+    const [s, at] = s0.split('@');     // name@x:y:z places that model (e.g. a rider on a podium step)
+    let gl; try { gl = await L.loadAsync((q.get('dir') || '../../models') + '/' + s + '.glb'); } catch (e) { gl = await L.loadAsync('../../models/' + s + '.glb'); } let t = 0;
     gl.scene.traverse(o => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; t += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3; }
-      if (o.name === 'front') o.rotation.y += num('steer', 0); if (o.name === 'wheel_f' || o.name === 'wheel_r') o.rotation.z -= num('spin', 0); });
+      if (o.name === 'front') o.rotation.y += num('steer', 0); if (o.name === 'fork_lower' || (o.name === 'wheel_f' && q.has('fork'))) o.position.y += num('fork', 0); if (o.name === 'swingarm') o.rotation.z = -Math.asin(num('swing', 0) / 0.512); if (o.name === 'wheel_r') o.position.y += num('swing', 0); if (o.name === 'crank') o.rotation.z += num('crank', 0); if (o.name === 'wheel_f' || o.name === 'wheel_r') o.rotation.z -= num('spin', 0); });
     if (q.has('recolour')) {   // recolour=main,accent,dark[,helmet] as hex without '#', n=number : exercises models/graphic.js exactly as the game should
       const [cm, ca, cd, ch] = q.get('recolour').split(',').map(x => '#' + x), kind = s.split('_').length > 1 ? null : s, set = {};
       gl.scene.traverse(o => { if (o.isMesh) set[o.material.name] = o.material; });
@@ -34,7 +36,7 @@ for (const n of names) {
         tex.flipY = false; tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4; set.graphic.map = tex;
       }
     }
-    info.push(s + ' ' + t + ' tris'); grp.add(gl.scene);
+    info.push(s + ' ' + t + ' tris'); if (q.has('roll')) { gl.scene.rotation.x = num('roll', 0); gl.scene.rotation.y = num('yaw', 0); gl.scene.position.y = num('lift', 0); } if (at) gl.scene.position.fromArray(at.split(':').map(Number)); grp.add(gl.scene);
   }
   if (grid) grp.position.set((i % grid - (Math.min(grid, names.length) - 1) / 2) * num('gap', 2.3), 0, -Math.floor(i / grid) * num('rowgap', 2.5));
   sc.add(grp); i++;
@@ -42,5 +44,5 @@ for (const n of names) {
 const cam = new THREE.PerspectiveCamera(num('fov', 30), innerWidth / innerHeight, .05, 100), az = num('az', 90) * Math.PI / 180, el = num('el', 8) * Math.PI / 180, d = num('d', 4.2);
 const tx = num('tx', 0), ty = num('ty', .65), tz = num('tz', 0);
 cam.position.set(tx + d * Math.cos(el) * Math.cos(az), ty + d * Math.sin(el), tz + d * Math.cos(el) * Math.sin(az)); cam.lookAt(tx, ty, tz);
-r.render(sc, cam); document.getElementById('i').textContent = info.join(' | '); document.title = 'ready';
+r.render(sc, cam); if (q.has('label')) info.length = 0; document.getElementById('i').textContent = info.join(' | ') + (q.get('label') || '') + '  draws ' + r.info.render.calls; document.title = 'ready';
 </script></body></html>

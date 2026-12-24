@@ -8,7 +8,7 @@ patch that the trunk / solid parts map to, so a whole tree is a single draw call
 import os, sys, io, json, struct, math
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
-HERE = os.path.dirname(os.path.abspath(__file__)); OUT = os.path.normpath(os.path.join(HERE, '..', '..', 'models'))
+HERE = os.path.dirname(os.path.abspath(__file__)); OUT = os.environ.get('RDR_OUT') or os.path.normpath(os.path.join(HERE, '..', '..', 'models'))
 
 # ------------------------------------------------------------------ maths
 def nrm(v): v = np.asarray(v, float); return v / (np.linalg.norm(v, axis=-1, keepdims=True) + 1e-12)
@@ -495,6 +495,27 @@ def build_flag():
     write_glb(os.path.join(OUT, 'env_flag.glb'), [dict(name='env_flag', mesh=M), dict(name='cloth', mesh=Cm, material=1, parent=0, uv=True)],
               [vc_mat('flagpole', .5, .3), vc_mat('flag', .8, 0, double=True)], extras=dict(size=[.95, H, .4], note='cloth: material `flag` (white x vertex colours); pole at x=0, sail towards +X'))
 
-BUILD = dict(gum=build_gums, spinifex=build_spinifex, rock=build_rocks, termite=build_termite, windmill=build_windmill, gate=build_gate, arch=build_arch, tyres=build_tyres, flag=build_flag)
+def build_podium():
+    """Three steps (1 in the middle and tallest, 2 on the camera-left, 3 on the right), numbers as raised block geometry on the camera face (+Z)."""
+    M = Mesh(); body, lip, white, dark = lin('#454852'), lin('#ff7a3d'), lin('#f1efe9'), lin('#1a1b1f'); W, D = 1.15, 1.1
+    SEG = dict(a=((-1, 2), (1, 2)), b=((1, 2), (1, 0)), c=((1, 0), (1, -2)), d=((-1, -2), (1, -2)), e=((-1, 0), (-1, -2)), f=((-1, 2), (-1, 0)), g=((-1, 0), (1, 0)))
+    steps = []
+    for place, x, h in ((2, -W, .52), (1, 0., .78), (3, W, .34)):
+        P, F = box((x, h / 2 - .02, 0), (W / 2 - .012, h / 2 - .02, D / 2 - .03)); M.add(P, F, body * (.55 + .45 * sstep(0, .5, P[:, 1]))[:, None], smooth=False)
+        P, F = box((x, h - .03, 0), (W / 2, .03, D / 2)); M.add(P, F, lip, smooth=False)                         # orange tread lip
+        P, F = box((x, h + .001, 0), (W / 2 - .05, .004, D / 2 - .05)); M.add(P, F, dark * 1.6, smooth=False)       # grip mat on top
+        P, F = box((x, .035, D / 2 - .028), (W / 2 - .012, .035, .012)); M.add(P, F, dark, smooth=False)            # kick plate
+        u = min(.085, (h - .16) / 4.6); cy = (h - .06) / 2 + .01; t = u * .42      # block digit: half-width u, half-height 2u
+        segs = {1: 'bc', 2: 'abged', 3: 'abgcd'}[place]; ox = x - (u if place == 1 else 0)
+        for k in segs:
+            (x0, y0), (x1, y1) = SEG[k]; c = (ox + (x0 + x1) / 2 * u, cy + (y0 + y1) / 2 * u, D / 2 - .03 + .016); hx = abs(x1 - x0) / 2 * u + t; hy = abs(y1 - y0) / 2 * u + t
+            P, F = box(c, (hx, hy, .02)); M.add(P, F, white, smooth=False)
+        if place == 1:      # flag and foot on the 1 so it never reads as a bare bar
+            P, F = box((ox + u * .45, cy + 1.62 * u, D / 2 - .014), (u * .62, t, .02), rotm((0, 0, 1), .62)); M.add(P, F, white, smooth=False)
+            P, F = box((ox + u, cy - 2 * u, D / 2 - .014), (u * 1.3, t, .02)); M.add(P, F, white, smooth=False)
+        steps.append(dict(place=place, x=round(x, 3), top=round(h + .005, 3)))
+    write_glb(os.path.join(OUT, 'env_podium.glb'), [dict(name='env_podium', mesh=M)], [vc_mat('podium', .62, .05)],
+              extras=dict(size=[round(3 * W, 2), .79, D], steps=steps, note='stand riders at [step.x, step.top, 0]; numbers face +Z (the camera side); original design'))
+BUILD = dict(gum=build_gums, spinifex=build_spinifex, rock=build_rocks, termite=build_termite, windmill=build_windmill, gate=build_gate, arch=build_arch, tyres=build_tyres, flag=build_flag, podium=build_podium)
 if __name__ == '__main__':
     for k in (sys.argv[1:] or list(BUILD)): BUILD[k]()

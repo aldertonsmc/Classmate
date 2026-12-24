@@ -22,19 +22,50 @@ for kind in POSES:
     if not os.path.exists(p): continue
     j = gj(p); ex = j['asset'].get('extras', {}); nodes = {n['name']: n for n in j['nodes']}
     piv = {k: dict(translation=r4(nodes[k].get('translation', [0, 0, 0])), rotation=r4(nodes[k].get('rotation', [0, 0, 0, 1])), parent=next((m['name'] for m in j['nodes'] if nodes[k] is not m and j['nodes'].index(nodes[k]) in m.get('children', [])), None))
-           for k in ('chassis', 'front', 'wheel_f', 'wheel_r', 'crank') if k in nodes}
+           for k in ('chassis', 'front', 'fork_lower', 'wheel_f', 'swingarm', 'wheel_r', 'crank') if k in nodes}
     v = dict(file=kind + '.glb', bytes=os.path.getsize(p), triangles=ex.get('triangles'), nodes=piv, meshes=[n['name'] for n in j['nodes'] if 'mesh' in n], materials=[m['name'] for m in j['materials']],
              axle_front=ex.get('axle_front'), axle_rear=ex.get('axle_rear'), radius_front={'mx': .33, 'bmx': .254, 'scooter': .055}[kind], radius_rear={'mx': .30, 'bmx': .254, 'scooter': .055}[kind],
              contract=CONTRACT[kind], poses=sorted(os.path.basename(f)[len(f'rider_{kind}_'):-4] for f in glob.glob(os.path.join(M, f'rider_{kind}_*.glb')) if not f.endswith('_lod.glb')))
     v['axle_note'] = 'axle_* are [x forward, y up] in chassis space'
+    v['draw_calls'] = sum(len(m['primitives']) for m in j['meshes'])
+    if 'fork_lower' in nodes:
+        v['suspension'] = dict(
+            fork='`fork_lower` (sliders, guards, axle lugs, axle, caliper) is a child of `front` with the same orientation, origin on the front axle. `wheel_f` is unchanged: still a child of `front`, same name and pivot, so existing code keeps working. To articulate: travel t (metres, + = compressed) along front-LOCAL +Y, the fork axis: fork_lower.position.y = rest.y + t and wheel_f.position.y = rest.y + t. For a vertical wheel rise d use t = d / cos(rake), rake = 25 degrees (t = d * 1.103). Keep t within -0.02 .. +0.20: the guards hide the slider/tube overlap in that range.',
+            swingarm='`swingarm` (arm, axle blocks, chain, chain guide, rear caliper) is a child of `chassis`, origin on the swingarm pivot [-0.128, 0.42]. `wheel_r` is unchanged (child of chassis). For a rear wheel rise d: swingarm.rotation.z = -Math.asin(d / 0.512); the axle is 0.512 behind and 0.12 below the pivot (arm length 0.526), so the exact wheel_r position is pivot + rotZ(angle) * [-0.512, -0.12] (the x shift is under 1 cm for d up to 0.12, so moving wheel_r.position.y by d alone is fine). The shock and linkage stay on the chassis.',
+            rake_degrees=25, swingarm_pivot=[-0.128, 0.42], swingarm_axle_offset=[-0.512, -0.12], viewer='tools/export/view.html?m=mx&fork=0.1&swing=0.1')
     if 'graphic' in v['materials']:
         v['graphic'] = dict(mask=f'art/{kind}_graphic_mask.png', size=[1024, 1300], helper='models/graphic.js',
                             numbers=[dict(where='left panel', x=706.4, y=184.9, h=[118, 118, 80]), dict(where='right panel', x=317.6, y=634.9, h=[118, 118, 80]), dict(where='front plate', x=110, y=1180.6, h=[90, 62, 44])])
     out['vehicles'][kind] = v
     for q in v['poses']:
+        if q.endswith('_lod'): continue
         rp = os.path.join(M, f'rider_{kind}_{q}.glb'); rj = gj(rp)
         out['riders'][f'{kind}_{q}'] = dict(file=os.path.basename(rp), bytes=os.path.getsize(rp), triangles=rj['asset'].get('extras', {}).get('triangles'), nodes=[n['name'] for n in rj['nodes']], materials=[m['name'] for m in rj['materials']])
-out['version'] = 2
+TRICKS = {'mx': dict(cancan='left leg lifted over the seat and kicked out on the camera side', nacnac='right leg swung back off the peg behind the bike, head turned to it',
+                     barhop='both legs forward over the bars between the arms (the weakest read side-on: use it as a short, low-score trick or skip it)',
+                     cliffhanger='standing tall, toes hooked under the bars, arms straight up: needs about 1.6 m of headroom above the seat',
+                     heelclicker='round 3 remake: legs straight up and forward outside the arms, heels together above the bars',
+                     whip='body counter-leans (pelvis and chest towards kit +Y, the far side): made for the game rolling bike + rider about +X by about 1.05 rad with 0.6 rad yaw, the rider then stays upright over a laid-over bike',
+                     superman='flat and fully stretched, hands on the grips', nohander='arms wide and high', cheer='standing on the pegs, left hand on the bars, right fist in the air (finish line)'),
+          'bmx': dict(tabletop='body pose only, counter-leaning like the mx whip: the GAME should roll the bike (and rider) flat, about 1.2 to 1.4 rad about +X, with a little yaw', nofoot='both feet kicked out and back off the pedals',
+                      barspin='hands off and open above the bars, body pose only: the GAME spins the `front` node about its local Y (one full turn), then swaps back to jump', tuck='knees up, chest over the bars',
+                      cheer='standing on the pedals, left hand on the bars, right fist in the air'),
+          'scooter': dict(nofoot='both feet off the deck, legs split wide', barspin='hands off above the bars, body pose only: the GAME spins the `front` node about its local Y',
+                          kickless='feet tucked up together above the deck (kickless rewind): the GAME spins the deck/chassis under the rider like the tailwhip but backwards',
+                          tailwhip='round 3: deeper tuck, about 0.5 m of air under the shoes for the spinning deck', cheer='standing on the deck, left hand on the bars, right fist in the air')}
+out['tricks'] = {k: {p: n for p, n in t.items() if os.path.exists(os.path.join(M, f'rider_{k}_{p}.glb'))} for k, t in TRICKS.items()}
+for q in ('idle', 'cheer'):
+    rp = os.path.join(M, f'rider_stand_{q}.glb')
+    if os.path.exists(rp):
+        rj = gj(rp); out['riders'][f'stand_{q}'] = dict(file=os.path.basename(rp), bytes=os.path.getsize(rp), triangles=rj['asset'].get('extras', {}).get('triangles'), nodes=[n['name'] for n in rj['nodes']], materials=[m['name'] for m in rj['materials']],
+                                                         note='off the bike, origin between the feet on the ground, body turned about 30 degrees towards the camera side: place at a podium step [x, top, 0]. ' + ('Hands on hips.' if q == 'idle' else 'Left hand on hip, right fist in the air.'))
+out['version'] = 3
+out['notes'][2] = 'Suspension (round 3): mx has `fork_lower` and `swingarm` nodes, see vehicles.mx.suspension. bmx and scooter are rigid. Older code that only moves wheel_f / wheel_r still works.'
+out['notes'][3] = 'Recolour: set .color on materials main, accent, rim. mx panels use material `graphic` (texture): rebuild it with models/graphic.js and art/mx_graphic_mask.png. Round 3: there are no main_metal / accent_metal / dark / rubber / plate / metal_dark materials on the full-detail vehicles any more (see the round 3 note); looking them up simply finds nothing.'
+out['notes'][5] = 'Rider GLB has node `rider` (round 3 materials: main (jersey + gloves), accent, dark, helmet, boot) and node `rider_number` (material `number`, alpha-tested texture 512x256: left half = chest, right half = back; swap material.map to change the number; give it polygonOffset -2 if it z-fights). `boot` is WHITE x vertex colours and carries every fixed colour (boots, soles, lens, black trim): never recolour it. Rider sits on its vehicle with no extra transform: add both to the same parent.'
+out['notes'] += ['Round 3 vertex colours: every full-detail vehicle and rider mesh has COLOR_0 = soft baked ambient occlusion (x a red-dust gradient low on the vehicles and on the tyres). three.js GLTFLoader turns vertexColors on by itself; keep it on when cloning or replacing materials. Recolourable materials stay recolourable (vertex colour multiplies material.color).',
+                 'Round 3 materials / draw calls: vehicles now use main, accent, rim, graphic (mx only) and ONE shared fixed-colour material named `metal` (white x vertex colours = albedo; roughness and metalness come from a 32x16 palette texture through TEXCOORD_0, nearest filtered: do not replace its maps). Draw calls: see vehicles.<kind>.draw_calls (mx 14, was 29; bmx 12, was 28; scooter 9, was 16). Riders: 6 per pose (was 10). Wheel hubs and spoke nipples now follow `rim`.',
+                 'Round 3 poses: see `tricks` for what each new pose is and what the GAME must animate itself. rider_stand_idle / rider_stand_cheer (riders.stand_*) are off-bike podium riders; env_podium has extras.steps [{place, x, top}].']
 out['notes'] += ['Round 2 poses: mx heelclicker; crash (limbs flung, hands off) and stand (beside the bike, one hand on the grip: podium/menus) for mx, bmx, scooter.',
                  'lod: rival level of detail. <kind>_lod.glb has the same nodes as the full vehicle and at most 6 materials (graphic 512x650, main, accent, dark, metal, rim); rider_<kind>_<attack|jump>_lod.glb has materials main, accent, dark, helmet (+ number).',
                  'scenery: env_*.glb, origin on the ground, metres, Y up, X along the track. One material each (white x linear vertex colours with baked occlusion; keep vertexColors on). Gums and spinifex: ONE alpha-tested single-sided material (leaf/blade cards are modelled two-sided with soft outward normals; trunk maps to an opaque patch of the same atlas): safe to merge/instance, give a custom depth material with alphaTest for shadows. size = [x, y, z] bounding box. Child nodes: env_windmill/fan (faces the camera side; spin: rotation.z), env_gate/bar_0..3 (lanes z = 0, -1.5, -3, -4.5; rotation.z 0 = up, -1.4 = dropped forward), env_arch/banner (material `banner`, blank, UV 0..1 for a canvas texture; arch spans z +2 .. -6.5, clear height about 4.2), env_flag/cloth (material `flag`, tintable).']

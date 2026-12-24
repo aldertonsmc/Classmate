@@ -13,6 +13,7 @@ LOD = bool(os.environ.get('RDR_LOD')); SUF = '_lod' if LOD else ''      # RDR_LO
 if LOD: VEH_TRIS = {'mx': 6500, 'bmx': 6000, 'scooter': 4500}
 LODV = {'main_metal': 'main', 'accent_metal': 'accent', 'metal_dark': 'dark', 'rubber': 'dark', 'plate': 'metal'}
 LODR = {'glove': 'main', 'black': 'dark', 'white': 'helmet', 'boot': 'helmet', 'lens': 'accent'}
+RFIX = ['boot', 'black', 'white', 'lens']     # full-detail rider: these share material `boot` (albedo in vertex colours)
 COL = dict(main='#0b8a94', accent='#ff5a1f', dark='#16181b', rider_dark='#1d2740', rim='#ff5a1f', helmet='#f4f5f7', lens='#ff7a1a')
 
 def patch_glb(path, fn):
@@ -51,12 +52,102 @@ def join(objs, name):
     if len(objs) > 1:
         with bpy.context.temp_override(active_object=objs[0], selected_editable_objects=objs, selected_objects=objs): bpy.ops.object.join()
     objs[0].name = name; objs[0].data.name = name; return objs[0]
+VCOL = dict(export_vertex_color='ACTIVE', export_active_vertex_color_when_no_material=True)
+OUTKIND = os.environ.get('RDR_KIND'); OUTPOSE = os.environ.get('RDR_POSE')     # poses.py: file name overrides
+DUST = (.33, .075, .022)       # linear red dirt
+def bake_colours(targets, occluders, fixed, table, wheel=None, strength=.8, dust=1.):
+    """Vertex colours = albedo (white for recolourable materials) x soft ambient occlusion, with a red-dust gradient low down.
+    targets/occluders: objects (world space, Z up). fixed: names of materials whose albedo is per vertex (int attribute `cls`, 1-based index into table).
+    wheel: (centre, radius) makes the dust radial (tyres dustiest) instead of by height."""
+    from mathutils.bvhtree import BVHTree
+    V_, F_, n0 = [], [], 0
+    for o in occluders:
+        mw = o.matrix_world; V_ += [mw @ v.co for v in o.data.vertices]; F_ += [[n0 + i for i in p.vertices] for p in o.data.polygons]; n0 = len(V_)
+    bvh = BVHTree.FromPolygons(V_, F_)
+    rng = np.random.default_rng(3); D = rng.normal(size=(18, 3)); D /= np.linalg.norm(D, axis=1)[:, None]; D[:, 2] = np.abs(D[:, 2]) * .9 + .1; D /= np.linalg.norm(D, axis=1)[:, None]
+    R = .30
+    for o in targets:
+        me = o.data; mw = o.matrix_world; nm = mw.to_3x3(); nv = len(me.vertices); ao = np.ones(nv); Pw = np.zeros((nv, 3))
+        for i, v in enumerate(me.vertices):
+            p = mw @ v.co; n = (nm @ v.normal).normalized(); Pw[i] = p
+            t = n.orthogonal().normalized(); b = n.cross(t); o0 = p + n * .006; occ = 0.
+            for d in D:
+                hit = bvh.ray_cast(o0, t * d[0] + b * d[1] + n * d[2], R)
+                if hit[0] is not None: occ += 1 - hit[3] / R
+            ao[i] = 1 - occ / len(D)
+        ao = np.clip(1 - strength * (1 - ao) * 1.25, .28, 1)
+        if wheel: r = np.hypot(Pw[:, 0] - wheel[0][0], Pw[:, 2] - wheel[0][2]) / wheel[1]; a = np.clip((r - .45) / .5, 0, 1) ** 1.5 * .36
+        else: a = np.clip((.66 - Pw[:, 2]) / .6, 0, 1) ** 1.3 * .42
+        a = a * dust * (.72 + .28 * np.sin(Pw[:, 0] * 37.) * np.sin(Pw[:, 2] * 29. + Pw[:, 1] * 41.))
+        col = np.ones((nv, 4), np.float32); mats = [m.get('final', m.name) for m in me.materials]
+        vm = np.zeros(nv, np.int32); cls = np.zeros(nv, np.int32)
+        if 'cls' in me.attributes: me.attributes['cls'].data.foreach_get('value', cls); me.attributes.remove(me.attributes['cls'])
+        for p in me.polygons: vm[list(p.vertices)] = p.material_index
+        for mi, mn in enumerate(mats):
+            sel = vm == mi
+            if mn not in fixed: c = (1 - a[sel, None]) + a[sel, None] * np.array([.95, .56, .36])[None]
+            else: c = np.array(table)[np.maximum(cls[sel] - 1, 0)] * (1 - a[sel, None]) + a[sel, None] * np.array(DUST)[None]
+            col[sel, :3] = c * ao[sel, None]
+        vi = np.zeros(len(me.loops), np.int32); me.loops.foreach_get('vertex_index', vi)
+        for ca in list(me.color_attributes): me.color_attributes.remove(ca)
+        ca = me.color_attributes.new('Col', 'FLOAT_COLOR', 'CORNER'); ca.data.foreach_set('color', col[vi].ravel()); me.color_attributes.active_color = ca; me.color_attributes.render_color_index = 0
+PAL = dict(dark=('#16181b', .5, 0.), metal=('#b0b2b5', .32, .6), metal_dark=('#2a2c30', .42, .5), rubber=('#0e0e0f', .85, 0.), plate=('#eceae4', .35, 0.), chrome=('#d8d9dc', .2, .7), gold=('#c9a04a', .3, .6), seat=('#101114', .7, 0.))
+def palette_material(name):
+    """One white material for every fixed-colour part: albedo lives in the vertex colours, roughness (G) / metalness (B) in a tiny palette texture."""
+    keys = list(PAL); im = bpy.data.images.new('palette', 32, 16, alpha=False); px = np.ones((16, 32, 4), np.float32)
+    for i, k in enumerate(keys): px[(i // 4) * 8:(i // 4) * 8 + 8, (i % 4) * 8:(i % 4) * 8 + 8, :3] = (1., PAL[k][1], PAL[k][2])
+    im.pixels.foreach_set(px.ravel()); im.colorspace_settings.name = 'Non-Color'; im.file_format = 'PNG'; im.pack()
+    m = mat(name, (1, 1, 1, 1), .5); nt = m.node_tree; b = next(n for n in nt.nodes if n.type == 'BSDF_PRINCIPLED')
+    t = nt.nodes.new('ShaderNodeTexImage'); t.image = im; t.interpolation = 'Closest'; sp = nt.nodes.new('ShaderNodeSeparateColor'); uvn = nt.nodes.new('ShaderNodeUVMap'); uvn.uv_map = 'UVMap'; nt.links.new(uvn.outputs['UV'], t.inputs['Vector'])
+    nt.links.new(t.outputs['Color'], sp.inputs['Color']); nt.links.new(sp.outputs['Green'], b.inputs['Roughness']); nt.links.new(sp.outputs['Blue'], b.inputs['Metallic'])
+    return m, {k: ((i % 4 + .5) / 4, (i // 4 + .5) / 2) for i, k in enumerate(keys)}
 def export(path, post=None):
+    for m in list(bpy.data.materials):
+        if m.users == 0: bpy.data.materials.remove(m)
     for m in bpy.data.materials:
         if 'final' in m: m.name = m['final']
     bpy.ops.export_scene.gltf(filepath=path, export_format='GLB', export_yup=True, export_apply=False, export_animations=False, export_extras=False,
-                              export_vertex_color='NONE', export_image_format='AUTO', export_cameras=False, export_lights=False)
-    j = patch_glb(path, post or (lambda j: None)); print('WROTE', path, os.path.getsize(path) // 1024, 'KB', 'nodes', [n['name'] for n in j['nodes']])
+                              **VCOL, export_image_format='AUTO', export_cameras=False, export_lights=False)
+    def fix(j):
+        for m in j.get('materials', []):
+            t = m.get('pbrMetallicRoughness', {}).get('metallicRoughnessTexture')
+            if t:
+                t.pop('texCoord', None); j['samplers'].append(dict(magFilter=9728, minFilter=9728)); j['textures'][t['index']]['sampler'] = len(j['samplers']) - 1
+        (post or (lambda j: None))(j)
+    j = patch_glb(path, fix); print('WROTE', path, os.path.getsize(path) // 1024, 'KB', 'nodes', [n['name'] for n in j['nodes']])
+
+SWING_PIVOT = (-.128, 0, .420)
+def split_mx(kind):
+    """Suspension split: pieces of `front` that ride with the wheel -> group fork_lower; swingarm, chain, rear caliper -> group swingarm."""
+    import bmesh
+    rk = math.radians(25); up = np.array([-math.sin(rk), 0, math.cos(rk)]); base = np.array([.62, 0, .33])
+    for o in [o for o in bpy.data.objects if o.type == 'MESH']:
+        n = o.name[len(kind) + 1:]; g = 'front' if n.startswith('front_') else 'root' if n.startswith('root_') else None
+        if not g or 'graphic' in n: continue
+        me = o.data; nv = len(me.vertices); P = np.array([o.matrix_world @ v.co for v in me.vertices]); par = np.arange(nv)
+        def f(a):
+            while par[a] != a: par[a] = par[par[a]]; a = par[a]
+            return a
+        for e in me.edges:
+            a, b = f(e.vertices[0]), f(e.vertices[1])
+            if a != b: par[a] = b
+        lab = np.array([f(i) for i in range(nv)]); move = np.zeros(nv, bool)
+        for c in np.unique(lab):
+            s_ = lab == c; Q = P[s_]; lo, hi = Q.min(0), Q.max(0)
+            if g == 'front': ok = ((Q - base) @ up).max() < .335
+            else:
+                ok = lo[0] < -.255 and hi[0] < -.115 and hi[2] < .48 and lo[0] > -.76
+                chain = len(Q) <= 60 and .05 < lo[1] and hi[1] < .09 and hi[2] < .5 and lo[2] > .2 and hi[0] < -.02 and '_steel' in n
+                ok = ok or chain
+            move[s_] = ok
+        if not move.any(): continue
+        tgt = 'fork_lower' if g == 'front' else 'swingarm'; print('SPLIT', o.name, '->', tgt, int(move.sum()), 'of', nv)
+        me2 = me.copy()
+        for m_, keep in ((me2, move), (me, ~move)):
+            bm = bmesh.new(); bm.from_mesh(m_); bm.verts.ensure_lookup_table(); bmesh.ops.delete(bm, geom=[v for v in bm.verts if not keep[v.index]], context='VERTS'); bm.to_mesh(m_); bm.free()
+        o2 = bpy.data.objects.new(f'{kind}_{tgt}_{n[len(g) + 1:]}', me2); S.collection.objects.link(o2); o2.matrix_world = o.matrix_world.copy()
+        if not len(me.vertices): bpy.data.objects.remove(o)
+    bpy.context.view_layer.update()
 
 def vehicle(kind):
     import vehicles
@@ -75,6 +166,10 @@ def vehicle(kind):
     M = dict(main=mat('main', C['main'], .32), accent=mat('accent', C['accent'], .32), dark=mat('dark', C['dark'], .5), rim=mat('rim', C['rim'], .3, .35),
              metal=mat('metal', '#b0b2b5', .32, .6), metal_dark=mat('metal_dark', '#2a2c30', .42, .5), rubber=mat('rubber', '#0e0e0f', .8), plate=mat('plate', '#eceae4', .35),
              main_metal=mat('main_metal', C['main'], .3, .35), accent_metal=mat('accent_metal', C['accent'], .3, .35))
+    FIX = None
+    if not LOD:   # round 3: every fixed-colour part shares ONE material (`metal`): albedo in vertex colours, roughness/metalness from a palette texture
+        M['main'] = mat('main', C['main'], .32, .08); M['accent'] = mat('accent', C['accent'], .32, .08)
+        FIX, PUV = palette_material('metal'); PK = list(PAL); table = [lin(PAL[k][0])[:3] for k in PK]
     g = mat('graphic', (1, 1, 1, 1), .32); nt = g.node_tree; t = nt.nodes.new('ShaderNodeTexImage'); t.image = gim
     nt.links.new(t.outputs['Color'], next(n for n in nt.nodes if n.type == 'BSDF_PRINCIPLED').inputs['Base Color']); M['graphic'] = g
     MAP = dict(main='main', accent='accent', white='plate', graphic='graphic', dark='dark', blackplastic='dark', rubber='rubber', grip='dark', seat='dark', alloy='metal', cast='metal',
@@ -82,10 +177,13 @@ def vehicle(kind):
                griptape='rubber', lens='dark', pu='accent')
     RATIO = dict(graphic=.14, steel=.07, alloy=.08, seat=.05, rubber=.22, rim=.3, grip=.05, pipe=.1, white=.12, spring=.12)
     if LOD: MAP = {k: LODV.get(v_, v_) for k, v_ in MAP.items()}
-    src = [o for o in bpy.data.objects if o.type == 'MESH']
+    else: MAP.update(anod='accent', anod_main='main', chrome='chrome', gold='gold', seat='seat')
+    GMAP = dict(wheel_f=dict(anod='rim', anod_main='metal_dark'), wheel_r=dict(anod='rim', anod_main='metal_dark'), swingarm=dict(anod='metal', accent='metal', main='metal'), fork_lower=dict(main='accent', anod_main='accent')) if not LOD else {}
+    if kind == 'mx': split_mx(kind)
+    src = [o for o in bpy.data.objects if o.type == 'MESH' and len(o.data.polygons)]
     def group(o):
         n = o.name[len(kind) + 1:]
-        for gname in ('wheel_f', 'wheel_r', 'front', 'crank', 'root'):
+        for gname in ('wheel_f', 'wheel_r', 'fork_lower', 'swingarm', 'front', 'crank', 'root'):
             if n.startswith(gname + '_'): return gname, n[len(gname) + 1:].split('.')[0].replace('_smooth', '')
         raise ValueError(o.name)
     info = [(o,) + group(o) for o in src]
@@ -107,6 +205,8 @@ def vehicle(kind):
     cf, rf = centre('wheel_f'); cr_, rr = centre('wheel_r')
     wf = empty('wheel_f', front, Matrix.Translation(cf)); wr = empty('wheel_r', chassis, Matrix.Translation(cr_))
     par = dict(root=chassis, front=front, wheel_f=wf, wheel_r=wr); made = {}
+    if any(g_ == 'fork_lower' for o, g_, m_ in info):   # same rotation as `front`, origin on the front axle: local +Y is the fork axis
+        mw = front.matrix_world.copy(); mw.translation = cf; par['fork_lower'] = empty('fork_lower', front, mw); par['swingarm'] = empty('swingarm', chassis, Matrix.Translation(SWING_PIVOT))
     if any(g_ == 'crank' for o, g_, m_ in info):
         src_c = bpy.data.objects.get(f'{kind}_crank'); print('CRANK SRC', src_c and tuple(src_c.matrix_world.translation))
         par['crank'] = empty('crank', chassis, Matrix.Translation((-.10, 0, .29)))
@@ -116,16 +216,26 @@ def vehicle(kind):
         if MAP[mk] != 'graphic':
             while me.uv_layers: me.uv_layers.remove(me.uv_layers[0])
         for a in [a for a in me.attributes if a.name in ('grime',)]: me.attributes.remove(a)
-        me.materials.clear(); me.materials.append(M[MAP[mk]])
+        fm = GMAP.get(gname, {}).get(mk, MAP[mk])
+        if FIX and fm in PAL:
+            a = me.attributes.new('cls', 'INT', 'POINT'); a.data.foreach_set('value', np.full(len(me.vertices), PK.index(fm) + 1, np.int32))
+            l = me.uv_layers.new(name='UVMap'); l.data.foreach_set('uv', np.tile(np.array(PUV[fm], np.float32), len(me.loops)))
+            me.materials.clear(); me.materials.append(FIX)
+        else: me.materials.clear(); me.materials.append(M[fm])
         me.polygons.foreach_set('use_smooth', np.ones(len(me.polygons), bool))
         try: me.set_sharp_from_angle(angle=math.radians(60 if 'smooth' in o.name else 38))
         except Exception as e: print('sharp', e)
         n = bpy.data.objects.new('tmp', me); S.collection.objects.link(n); n.parent = par[gname]; made.setdefault((gname, MAP[mk] == 'graphic'), []).append(n)
     for o in src: bpy.data.objects.remove(o)
     for o in [o for o in bpy.data.objects if o.type == 'EMPTY' and o not in par.values()]: bpy.data.objects.remove(o)
-    names = dict(root='chassis', front='front', wheel_f='wheel_f', wheel_r='wheel_r', crank='crank'); total = 0
+    names = dict(root='chassis', front='front', wheel_f='wheel_f', wheel_r='wheel_r', crank='crank', fork_lower='fork_lower', swingarm='swingarm'); total = 0; joined = {}
     for (gname, isg), objs in made.items():
-        j = join(objs, names[gname] + ('_graphic' if isg else '_mesh')); j.data.validate(); total += tris(j.data)
+        j = join(objs, names[gname] + ('_graphic' if isg else '_mesh')); j.data.validate(); total += tris(j.data); joined[(gname, isg)] = j
+    if FIX:
+        bpy.context.view_layer.update(); allo = list(joined.values())
+        for (gname, isg), j in joined.items():
+            w = gname in ('wheel_f', 'wheel_r')
+            bake_colours([j], [j] if w else allo, {'metal'}, table, wheel=((cf, rf) if gname == 'wheel_f' else (cr_, rr)) if w else None)
     print('TRIS', kind, total, 'axles', tuple(cf), rf, tuple(cr_), rr)
     def post(j):
         j['asset']['extras'] = dict(kind=kind, triangles=total, axle_front=[round(cf.x, 4), round(cf.z, 4)], axle_rear=[round(cr_.x, 4), round(cr_.z, 4)], radius_front=round(rf, 4), radius_rear=round(rr, 4))
@@ -179,25 +289,29 @@ def rider_pose(kind, pose):
         for ci in np.unique(cls):
             sel = cls == ci; used = np.unique(F[sel]); rem = np.full(len(P), -1); rem[used] = np.arange(len(used))
             m2 = bpy.data.meshes.new('piece'); m2.from_pydata(P[used].tolist(), [], rem[F[sel]].tolist()); m2.update()
-            m2.polygons.foreach_set('use_smooth', np.ones(len(m2.polygons), bool)); m2.materials.append(M[LODR.get(order[ci], order[ci]) if LOD else order[ci]])
+            m2.polygons.foreach_set('use_smooth', np.ones(len(m2.polygons), bool)); cn = order[ci]; fin = LODR.get(cn, cn) if LOD else 'main' if cn == 'glove' else 'boot' if cn in RFIX else cn; m2.materials.append(M[fin])
             o2 = bpy.data.objects.new('src', m2); S.collection.objects.link(o2); o2.matrix_world = mw; bpy.context.view_layer.update()
             tgt = max(10, target * sel.sum() / nf * .1) if LOD else max(24, target * sel.sum() / nf)
             m3 = decimated(o2, min(1, tgt / max(1, tris(m2)))); bpy.data.objects.remove(o2)
+            if not LOD and cn in RFIX: a_ = m3.attributes.new('cls', 'INT', 'POINT'); a_.data.foreach_set('value', np.full(len(m3.vertices), RFIX.index(cn) + 1, np.int32))
             n = bpy.data.objects.new('p', m3); S.collection.objects.link(n); n.matrix_world = mw; made.append(n)
     for o in list(root.children): bpy.data.objects.remove(o)
     bpy.data.objects.remove(root); bpy.context.view_layer.update()
     # number patch last so it is its own primitive; uv-less parts joined first
     nums = [o for o in made if o.name.startswith('n')]
-    body = join([o for o in made if o.name.startswith('p')], 'rider'); body.data.validate(); total = tris(body.data)
+    body = join([o for o in made if o.name.startswith('p')], 'rider'); body.data.validate()
+    total = tris(body.data)
     for o in nums: o.name = 'rider_number'; o.parent = body; o.matrix_parent_inverse = body.matrix_world.inverted(); total += tris(o.data)
-    # drop unused material slots
+    bpy.context.view_layer.update()
+    bake_colours([body], [body], set() if LOD else {'boot'}, [tuple(M[k_].node_tree.nodes['Principled BSDF'].inputs['Base Color'].default_value)[:3] for k_ in RFIX], strength=.7, dust=0.)
+    if not LOD: M['boot'].node_tree.nodes['Principled BSDF'].inputs['Base Color'].default_value = (1, 1, 1, 1); M['boot'].node_tree.nodes['Principled BSDF'].inputs['Roughness'].default_value = .5
     used = set(p.material_index for p in body.data.polygons)
     print('TRIS', kind, pose, total)
     def post(j):
         for m in j.get('materials', []):
             if m['name'] == 'number': m['alphaMode'] = 'MASK'; m['alphaCutoff'] = .5
-        j['asset']['extras'] = dict(kind=kind, pose=pose, triangles=total)
-    export(os.path.join(OUT, f'rider_{kind}_{pose}{SUF}.glb'), post)
+        j['asset']['extras'] = dict(kind=OUTKIND or kind, pose=OUTPOSE or pose, triangles=total)
+    export(os.path.join(OUT, f'rider_{OUTKIND or kind}_{OUTPOSE or pose}{SUF}.glb'), post)
 
 if sys.argv[1] == 'vehicle': vehicle(sys.argv[2])
 else: rider_pose(sys.argv[2], sys.argv[3])

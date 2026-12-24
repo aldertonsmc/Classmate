@@ -4,8 +4,9 @@ const ORD = n => ['', 'st', 'nd', 'rd'][n] || 'th';
 export const fmtTime = (ms, dp = 1) => { if (ms == null || !isFinite(ms)) return '--:--.-'; const k = 10 ** dp, v = Math.floor(Math.max(0, ms) / 1000 * k) / k, m = Math.floor(v / 60), x = (v - m * 60).toFixed(dp); return m + ':' + (parseFloat(x) < 10 ? '0' : '') + x; };
 const ICON = {
   pause: '<svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg>',
-  back: '<svg viewBox="0 0 24 24"><path d="M20 15a8 8 0 1 0-8 6"/><path d="M12 17v5l-4-2.5"/></svg>',
-  fwd: '<svg viewBox="0 0 24 24"><path d="M4 15a8 8 0 1 1 8 6"/><path d="M12 17v5l4-2.5"/></svg>',
+  // lean buttons show the bike itself tilting: front wheel up for back, nose down for forward
+  back: '<svg class="bk" viewBox="0 0 52 40"><path class="gnd" d="M4 37h44"/><g transform="rotate(-27 12 29)"><circle cx="12" cy="29" r="6.500"/><circle cx="38" cy="29" r="6.500"/><path d="M12 29l8-11h11l7 11M20 18l5 11M29 12l2.500 6M26 12h6M15 16h8"/></g><path class="ar" d="M46 16a14 14 0 0 0-9-11M37 5l1 5M37 5l5-1"/></svg>',
+  fwd: '<svg class="bk" viewBox="0 0 52 40"><path class="gnd" d="M4 37h44"/><g transform="rotate(27 40 29)"><circle cx="14" cy="29" r="6.500"/><circle cx="40" cy="29" r="6.500"/><path d="M14 29l8-11h11l7 11M22 18l5 11M31 12l2.500 6M28 12h6M17 16h8"/></g><path class="ar" d="M6 14a14 14 0 0 1 10-10M16 4l-5 0M16 4l-1 5" transform="translate(30 4) rotate(95 11 9)"/></svg>',
 };
 const TACH = 14;
 
@@ -15,8 +16,7 @@ export function createHud(root, cb = {}) {
     <div class="pill hp h-pos">Pos<b class="p">1</b><sup class="o">st</sup><span class="of">/ 4</span></div>
     <div class="pill hp h-lap"><span class="l">Lap 1 / 3</span><b class="t">0:00.0</b></div>
     <div class="hp h-split"></div>
-    <div class="pill hp h-nit">Nitro<div class="nbar"><i></i></div></div>
-    <div class="pill hp h-score">Tricks<b>0</b></div>
+    <div class="pill hp h-nit"><span class="h-score"><em>Tricks</em><b>0</b></span><span class="nl">Nitro</span><div class="nbar"><i></i></div></div>
     <button class="ib h-pause" aria-label="Pause">${ICON.pause}</button>
     <div class="hp h-prog"></div>
     <div class="hp h-spd"><div class="tach">${'<i></i>'.repeat(TACH)}</div><b>0</b><span>KM/H</span></div>
@@ -24,9 +24,11 @@ export function createHud(root, cb = {}) {
     <div class="hp h-trick"></div>
     <div class="hp h-msg"></div>
     <div class="hp h-banner"><span></span></div>
+    <div class="hp h-crash"><b></b><span>Back on the bike</span></div>
+    <div class="h-coach" hidden><div class="cc"><small></small><b></b><span></span></div></div>
     <div class="hp h-keys">Arrows or WASD ride and lean · Space nitro · 1 to 4 tricks in the air · P pause</div>
     <button class="tc t-lb" data-k="back">${ICON.back}<em>Lean back</em></button>
-    <button class="tc t-lf" data-k="fwd">${ICON.fwd}<em>Lean fwd</em></button>
+    <button class="tc t-lf" data-k="fwd">${ICON.fwd}<em>Lean forward</em></button>
     <button class="tc t-brk" data-k="brake">Brake</button>
     <button class="tc t-nit" data-k="nitro">Nitro</button>
     <button class="tc t-trk" data-k="trick">Trick<em>tap or swipe</em></button>
@@ -157,18 +159,42 @@ export function createHud(root, cb = {}) {
       el.split.classList.add('show'); setTimeout(() => el.split.classList.remove('show'), 3200); }
     if (total && next === total && total > 1) banner('Final lap', 'final'); else if (total && next <= total) message('Lap ' + next, 1200);
   }
+  // friendly crash tag, a different one each time
+  const STACKS = ['Stacked it!', 'Ate dirt!', 'Big stack!', 'Bit the dust!', 'Yard sale!', 'Dusted!', 'Whoops!', 'Lawn dart!'];
+  let lastStack = -1, crashTimer = 0; const crashEl = $('.h-crash');
+  function crashTag() { let i; do { i = Math.floor(Math.random() * STACKS.length); } while (i === lastStack); lastStack = i;
+    crashEl.firstElementChild.textContent = STACKS[i]; crashEl.classList.remove('show'); void crashEl.offsetWidth; crashEl.classList.add('show'); crashEl.style.setProperty('--r', (Math.random() * 8 - 4).toFixed(1) + 'deg');
+    clearTimeout(crashTimer); crashTimer = setTimeout(() => crashEl.classList.remove('show'), 1500); }
+  // first-race teaching: a freeze-frame card that waits for the one input it asks for (button or key)
+  const coachEl = $('.h-coach'); let coachDone = null;
+  const COACH_KEYS = { gas: ['ArrowRight', 'ArrowUp', 'w', 'W'], back: ['a', 'A', 'ArrowLeft'], trick: ['1', '2', '3', '4'], nitro: [' '] };
+  function coach(o) {
+    coachOff();
+    return new Promise(res => {
+      const btn = root.querySelector(`.tc[data-k="${o.key}"]`), t0 = performance.now();
+      coachEl.querySelector('small').textContent = `Tip ${o.step} of ${o.of}`; coachEl.querySelector('b').textContent = o.title; coachEl.querySelector('span').textContent = o.text;
+      coachEl.dataset.k = o.key; coachEl.hidden = false; root.classList.add('coaching'); btn && btn.classList.add('teach');
+      const fin = () => { if (coachDone !== fin) return; coachDone = null; clearTimeout(tm); removeEventListener('keydown', onKey, true); btn && btn.removeEventListener('pointerdown', onBtn); btn && btn.classList.remove('teach'); root.classList.remove('coaching'); coachEl.hidden = true; res(); };
+      const ok = () => performance.now() - t0 > 350;   // ignore a thumb that was already on the way down
+      const onKey = e => { if (COACH_KEYS[o.key].includes(e.key) && ok()) fin(); };
+      const onBtn = () => { if (ok()) { if (o.key === 'trick') airborne = true; fin(); } else setTimeout(fin, 350); };
+      addEventListener('keydown', onKey, true); btn && btn.addEventListener('pointerdown', onBtn);
+      const tm = setTimeout(fin, o.auto || 9000); coachDone = fin;
+    });
+  }
+  function coachOff() { if (coachDone) coachDone(); }
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   function message(text, ms = 1500, cls = '') { clearTimeout(msgTimer); el.msg.className = 'hp h-msg ' + cls; el.msg.textContent = text; el.msg.animate([{ opacity: 0, transform: 'scale(1.6) skewX(-8deg)' }, { opacity: 1, transform: 'none' }], { duration: 250 }); msgTimer = setTimeout(() => { el.msg.textContent = ''; }, ms); }
 
   return {
     attach(g) { game = g; g.on('hud', onHud); g.on('trick', onTrick);
-      g.on('crash', () => { if (active) { audio.crash(); buzz([50, 40, 80]); showCombo(0); message('Stack! Back on the bike', 1500, 'dn'); } });
+      g.on('crash', () => { if (active) { audio.crash(); buzz([50, 40, 80]); showCombo(0); clearTimeout(msgTimer); el.msg.textContent = ''; crashTag(); } });
       g.on('lap', onLap); },
     show(m = 'race', n = 0) { mode = m; laps = n; if (n) el.l.textContent = `Lap 1 / ${n}`; active = true; paused = false; lastPos = 0; lastLap = 1; bestLap = 0; root.hidden = false; el.pause.hidden = true; el.trick.innerHTML = ''; el.msg.textContent = ''; el.t.textContent = '0:00.0';
       setScore(0); showCombo(0); el.split.classList.remove('show'); root.classList.toggle('touch', isTouch() || root.classList.contains('touch'));
       el.keys.style.opacity = 1; setTimeout(() => { el.keys.style.opacity = 0; }, 9000); for (const k in held) held[k] = false; },
-    hide() { active = false; root.hidden = true; el.pause.hidden = true; },
+    hide() { coachOff(); active = false; root.hidden = true; el.pause.hidden = true; },
     freeze() { active = false; },
-    message, banner, get paused() { return paused; }, get isTouch() { return root.classList.contains('touch'); },
+    message, banner, coach, coachOff, crashTag, get paused() { return paused; }, get isTouch() { return root.classList.contains('touch'); },
   };
 }
