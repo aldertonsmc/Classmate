@@ -68,7 +68,7 @@ const Q = {
         ? pick(["It can bend in any direction, and every part of it squashes.", "It squashes almost flat, then swells out again, like a bag of water."])
         : MOULT(a);
     const opts = ["Yes, it has a backbone", "No, it has no backbone"];
-    return { id: "backbone", q: "Does it have a backbone?", clue, opts, a: yes ? 0 : 1, pic: yes ? "spine" : SOFT.includes(a.group) ? "soft" : a.group === "echinoderm" ? "spiny" : a.group === "insect" ? "case" : "shell", tag: yes ? "Vertebrate" : "Invertebrate",
+    return { id: "backbone", q: "Does it have a backbone?", clue, opts, a: yes ? 0 : 1, pic: yes ? "spine" : a.group === "echinoderm" ? "bend" : SOFT.includes(a.group) ? "squash" : a.group === "insect" ? "case" : "shell", tag: yes ? "Vertebrate" : "Invertebrate",
       why: yes ? "Animals with a backbone are called vertebrates." : "Animals without a backbone are called invertebrates." };
   },
   skeleton(a) {
@@ -78,7 +78,7 @@ const Q = {
       ? MOULT(a)
       : pick(["It squashes almost flat, then swells out again, like a bag of water.", "Its body changes shape every time it moves. It never keeps the same outline."]);
     const opts = ["Inside its body", "On the outside, like armour", "It has no hard skeleton"];
-    return { id: "skeleton", q: "Where is its skeleton?", clue, opts, a: v, pic: [["mammal", "reptile"].includes(kindOf(a)) ? "bone" : "spine", a.group === "insect" ? "case" : "shell", "soft"][v], tag: ["Skeleton inside", "Skeleton outside", "No skeleton"][v],
+    return { id: "skeleton", q: "Where is its skeleton?", clue, opts, a: v, pic: [["mammal", "reptile"].includes(kindOf(a)) ? "bone" : "spine", a.group === "insect" ? "case" : "shell", "squash"][v], tag: ["Skeleton inside", "Skeleton outside", "No skeleton"][v],
       why: [RAYS.includes(a.id) ? "Sharks and rays have a skeleton inside too. It is made of bendy cartilage, like your ears." : "A skeleton inside the body supports it, protects it and gives muscles something to pull on.", "A skeleton on the outside is called an exoskeleton. It protects the soft body inside.", "Some animals have no hard skeleton. Water inside their soft bodies holds their shape."][v] };
   },
   cover(a) {
@@ -94,7 +94,7 @@ const Q = {
       wetscales: "Rows of tiny shiny plates flash as it turns in the light.",
       shell: a.group === "insect" ? "It lands with a tiny click, and the light glints off its back." : "It taps against the rock like a fingernail.",
       softbody: a.id === "jellyfish" ? "The light shines right through it, and it wobbles like a pudding." : "It squeezes through a gap far smaller than itself, and leaves nothing rough or hard behind.",
-      spiny: "Its skin is rough to touch and covered in small hard bumps.",
+      spiny: "Something has bitten a piece off it. The skin on the piece is rough, with small hard bumps all over.",
       skin: a.group === "amphibian" ? "The leaf it sat on is left wet and shiny. There is no hair on it, and nothing flaky." : a.hab === "reef" ? "It feels like wet rubber, and there is not a single scale on it." : "It has rubbed against a tree. It has left dried mud, and a print of deep wrinkles.",
     }[a.cover];
     const all = [...Object.values(names), "Smooth damp skin", "Thick bare skin"];
@@ -102,7 +102,7 @@ const Q = {
     const alsoTrue = { sea_turtle: [names.shell], butterfly: [names.dryscales, names.wetscales], elephant: [names.fur] }[a.id] || [];
     const pool = all.filter((o) => o === right || (!alsoTrue.includes(o) && !(right.includes("skin") && o.includes("skin"))));
     const whyBy = { fur: "Only mammals have fur or hair. It traps warm air next to the skin.", feathers: "Only birds have feathers. They keep a bird warm and dry and help most birds fly.", dryscales: "Reptiles have dry, waterproof scales that stop them drying out.", rough: "Sharks and rays are covered in thousands of tiny points shaped like teeth. They help water slide past.", wetscales: "Most fish are covered in overlapping scales with a slimy coat that helps them slip through water.", shell: "A hard outer shell is a skeleton on the outside. It protects the soft body inside.", softbody: "Soft-bodied animals have no shell or bones. They must stay wet.", spiny: "Starfish and sea urchins have tough skin with hard plates and spines just underneath.", skin: a.group === "amphibian" ? "Amphibians breathe partly through their damp skin, so it must never dry out." : "Some big mammals have almost no hair. Thick skin or a layer of fat protects them instead." };
-    return make("cover", "What covers its body?", clue, right, pool, whyBy[a.cover], right, 3, { fur: COAT[a.id] ? COAT[a.id][1] : "fur", feathers: ["penguin", "seagull"].includes(a.id) ? "whitefeather" : "feather", dryscales: "scale", wetscales: "fishscale", rough: "hide", shell: a.group === "insect" ? "case" : "shell", softbody: "soft", spiny: "spiny", skin: a.group === "amphibian" ? "damp" : "hide" }[a.cover]);
+    return make("cover", "What covers its body?", clue, right, pool, whyBy[a.cover], right, 3, { fur: COAT[a.id] ? COAT[a.id][1] : "fur", feathers: ["penguin", "seagull"].includes(a.id) ? "whitefeather" : "feather", dryscales: "scale", wetscales: "fishscale", rough: "hide", shell: a.group === "insect" ? "legs6" : "shell", softbody: a.id === "jellyfish" ? "glow" : "crack", spiny: "spiny", skin: a.group === "amphibian" ? "damp" : "hide" }[a.cover]);
   },
   diet(a, year) {
     const o = year >= 4 ? ["A herbivore: it eats only plants", "A carnivore: it eats other animals", "An omnivore: it eats plants and animals"] : ["Only plants", "Other animals", "Both plants and animals"];
@@ -180,7 +180,7 @@ const Q = {
 // What is left over from each animal's meal, drawn to match the words.
 const MEAL = {
   red_fox: "boneberry", brown_bear: "boneberry", owl: "bone", frog_static: "bugwings", dragonfly: "bugwings", dragonfly_red: "bugwings", butterfly: "bloom", crocodile: "fishbone", clownfish: "weed", blue_tang: "weed", lionfish: "fishbone",
-  shark: "fishbone", manta_ray: "plankton", sea_turtle: "weed", octopus: "shells", crab_animated: "shells", jellyfish: "plankton", starfish: "shells", dolphin: "fishbone", whale: "krill", orca: "fishbone", panda: "bamboo", frog: "bugwings", gecko: "wingbloom", penguin: "fishbone", sea_lion: "fishbone", seagull: "fishbone",
+  shark: "fishbone", manta_ray: "plankton", sea_turtle: "weed", octopus: "shells", crab_animated: "shells", jellyfish: "plankton", starfish: "clam", dolphin: "fishbone", whale: "krill", orca: "fishbone", panda: "bamboo", frog: "bugwings", gecko: "wingbloom", penguin: "fishbone", sea_lion: "fishbone", seagull: "fishbone",
 };
 const YOUNG = {
   owl: "White eggs lie on a bare ledge. One has cracked, and a chick with a beak and two tiny wings is climbing out.", penguin: "One big egg rests on a grown-up's feet, off the ice. A tiny beak is tapping its way out.", seagull: "Speckled eggs lie in a hollow. One has cracked, and a fluffy chick with two small wings is climbing out.",
@@ -218,26 +218,28 @@ export const topicOf = (q) => `${q.id}:${q.tag}`;
 
 // No hunt turns up the same thing twice: a clue whose picture is taken shows the next one that fits its words.
 const ALSO = {
-  backbone: { dragonfly: ["magnify"] }, skeleton: { dragonfly: ["magnify"] },
-  cover: { reptile: ["shed", "scale"], bird: ["beak"], mollusc: ["arms"], jellyfish: ["magnify"], insect: ["magnify"], fish: ["magnify"], amphibian: ["magnify"] },
-  diet: { panda: ["nibbled"], starfish: ["chain"] }, role: { starfish: ["spiny"], octopus: ["chain"] },
-  group: { gecko: ["barkeggs"], reptile: ["nest"], amphibian: ["damp"], insect: ["case"], fish: ["bubbles"], mollusc: ["soft"] },
-  two: { mammal: ["puff"], whale: ["puff"], bird: ["beak"], penguin: ["beak"], reptile: ["scale"], turtle: ["nest"], amphibian: ["damp"], fish: ["bubbles"], shark: ["bubbles"], manta_ray: ["bubbles"], insect: ["case"], crustacean: ["shell"], mollusc: ["soft"] },
-  young: {}, breath: { whale: ["bubbles"], fish: ["fin"], shark: ["fin"], manta_ray: ["fin"] },
+  cover: { reptile: ["shed", "scale"] }, diet: { panda: ["nibbled"] },
+  group: { gecko: ["barkeggs"], reptile: ["nest"], amphibian: ["damp"], insect: ["case"], fish: ["bubbles"], mollusc: ["crack"] },
+  two: { mammal: ["puff"], whale: ["puff"], bird: ["beak"], penguin: ["beak"], reptile: ["scale"], turtle: ["nest"], amphibian: ["damp"], fish: ["bubbles"], shark: ["bubbles"], manta_ray: ["bubbles"], insect: ["case"], crustacean: ["shell"], mollusc: ["squash"] },
+  breath: { whale: ["bubbles"], fish: ["fin"], shark: ["fin"], manta_ray: ["fin"] },
 };
 ALSO.kin = ALSO.group;
-function distinct(qs, a) {
-  const used = new Set([TRACK_PIC[a.id]]);
-  for (const q of qs.slice().sort((x, y) => (y.id === "skeleton") - (x.id === "skeleton"))) { const more = ALSO[q.id] || {}, own = more[a.id] || more[kindOf(a)] || more[a.group] || []; q.pic = [q.pic, ...own, "magnify", "chain"].find((p) => !used.has(p)) || q.pic; used.add(q.pic); }
-  return qs;
+const picsOf = (q, a) => { const more = ALSO[q.id] || {}; return [q.pic, ...(more[a.id] || more[kindOf(a)] || more[a.group] || [])]; };
+// One picture for each clue, all different and none the same as the last sign; null if it cannot be done.
+function distinct(qs, a, used = [TRACK_PIC[a.id]]) {
+  if (!qs.length) return [];
+  for (const p of picsOf(qs[0], a)) if (!used.includes(p)) { const rest = distinct(qs.slice(1), a, [...used, p]); if (rest) return [p, ...rest]; }
+  return null;
 }
 
 export function questionsFor(a, year, known = {}, last = []) {
   const all = [...PLAN[year].map((k) => [k, 2]), ...SPARE[year].map((k) => [k, 1])].map(([k, w]) => { const q = Q[k](a, year); return q && { q, w: w + (WATCH.includes(q.pic) ? 0 : 0.5) + Math.random() * 0.8 - 0.55 * Math.min(4, known[topicOf(q)] || 0) - (last.includes(topicOf(q)) ? 2.5 : last.some((t) => t.startsWith(q.id + ":")) ? 0.4 : 0) }; }).filter(Boolean).sort((x, y) => y.w - x.w);
   const out = [], used = new Set(), said = new Set();
-  for (const { q } of all) { const s = sameAs(q.id, a); if (used.has(s) || said.has(q.clue) || out.length >= 4) continue; used.add(s); said.add(q.clue); out.push(q); }
-  if (out.length < 3) { const more = ["breath", "diet", "cover"].map((k) => !used.has(sameAs(k, a)) && Q[k](a, year)).find(Boolean); if (more) out.push(more); }
-  return shuffle(distinct(out, a));
+  const add = (q) => { const k = sameAs(q.id, a); if (used.has(k) || said.has(q.clue) || out.length >= 4 || !distinct([...out, q], a)) return; used.add(k); said.add(q.clue); out.push(q); };
+  all.forEach((x) => add(x.q));
+  if (out.length < 3) for (const k of ["breath", "diet", "cover", "young", "group"]) { const q = out.length < 3 && Q[k](a, year); if (q) add(q); }
+  const pics = distinct(out, a); out.forEach((q, i) => (q.pic = pics[i]));
+  return shuffle(out);
 }
 
 // three names to choose from: the animal and two that could be mistaken for it, so the signs have to settle it

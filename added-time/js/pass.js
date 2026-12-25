@@ -155,8 +155,9 @@
         const a = L.at(u), m = /^(.*?)(\d+)\/(\d+)$/.exec(text), fs = 22;
         c.font = `900 ${fs}px system-ui, sans-serif`;
         const w = (m ? 34 + c.measureText(m[1]).width : c.measureText(text).width) + 20, h = m ? 48 : 34;
+        const by = Math.max(0, ...WR.lineMarks(this.q).filter((k) => k.label && side < 0 && Math.abs(k.u - u) < 0.09).map((k) => (L.tall ? 14 + k.label.length * 11 : /\//.test(k.label) ? 52 : 32))); // stands clear of the numbers printed beside the line
         const push = (v, from, room) => { const gap = v - from, way = Math.sign(gap) || 1; return way * Math.max(0, room - Math.abs(gap)); }; // keeps clear of the label at the answer
-        const x = clamp(L.tall ? a.x + side * (30 + w / 2) : a.x + (clear ? push(a.x, L.at(clear.u).x, w + 12) : 0), w / 2 + 6, window.innerWidth - w / 2 - 6), y = (L.tall ? a.y : a.y - side * (26 + h / 2)) + (clear && L.tall ? push(a.y, L.at(clear.u).y, 54) : 0);
+        const x = clamp(L.tall ? a.x + side * (30 + by + w / 2) : a.x + (clear ? push(a.x, L.at(clear.u).x, w + 12) : 0), w / 2 + 6, window.innerWidth - w / 2 - 6), y = (L.tall ? a.y : a.y - side * (26 + by + h / 2)) + (clear && L.tall ? push(a.y, L.at(clear.u).y, 54) : 0);
         c.fillStyle = col; this.game.rr(c, x - w / 2, y - h / 2, w, h, 10); c.fill();
         c.fillStyle = ink; WR.fillAnswer(c, text, x, y + 1, fs, w - 12, h);
       };
@@ -192,7 +193,7 @@
           const right = this.q.frac ? this.q.text.replace("Find ", "") : WR.show(this.q.target, this.q.dp);
           if (p.miss > 0.0067) {
             for (let i = 1; i < this.q.div; i++) { const a = L.at(i / this.q.div); c.beginPath(); c.arc(a.x, a.y, 5, 0, 7); c.fillStyle = "#ffffff"; c.fill(); c.lineWidth = 2; c.strokeStyle = "rgba(4,12,30,0.6)"; c.stroke(); } // every mark, so he can count along
-            for (const n of this.q.near || []) { const u = (n - this.q.lo) / (this.q.hi - this.q.lo); ring(u, "#ffffff", 9, 3); tag(u, WR.show(n, this.q.dp), "#ffffff", "#132257", -1, { u: this.goal }); } // the mark to start from
+            for (const n of this.q.near || []) { const u = (n - this.q.lo) / (this.q.hi - this.q.lo); ring(u, "#ffffff", 9, 3); if (!WR.lineMarks(this.q).some((k) => k.label && Math.abs(k.u - u) < 1e-6)) tag(u, WR.show(n, this.q.dp), "#ffffff", "#132257", -1, { u: this.goal }); } // the mark to start from
           }
           tag(this.goal, right, "#22c55e", "#ffffff", L.tall ? -1 : -1);
           if (p.miss && !this.q.frac) tag(p.u, WR.lineValue(this.q, p.u), "#ffd23f", "#132257", 1);
