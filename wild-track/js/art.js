@@ -65,7 +65,8 @@ export const SIGNS = {
   pins: [[8, 44], [15, 50], [20, 40], [27, 46], [32, 36], [39, 42], [44, 31], [51, 37], [56, 26]].map(([x, y]) => E("#4a3825", x, y, 2.6, 3.6)).join("") + [[10, 28], [17, 33], [23, 24], [29, 29], [35, 20], [41, 25], [47, 15], [53, 20]].map(([x, y]) => E("#4a3825", x, y, 2.6, 3.6)).join(""),
   shed: P("#e6e2cdcc", "M6 26Q18 10 34 20Q48 28 58 16Q56 34 40 36Q22 36 10 44Z") + L("#b9b394", 1.4, "M14 24l6 12M22 19l6 16M31 20l5 15M40 25l3 10M48 25l1 8") + L("#5da646", 6, "M16 56Q30 46 38 54T56 50"),
   hoof2: hoof(true), hoof1: hoof(false), paw: paw(true), pawbig: paw(true, true), catpaw: paw(false, true),
-  bigfoot: E("#4a3825", 32, 34, 22, 25) + E("#6b5338", 32, 36, 14, 17) + [14, 23, 32, 41, 50].map((x) => E("#8a7050", x, 12 + Math.abs(x - 32) * 0.35, 3.4)).join(""),
+  bearfoot: P("#4a3825", "M14 33C15 27 24 25 32 25S49 27 50 33C51 39 45 41 42 45C40 50 41 61 32 62C23 61 24 50 22 45C19 41 13 39 14 33Z") + [[13, 21, 4], [21.5, 15.5, 4.4], [31.500, 13.5, 4.7], [41.5, 15, 4.7], [50.5, 20, 4.900]].map(([x, y, r]) => E("#4a3825", x, y, r, r * 1.25) + G("#4a3825", `${x - 1.3},${y - 7.5} ${x},${y - 13} ${x + 1.3},${y - 7.5}`)).join(""),
+  bigfoot: `<ellipse cx="32" cy="34" rx="25" ry="27" fill="none" stroke="#4a3825" stroke-width="5"/>` + [16, 26, 38, 48].map((x) => L("#4a3825", 4, `M${x - 4} ${7 + Math.abs(x - 32) * 0.36}q4 -4 8 0`)).join("") + ["M18 26l10 6-3 9 9 7", "M28 32l10-7 8 5", "M38 25l-2-8", "M34 48l12-5", "M25 41l-9 3", "M34 48l-3 8"].map((d) => L("#4a3825", 1.8, d)).join(""),
   birdfoot: L("#4a3825", 4.4, "M32 54V34L16 14M32 34V8M32 34L48 14"), drag: L("#4a3825", 9, "M6 50Q22 30 34 38T60 18") + L("#4a3825", 3, "M12 34l-4-7M24 24l-3-8M30 52l4 7M46 40l6 6"),
   pellet: G("#7d756a", "14,40 22,22 42,18 52,32 44,48 24,52") + G("#5f584f", "14,40 24,52 44,48 34,36") + L("#efe7d5", 3, "M24 34l10-6M34 42l9-5M28 44l4-8"), bone,
   nest: eggs("#e9e0c6", "#cdbf98", true), eggs: eggs("#f3ecda", "#d6caa9"), jelly: [[20, 24], [36, 18], [48, 32], [30, 36], [16, 42], [42, 48], [28, 52]].map(([x, y]) => E("#d8ecdfbb", x, y, 9.500) + E("#23281f", x, y, 3.4)).join(""),
@@ -100,7 +101,7 @@ const ODD_NAMES = { stone: "a stone", mushroom: "a mushroom", stick: "a stick", 
 export const ODD_BY = { woodland: ["stone", "mushroom", "stick", "leaf"], pond: ["stone", "stick", "reed", "leaf"], savannah: ["stone", "stick", "pod"], reef: ["stone", "seagrass", "stick"], rainforest: ["stone", "mushroom", "stick", "leaf"], polar: ["stone", "ice"] };
 export const oddName = (k) => ODD_NAMES[k];
 // Prints are pressed into a patch of ground. Everything else stands up in the scene.
-export const PRINTS = ["hoof1", "hoof2", "paw", "pawbig", "catpaw", "bigfoot", "birdfoot", "drag", "pins"];
+export const PRINTS = ["hoof1", "hoof2", "paw", "pawbig", "catpaw", "bigfoot", "bearfoot", "birdfoot", "drag", "pins"];
 // Signs that are something the animal does, not something it leaves: these are watched for, not searched for.
 export const WATCH = ["spine", "puff", "bubbles", "holes", "milk", "beak", "fin", "chain", "magnify", "damp", "legs6", "arms", "sound", "shadow", "soft"];
 export const picture = (k) => (SIGNS[k] || ODDMENTS[k] || SIGNS.magnify);

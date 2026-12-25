@@ -337,7 +337,7 @@ function printTexture(key, svgText) {
 const PRESS = { woodland: ["#2a1c0e", "#b08a5c", "#4a3520"], pond: ["#33230f", "#b3935f", "#4f3c20"], savannah: ["#6b4a22", "#e3c08a", "#9a7340"], reef: ["#8a7446", "#fff1c9", "#c7ae78"], rainforest: ["#20160a", "#a07d50", "#3b2c18"], polar: ["#6f93ad", "#ffffff", "#bcd3e2"] };
 // Where the lens points while the player searches the ground: tipped down, so things lie at arm's length.
 const SEARCH = { fov: 44, down: 30 * D2R };
-export function search(on) { view.seekTo = on ? 1 : 0; }
+export function search(on) { view.seekTo = on ? 1 : 0; if (reedRoot) reedRoot.visible = !on; }
 export function hideSigns(list) {
   clearSigns(); signRoot = new THREE.Group(); scene.add(signRoot);
   const f = SEARCH.fov * D2R, hw = Math.atan(Math.tan(f / 2) * camera.aspect), reach = clamp(hw * 1.3, 0.44, 0.62), gap = (reach * 2) / Math.max(1, list.length - 1);
@@ -345,13 +345,13 @@ export function hideSigns(list) {
   signs = list.map((it, i) => {
     const a = clamp(-reach + gap * i + (Math.random() - 0.5) * gap * 0.3, -0.62, 0.62), d = view.camH / Math.tan(SEARCH.down + f * (0.02 + Math.random() * 0.14)), far = Math.hypot(d, view.camH), yaw = view.baseYaw + a;
     const size = 2 * far * Math.tan(f / 2) * 0.23 * Math.min(1, camera.aspect * 1.35) * (it.print ? 1 : scaleOf(it.key));
-    const g = new THREE.Group(); g.position.set(hab.camPos.x + Math.sin(yaw) * d, 0, hab.camPos.z + Math.cos(yaw) * d); g.rotation.y = yaw + Math.PI;
+    let high = 0; const g = new THREE.Group(); g.position.set(hab.camPos.x + Math.sin(yaw) * d, 0, hab.camPos.z + Math.cos(yaw) * d); g.rotation.y = yaw + Math.PI;
     if (it.print) { const lone = ["drag", "pins"].includes(it.key), steps = lone ? [[0, 0, 1.5]] : [[0, 0, 1], [0.55, -1.15, 0.94], [-0.05, -2.2, 0.9]]; // a trail that leads away
       for (const [x, z, s] of steps) { const pl = new THREE.Mesh(new THREE.PlaneGeometry(size * s, size * s * 1.25), new THREE.MeshBasicMaterial({ map: printTexture(it.key, it.svg), transparent: true, depthWrite: false, color: 0xf2ece0, polygonOffset: true, polygonOffsetFactor: -2 })); pl.rotation.x = -Math.PI / 2; pl.position.set(x * size, 0.004 + size * 0.004, z * size); g.add(pl); } }
     else { const m = model(it.key), turn = (Math.random() - 0.5) * 0.5; m.scale.setScalar(size); m.rotation.y = turn; g.add(m);
-      const sh = new THREE.Mesh(new THREE.CircleGeometry(size * 0.55, 20), new THREE.MeshBasicMaterial({ map: softSpot(), transparent: true, depthWrite: false })); sh.rotation.x = -Math.PI / 2; sh.scale.y = 0.72; sh.position.y = 0.003 + size * 0.002; g.add(sh); }
+      const sh = new THREE.Mesh(new THREE.CircleGeometry(size * 0.55, 20), new THREE.MeshBasicMaterial({ map: softSpot(), transparent: true, depthWrite: false })); sh.rotation.x = -Math.PI / 2; sh.scale.y = 0.72; sh.position.y = 0.003 + size * 0.002; if (!["plankton", "krill"].includes(it.key)) g.add(sh); high = new THREE.Box3().setFromObject(m).getCenter(_v).y; }
     signRoot.add(g);
-    return { g, a, size, sign: it.sign, mid: new THREE.Vector3(g.position.x, it.print ? 0 : size * 0.14, g.position.z), d: far };
+    return { g, a, size, sign: it.sign, mid: new THREE.Vector3(g.position.x, high, g.position.z), d: far };
   });
   // nothing may stand in front of them
   const zero = new THREE.Matrix4().makeScale(0, 0, 0), touched = new Set();

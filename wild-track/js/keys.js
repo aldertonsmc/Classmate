@@ -190,7 +190,7 @@ const YOUNG = {
   shark: "A pup swims away from its mother, only minutes old and already able to hunt.", manta_ray: "A pup rolled up like a pancake slides out of its mother and spreads its fins.",
 };
 const WARM = "Only birds and mammals are warm-blooded.";
-const TWO_PIC = { mammal: "bigfoot", whale: "fin", bird: "nest", penguin: "oneegg", reptile: "shed", turtle: "drag", amphibian: "jelly", fish: "fishscale", shark: "fin", manta_ray: "shadow", insect: "case", crustacean: "pins", mollusc: "arms" };
+const TWO_PIC = { mammal: "paw", elephant: "hide", whale: "fin", bird: "nest", penguin: "oneegg", reptile: "shed", turtle: "drag", amphibian: "jelly", fish: "fishscale", shark: "fin", manta_ray: "shadow", insect: "case", crustacean: "pins", mollusc: "arms" };
 const TWO = {
   mammal: { clue: "It is warm-blooded. There is not one feather on it.", not: ["bird", "reptile"], why: `${WARM} Every bird has feathers, so this must be a mammal.` },
   whale: { clue: "It has fins and never leaves the water. It is warm-blooded and has no gills.", not: ["fish", "reptile"], why: "It looks like a fish, but fish have gills and nearly all are cold-blooded. This is a mammal that lives in the sea." },
