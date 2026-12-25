@@ -127,7 +127,7 @@
     const all = fixtures(year).concat(cup(year).ties);
     const skills = SKILLS.map((s) => {
       const mine = all.filter((x) => s.topics.test(x.pack.id)), done = mine.filter((x) => x.played);
-      return { name: s.name, maths: s[year] || s.maths, list: mine, value: done.length ? rating(mean(done.map((x) => x.points))) : null };
+      return { name: s.name, maths: s[year] || s.maths, list: mine, value: done.length ? Math.min(rating(mean(done.map((x) => x.points))), Math.round(84 + (15 * done.length) / mine.length)) : null }; // 99 needs every way of playing it
     });
     const known = skills.filter((s) => s.value !== null);
     // a skill not played yet counts as the lowest mark, so the card climbs as more of them are played

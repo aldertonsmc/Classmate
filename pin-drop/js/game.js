@@ -1,7 +1,7 @@
 // Pin Drop: the game. Flights of five pins, scoring in kilometres, stars, stamps and personal bests.
 import { Globe } from './globe.js';
 import { PACKS } from './places.js';
-import { scorePin, clueFor } from './score.js';
+import { scorePin, clueFor, CROSSES } from './score.js';
 import { sfx, setSound } from './audio.js';
 
 const $ = (id) => document.getElementById(id);
@@ -102,7 +102,7 @@ function startFlight(pack, places, daily) { sfx('start'); globe.setDots(null); f
 function nextPin() { bits = []; const pl = flight.again || flight.places[flight.i]; flight.guess = null; flight.state = 'aim'; flight.clue = !!flight.again;
   $('pips').innerHTML = flight.places.map((_, k) => `<i class="${k < flight.i ? 'd' : k === flight.i ? 'n' : ''}"></i>`).join('') + `<span>${flight.again ? 'One more go' : `Pin ${flight.i + 1} of ${PINS}`}</span>`;
   $('soFar').textContent = fmt(flight.total) + ' km';
-  const text = pl.ask.replace(/^Find\s+/, ''); $('askKick').textContent = flight.again ? 'Second chance: find' : 'Find'; $('btnClue').hidden = flight.clue; $('btnClue').textContent = `Clue  +${fmt(CLUE_KM * scaleOf(flight.pack.id))} km`; $('clue').hidden = !flight.clue; $('clue').textContent = flight.clue ? clueFor(pl, ALL) : ''; const at = $('askText'); at.textContent = text.charAt(0).toUpperCase() + text.slice(1); at.className = text.length > 34 ? 'xs' : text.length > 20 ? 'sm' : text.length > 12 ? 'md' : '';
+  const text = pl.ask.replace(/^Find\s+/, ''); $('askKick').textContent = flight.again ? 'Second chance: find' : 'Find'; $('btnClue').hidden = flight.clue; $('btnClue').textContent = `Clue  +${fmt(CLUE_KM * scaleOf(flight.pack.id))} km`; $('clue').hidden = !flight.clue; $('clue').textContent = flight.clue ? clueFor(pl) : ''; const at = $('askText'); at.textContent = text.charAt(0).toUpperCase() + text.slice(1); at.className = text.length > 34 ? 'xs' : text.length > 20 ? 'sm' : text.length > 12 ? 'md' : '';
   $('ask').classList.remove('away'); $('res').classList.remove('show'); $('aim').classList.add('show'); $('btnDrop').disabled = true; $('aimHint').textContent = flight.i === 0 ? 'Spin the globe. Pinch to zoom. Tap to place your pin.' : 'Tap the globe to place your pin.';
   globe.clearMarks(); hideLabels(); globe.interactive = true; globe.pinDrag = true; globe.setOffset(0.02); globe.setView(playView(), flight.i ? 700 : 1100);
 }
@@ -110,7 +110,7 @@ globe.onTap = (lat, lon) => { if (document.body.dataset.screen === 'home') { glo
 globe.onPinMove = (lat, lon) => { if (flight && flight.state === 'aim') flight.guess = { lat, lon }; };
 globe.onMove = () => { if (document.body.dataset.screen === 'home') { globe.touchedHome = true; globe.autoSpin = false; } };
 
-function useClue() { if (!flight || flight.state !== 'aim' || flight.clue) return; flight.clue = true; sfx('tap'); $('btnClue').hidden = true; $('clue').textContent = clueFor(flight.places[flight.i], ALL); $('clue').hidden = false; }
+function useClue() { if (!flight || flight.state !== 'aim' || flight.clue) return; flight.clue = true; sfx('tap'); $('btnClue').hidden = true; $('clue').textContent = clueFor(flight.places[flight.i]); $('clue').hidden = false; }
 function dropPin() { if (!flight || flight.state !== 'aim' || !flight.guess) return; flight.state = 'reveal'; const again = flight.again, pl = again || flight.places[flight.i], g = flight.guess, s = scaleOf(pl.pack); const res = scorePin(pl, g); const km = Math.round(res.km);
   globe.interactive = false; globe.pinDrag = false; try { if (navigator.vibrate) navigator.vibrate(km === 0 ? [30, 40, 60] : 25); } catch (e) { /* no buzz */ } $('aim').classList.remove('show'); $('ask').classList.add('away'); sfx('drop'); globe.thump();
   const prev = save.places[pl.id]; const isBest = prev == null || km < prev; if (isBest) save.places[pl.id] = km; const wasStamped = prev != null && prev <= STAMP_KM * scaleOf(pl.pack); const nowStamped = km <= STAMP_KM * scaleOf(pl.pack);
@@ -122,15 +122,17 @@ function dropPin() { if (!flight || flight.state !== 'aim' || !flight.guess) ret
   const showCard = () => { $('resKm').textContent = fmt(km); if (kmLabel) kmLabel.el.textContent = fmt(km) + ' km'; $('res').classList.add('show'); if (km <= 100 * scaleOf(pl.pack)) confetti(km === 0 ? 90 : 40); sfx(km === 0 ? 'bullseye' : km <= 300 * scaleOf(pl.pack) ? 'good' : 'ok'); };
   globe.frame(hit ? spot : g, res.outline ? mark : spot, 900, () => {
     const at = res.outline ? mark : spot; addLabel('spot', pl.name, at.lat, at.lon, 0, true); const pa = globe.project(g.lat, g.lon, 0), pb = globe.project(spot.lat, spot.lon, 0), gap = Math.hypot(pa.x - pb.x, pa.y - pb.y); const mid = globe.midpoint(g, spot); if (gap > 190) addLabel('you', 'Your pin', g.lat, g.lon, 0.115, false); kmLabel = gap > 70 && km > 0 ? { el: addLabel('km', '0 km', mid.lat, mid.lon, 0.03, false), km } : null;
+    // name the lands beside a pole or along a line, wherever there is room
+    { const taken = [], own = (k) => { const x = Math.abs(q0.x - k.x), y = q0.y - k.y; return (x < 42 && y > -20 && y < 14) || (x < 98 && y >= 12 && y < 72); }; let q0; for (const [name, lat, lon] of CROSSES[pl.id] || []) { const q = q0 = globe.project(lat, lon, 0); if (!q.front || q.x < 58 || q.x > globe.w - 58 || own(pa) || own(pb) || labels.some((l) => l.el.textContent === name) || taken.some((k) => Math.abs(k.x - q.x) < 74 && Math.abs(k.y - q.y) < 30)) continue; taken.push(q); addLabel('via', name, lat, lon, 0.012, false); } }
     globe.showResult(g, hit ? mark : spot, { still: hit, outline: res.outline, zone: res.zones, line: res.line ? pl : null, onProgress: (t) => { $('resKm').textContent = fmt(km * t); if (kmLabel) kmLabel.el.textContent = fmt(km * t) + ' km'; if (Math.random() < 0.3) sfx('tick'); }, onDone: showCard });
   }, res.fit || 0);
   $('resKm').textContent = '0'; $('resKm').parentElement.classList.toggle('long', km >= 1000); $('resKick').textContent = km === 0 ? 'Right on it' : 'You were';
   const near = km >= 1000 ? Math.round(km / 100) * 100 : Math.round(km / 10) * 10;
-  $('resSub').textContent = km === 0 ? (res.outline ? `Your pin is in ${/ocean|sea|lake|alps|andes|mountains|district|rainforest|wight|united|netherlands/i.test(pl.name) && !/^(The|Lake)/.test(pl.name) ? 'the ' : ''}${pl.name.replace(/^The /, 'the ')}.` : pl.r ? 'Your pin is inside the gold ring.' : 'A perfect pin.') : km < 10 ? 'out. Hardly anything in it.' : near === km ? 'out.' : `out. About ${fmt(near)} km to the nearest ${km >= 1000 ? '100' : '10'}.`;
+  $('resSub').textContent = km === 0 ? (res.outline ? `Your pin is ${/^Isle of/.test(pl.name) ? 'on' : 'in'} ${/ocean|sea|lake|alps|andes|mountains|district|rainforest|wight|united|netherlands/i.test(pl.name) && !/^(The|Lake)/.test(pl.name) ? 'the ' : ''}${pl.name.replace(/^The /, 'the ')}.` : pl.r ? 'Your pin is inside the gold ring.' : 'A perfect pin.') : km < 10 ? 'out. Hardly anything in it.' : near === km ? 'out.' : `out. About ${fmt(near)} km to the nearest ${km >= 1000 ? '100' : '10'}.`;
   if (again) $('resSub').textContent = nowStamped ? 'Got it. Half of that miss comes off your total.' : `out. You were ${fmt(flight.legs[again.leg].km)} km out before.`; else if (km > cap) $('resSub').textContent = `out. It only adds ${fmt(cap)} km to your flight.`;
   $('medalTitle').textContent = ratingFor(km, pl.pack); $('medal').className = 'medal ' + (km <= 300 * scaleOf(pl.pack) ? 'good' : km <= 1000 * scaleOf(pl.pack) ? 'mid' : 'far');
   $('medalSub').innerHTML = prev == null ? (nowStamped ? 'Stamped in<br>your passport' : 'First try here') : isBest && km < prev ? `New best<br>was ${fmt(prev)} km` : `Your best<br>${fmt(prev)} km`;
-  $('factName').textContent = pl.name + (pl.where ? ', ' + pl.where + '.' : '.'); $('factText').textContent = !nowStamped && !flight.clue ? clueFor(pl, ALL).replace(`${(pl.where || '').replace(/, UK$/, '')}. `, '') : pl.fact || '';
+  $('factName').textContent = pl.name + (pl.where ? ', ' + pl.where + '.' : '.'); $('factText').textContent = !nowStamped && !flight.clue ? clueFor(pl).replace(`${(pl.where || '').replace(/, UK$/, '')}. `, '') : pl.fact || '';
   if (!again && flight.i === PINS - 1) { const worst = flight.legs.map((l, k) => ({ ...l, k })).filter((l) => l.km > AGAIN_KM * s).sort((a, b) => b.km - a.km)[0]; flight.next = worst ? { ...flight.places[worst.k], leg: worst.k } : null; }
   $('btnNext').textContent = again || flight.i === PINS - 1 ? (!again && flight.next ? `One more go at ${flight.next.name}` : 'See how you did') : 'Next pin';
 }

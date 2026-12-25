@@ -120,7 +120,7 @@
         WR.sfx.touch(); WR.sfx.correct();
       } else {
         s.wrong++; s.streak = 0; this.quiz.wrong(this.q);
-        this.marks.push("miss"); this.wait = 3.4; s.shake = 0.15;
+        this.marks.push("miss"); this.wait = 4.6; s.shake = 0.15;
         WR.sfx.touch(); WR.sfx.wrong();
         if (navigator.vibrate) navigator.vibrate(90);
         if (g.r3 && g.r3.react) g.r3.react("wrong");
@@ -189,6 +189,7 @@
           const pulse = 17 + 3 * Math.sin(p.t * 7);
           ring(this.goal, "#4ade80", pulse, 5);
           const right = this.q.frac ? this.q.text.replace("Find ", "") : WR.show(this.q.target, this.q.dp);
+          if (p.miss > 0.0067 && this.q.near) for (const n of this.q.near) { const u = (n - this.q.lo) / (this.q.hi - this.q.lo); if (Math.abs(u - this.goal) > 0.045 && Math.abs(u - p.u) > 0.03) { ring(u, "#ffffff", 9, 3); tag(u, WR.show(n, this.q.dp), "#ffffff", "#132257", -1); } } // the marks to count from
           tag(this.goal, right, "#22c55e", "#ffffff", L.tall ? -1 : -1);
           if (p.miss && !this.q.frac) tag(p.u, WR.lineValue(this.q, p.u), "#ffd23f", "#132257", 1);
         }

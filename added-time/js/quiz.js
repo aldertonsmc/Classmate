@@ -110,6 +110,7 @@
     return `10 × ${t} = ${10 * t} and ${n - 10} × ${t} = ${(n - 10) * t}. Add them`;
   }
   WR.method = function (q) {
+    if (q.how) return q.how; // number lines carry their own
     const t = q.text || ""; let m;
     if ((m = /^Round ([\d.,]+) to (?:the nearest )?(.+)$/.exec(t)) && PLACES[m[2]]) {
       const [name, unit] = PLACES[m[2]], n = val(m[1]), d = Math.floor(Math.round((n / unit) * 1000) / 1000) % 10;

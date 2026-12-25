@@ -209,7 +209,7 @@ export class Globe {
   // frame two places: centre between them, far enough out to see both
   frame(a, b, ms = 900, done, minAngle = 0) { const va = toVec(a.lat, a.lon), vb = toVec(b.lat, b.lon), w = Math.max(va.angleTo(vb), minAngle); const mid = toLatLon(va.add(vb).lengthSq() < 1e-6 ? toVec(a.lat, a.lon) : va);
     const v = this.camera.fov * D2R / 2, half = Math.min(Math.atan(Math.tan(v) * this.camera.aspect), v * 0.55); const need = 1 + (w / 2 + 0.035) / Math.tan(half) * 1.2;
-    this.setView({ lat: clamp(mid.lat, -80, 80), lon: mid.lon, dist: clamp(need, 1.26, this.homeDist()) }, ms, done); }
+    this.setView({ lat: clamp(mid.lat, -88, 88), lon: mid.lon, dist: clamp(need, 1.26, this.homeDist()) }, ms, done); }
   setOffset(f, x = 0) { this.offsetTo = f; this.offX = x; this._needOffset = true; }
   midpoint(a, b) { const v = toVec(a.lat, a.lon).add(toVec(b.lat, b.lon)); return v.lengthSq() < 1e-9 ? a : toLatLon(v); }
   resize() { const w = this.canvas.clientWidth || innerWidth, h = this.canvas.clientHeight || innerHeight; const dpr = Math.min(window.devicePixelRatio || 1, 2); this.renderer.setPixelRatio(dpr); this.renderer.setSize(w, h, false); this.w = w; this.h = h; this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); this.view.dist = clamp(this.view.dist, this.minDist, Math.max(this.homeDist(), this.minDist)); this._needOffset = true; }

@@ -164,7 +164,7 @@ async function nextAnimal(habId, wantId) {
   const a = wantId ? byId[wantId] : pool[Math.floor(Math.random() * pool.length)];
   const qs = questionsFor(a, data.year, data.known, data.last);
   data.last = qs.map(topicOf);
-  round = { a, hab: habId, qs, i: 0, right: 0, total: qs.length + 1 + (data.year >= 5 ? 1 : 0), tags: [], redo: [], phase: "clue", f: 0, t0: performance.now() };
+  round = { a, hab: habId, qs, i: 0, right: 0, first: 0, total: qs.length + 1 + (data.year >= 5 ? 1 : 0), tags: [], redo: [], phase: "clue", f: 0, t0: performance.now() };
   $("#ring").hidden = true; spotsEl.innerHTML = ""; $(".brk").classList.remove("ok");
   await S.placeAnimal(a); S.setZoom(0); S.setSway(0);
   S.start(tick); hud(); clue();
@@ -181,9 +181,11 @@ function hud() {
 function trail() { return `<div class="trail"><em>Key so far</em>${round.tags.map((t) => `<span class="${t.ok ? "" : "learnt"}">${esc(t.t)}</span>`).join("") || `<em style="text-transform:none;letter-spacing:0">Something is hiding here</em>`}</div>`; }
 const an = (name) => { const n = /^(African|Nile|Arctic)/.test(name) ? name : name[0].toLowerCase() + name.slice(1); return `${/^[aeiou]/i.test(n) ? "an" : "a"} ${n}`; };
 
+const signPic = (k) => { const u = S.signPicture(k); return u ? `<img alt="" src="${u}">` : sign(k); };
+
 // One question. retry: a wrong tap is crossed out and the player goes again, with no marks for the second try.
 function ask({ label, clueText, pic, q, opts, a, why, retry, onDone }) {
-  panel.innerHTML = `${trail()}<div class="clue"><span class="cpic">${sign(pic)}</span><p><small>${label}</small>${esc(clueText)}</p></div><p class="q">${esc(q)}</p>
+  panel.innerHTML = `${trail()}<div class="clue"><span class="cpic">${signPic(pic)}</span><p><small>${label}</small>${esc(clueText)}</p></div><p class="q">${esc(q)}</p>
     <div class="opts ${opts.length === 2 ? "two" : ""}">${opts.map((o, i) => `<button class="opt" data-i="${i}">${esc(o)}</button>`).join("")}</div>`;
   panel.scrollTop = 0; panel.classList.remove("done"); let first = true;
   panel.querySelectorAll(".opt").forEach((b) => (b.onclick = () => {
@@ -198,7 +200,7 @@ function ask({ label, clueText, pic, q, opts, a, why, retry, onDone }) {
     const nx = document.createElement("button"); nx.className = "btn gold next"; nx.textContent = "Carry on";
     $(".opts").after(w, nx); panel.scrollTop = panel.scrollHeight;
     nx.onclick = () => { nx.onclick = null; nx.disabled = true; onDone(ok && first); }; // once only: a double tap must not count twice
-    if (ok && round && ["clue", "again"].includes(round.phase)) { S.glimpse(); }
+    if (ok && round && ["clue", "again"].includes(round.phase)) { S.glimpse(1.1, 2.1); }
   }));
 }
 
@@ -207,15 +209,20 @@ function ask({ label, clueText, pic, q, opts, a, why, retry, onDone }) {
 const spotsEl = $("#spots");
 function seek(pic, then) {
   const r = round, watch = WATCH.includes(pic); r.phase = "seek"; hud(); S.setZoom(0.12 * r.i); S.panTo("centre"); clearInterval(r.watcher); r.tapped = null; S.clearSigns();
+  // never two watches running: the second time you are already watching it, so the clue comes straight away
+  if (watch && r.watched) { r.watched = false; S.search(false); S.glimpse(1.6); sfx("rustle", 0.35); panel.innerHTML = ""; setTimeout(() => round === r && then(true), 900); return; }
+  r.watched = watch; S.search(!watch);
   panel.classList.remove("done"); spotsEl.innerHTML = "";
   const head = watch ? "Something is moving" : r.i === 0 ? "Something has been here" : r.i === r.qs.length ? "One last sign" : "Find the next sign";
   const hint = watch ? "Keep still and watch. Tap it as it goes past." : r.i === 0 ? "Drag the picture to look around. Tap something an animal has left behind." : "Look around. Tap something an animal has left behind.";
   panel.innerHTML = `${trail()}<div class="seek"><p class="q">${head}</p><p class="hint" id="seekhint" aria-live="polite">${hint}</p><button class="btn ghost" id="showme"${watch ? " hidden" : ""}>${watch ? "I saw it" : "Show me"}</button></div>`;
   let over = false;
-  const got = () => { if (over || round !== r) return; over = true; clearInterval(r.watcher); sfx("rustle", 0.6); S.setSign(null); setTimeout(() => { spotsEl.innerHTML = ""; if (round === r) { S.clearSigns(); then(); } }, 420); };
+  const got = () => { if (over || round !== r) return; over = true; clearInterval(r.watcher); sfx("rustle", 0.6); S.setSign(null); setTimeout(() => { spotsEl.innerHTML = ""; if (round === r) { S.clearSigns(); S.search(false); then(); } }, 420); };
   if (watch) {
-    let passes = 0; const go = () => { if (over || round !== r) return clearInterval(r.watcher); if (++passes > 3) $("#showme").hidden = false; S.glimpse(2.6); sfx("rustle", 0.35); };
-    clearInterval(r.watcher); r.watcher = setInterval(go, 3800); setTimeout(go, 700); r.tapped = () => { if (S.glimpsing()) got(); else $("#seekhint").textContent = "It has gone behind something. Wait for it to come past again."; };
+    let passes = 0, missed = 0; const go = () => { if (over || round !== r) return clearInterval(r.watcher); if (++passes > 3 || missed > 2) { const b = $("#showme"); if (b) b.hidden = false; } S.glimpse(2.6); sfx("rustle", 0.35); };
+    clearInterval(r.watcher); r.watcher = setInterval(go, 3800); setTimeout(go, 700);
+    r.tapped = (x, y) => { const p = S.petAt(); if (p && Math.hypot(x - p.x, y - p.y) < p.r) return got();
+      missed++; sfx("page", 0.4); if ($("#seekhint")) $("#seekhint").textContent = p ? `Only leaves moved there. Look further ${x < p.x ? "right" : "left"}.`.replace("leaves", r.hab === "reef" ? "water" : r.hab === "polar" ? "snow" : r.hab === "savannah" ? "grass" : "leaves") : "It has gone behind something. Wait for it to come past again."; };
     $("#showme").onclick = got; return;
   }
   r.tapped = null;
@@ -237,15 +244,15 @@ function clue() {
   const r = round;
   if (r.i < r.qs.length) {
     const q = r.qs[r.i];
-    seek(q.pic, () => { r.phase = "clue"; hud();
-      ask({ label: "You notice", clueText: q.clue, pic: q.pic, q: q.q, opts: q.opts, a: q.a, why: q.why, onDone: (ok) => {
-        const k = topicOf(q); if (ok) { r.right++; data.known[k] = (data.known[k] || 0) + 1; } else { data.known[k] = 0; r.redo.push(q); }
+    seek(q.pic, (still) => { r.phase = "clue"; hud();
+      ask({ label: still ? "Still watching" : "You notice", clueText: q.clue, pic: q.pic, q: q.q, opts: q.opts, a: q.a, why: q.why, onDone: (ok) => {
+        const k = topicOf(q); if (ok) { r.right++; r.first++; data.known[k] = (data.known[k] || 0) + 1; } else { data.known[k] = 0; r.redo.push(q); }
         r.tags.push({ t: q.tag, ok }); r.i++; sfx("whoosh", 0.35); clue(); } }); });
   } else if (r.redo.length) again();
   else {
     const l = lineup(r.a);
     seek(TRACK_PIC[r.a.id], () => { r.phase = "clue"; hud();
-      ask({ label: "One last sign", clueText: r.a.track, pic: TRACK_PIC[r.a.id], q: "What have you found?", opts: l.opts, a: l.a, retry: `Check it against your key: ${r.tags.map((t) => t.t.toLowerCase()).join(", ")}.`, why: `It is ${an(r.a.name)}.`, onDone: (ok) => { if (ok) r.right++; r.i++; showAnimal(); } }); });
+      ask({ label: "One last sign", clueText: r.a.track, pic: TRACK_PIC[r.a.id], q: "What have you found?", opts: l.opts, a: l.a, retry: `Check it against your key: ${r.tags.map((t) => t.t.toLowerCase()).join(", ")}.`, why: `It is ${an(r.a.name)}. ${l.why}`, onDone: (ok) => { if (ok) { r.right++; r.first++; } r.i++; showAnimal(); } }); });
   }
 }
 // A clue read wrongly comes straight back, for half marks.
@@ -260,7 +267,7 @@ function showAnimal() {
   setTimeout(() => banner(r.a.name, 2200), 500);
   if (data.year >= 5) {
     const q = adaptQ(r.a);
-    setTimeout(() => round === r && ask({ label: "Look closely", clueText: "Every animal is adapted to the place it lives.", pic: "magnify", q: q.q, opts: q.opts, a: q.a, why: q.why, onDone: (ok) => { if (ok) r.right++; photo(); } }), 1700);
+    setTimeout(() => round === r && ask({ label: "Look closely", clueText: "Every animal is adapted to the place it lives.", pic: "magnify", q: q.q, opts: q.opts, a: q.a, why: q.why, onDone: (ok) => { if (ok) { r.right++; r.first++; } photo(); } }), 1700);
   } else setTimeout(() => round === r && photo(), 2300);
 }
 
@@ -277,7 +284,7 @@ function tick(dt, t) {
   const z = S.state.view.zoom;
   moveSpots();
   if (r.phase === "seek") vfBlur(S.glimpsing() ? 3.5 : 0);
-  else if (r.phase === "clue" || r.phase === "again") vfBlur(S.glimpsing() ? 5 : 2.2);
+  else if (r.phase === "clue" || r.phase === "again") vfBlur(S.glimpsing() ? 6 : 2.2);
   else if (r.phase === "seen") vfBlur(0);
   else if (r.phase === "photo") {
     const period = 2.3 - 0.2 * (data.year - 3);
@@ -318,8 +325,8 @@ function caption() {
 function result() {
   const r = round, a = r.a, before = totalFound();
   const clues = Math.round((60 * Math.min(r.right, r.total)) / r.total), focus = Math.round(25 * r.q), cap = r.capOk ? 15 : 0, score = clues + focus + cap, st = starsFor(score);
-  // Fewer than half the signs read correctly: it was spotted, but it does not go in the journal yet.
-  const had = found(a.id), earned = had || r.right / r.total >= 0.5;
+  // Too few signs read correctly at the first try: it was spotted, but it does not go in the journal yet. Second tries earn marks, not the page.
+  const had = found(a.id), earned = had || r.first / r.total >= 0.4;
   const rec = data.animals[a.id] || { best: 0, stars: 0, seen: 0, cap: "" }, old = rec.best, better = earned && score > old;
   data.played++;
   if (earned) { data.animals[a.id] = rec; rec.seen++; if (better) { rec.best = Math.max(score, 1); rec.stars = st; rec.cap = a.line.replace("___", a.verb); putPhoto(a.id, r.url); } }
@@ -329,7 +336,7 @@ function result() {
   panel.innerHTML = `<div class="res"><div class="shot"><img alt="Your photograph of the ${esc(a.name)}" src="${r.url}"><div class="stamp">${score}<small>OF 100</small></div><p class="cap">${esc(a.name)}</p></div>
       <div><div class="bigst">${"★".repeat(earned ? st : 0)}<i>${"★".repeat(3 - (earned ? st : 0))}</i></div><p class="best">${!earned ? "Spotted, but not in your journal yet" : !had ? "New in your journal" : better ? `New best. Your old best was ${old}` : `Your best is still ${old}`}</p></div>
       <div class="bd"><div><span>Signs read right</span><b>${half(r.right)} of ${r.total} · ${clues}</b></div><div><span>Sharp and in frame</span><b>${focus} of 25</b></div><div><span>Caption word</span><b>${cap} of 15</b></div></div></div>
-    <p class="dyk">${earned ? `<b>${opened ? `${esc(opened.name)} is now open.` : "Did you know?"}</b> ${esc(a.fact)}` : `<b>Track it again.</b> Read at least half of the signs correctly and this page is yours. You already know what to look for.`}</p>
+    <p class="dyk">${earned ? `<b>${opened ? `${esc(opened.name)} is now open.` : "Did you know?"}</b> ${esc(a.fact)}` : `<b>Track it again.</b> Read ${Math.ceil(r.total * 0.4)} of the ${r.total} signs correctly first time and this page is yours. You already know what to look for.`}</p>
     <div class="row next last"><button class="btn ghost" id="toj">Journal</button><button class="btn gold" id="more">${earned ? "Next animal" : "Track it again"}</button></div>`;
   panel.scrollTop = 0;
   $("#toj").onclick = () => { round = null; journal(a.hab); };
@@ -344,7 +351,7 @@ let dragged = false;
     if (!dragged && Math.hypot(e.clientX - from.x, e.clientY - from.y) > 8) { dragged = true; vf.setPointerCapture(e.pointerId); }
     if (!dragged && round.phase === "seek") return;
     const r = vf.getBoundingClientRect(); S.nudge((e.clientX - last.x) / r.width, (e.clientY - last.y) / r.height); last = { x: e.clientX, y: e.clientY }; });
-  const up = (e) => { if (last && !dragged && e.type === "pointerup" && round && round.phase === "seek" && round.tapped) round.tapped(); last = null; };
+  const up = (e) => { if (last && !dragged && e.type === "pointerup" && round && round.phase === "seek" && round.tapped) { const b = vf.getBoundingClientRect(); round.tapped(e.clientX - b.left, e.clientY - b.top); } last = null; };
   vf.addEventListener("pointerup", up); vf.addEventListener("pointercancel", up); }
 $("#quit").onclick = () => { if (round) clearInterval(round.watcher); round = null; spotsEl.innerHTML = ""; home(); };
 
@@ -390,7 +397,7 @@ function chains(habId) {
     what.q = plural(what.q);
     // Years 5 and 6: with four links, follow the change two links along
     if (data.year >= 5 && n === 4 && Math.random() < 0.7) { const down = Math.random() < 0.5, w = down
-      ? { gone: 3, q: `All the ${low(chain[3])}s vanish. What happens to the ${low(chain[1])} in the end?`, opts: ["There will be fewer, as more things hunt it", "There will be more, with fewer hunters", "Nothing changes, it is two links away"], hit: 1, grow: false, why: `With no ${low(chain[3])}, there is more ${low(chain[2])}. That eats more ${low(chain[1])}. A change runs all along the chain.` }
+      ? { gone: 3, q: `All the ${low(chain[3])}s vanish. What happens to the ${low(chain[1])} in the end?`, opts: ["There will be fewer, as more things hunt it", "There will be more, with fewer hunters", "Nothing changes, it is two links away"], hit: 1, grow: false, why: `With no ${low(chain[3])}, more ${plural(low(chain[2]) + "s")} survive. They eat more ${plural(low(chain[1]) + "s")}. A change runs all along the chain.` }
       : { gone: 1, q: `All the ${low(chain[1])}s vanish. What happens to the ${low(chain[3])} in the end?`, opts: ["There will be fewer, as its food runs short", "There will be more, with fewer rivals", "Nothing changes, it is two links away"], hit: 3, grow: false, why: `With no ${low(chain[1])}, the ${low(chain[2])} goes hungry. Then the ${low(chain[3])} has less to eat too.` };
       w.q = plural(w.q); return vanish(chain, w); }
     if (data.year >= 4 && (data.year > 4 || Math.random() < 0.5)) return vanish(chain, what);
@@ -410,7 +417,7 @@ function chains(habId) {
   const web = (step) => {
     go(); const [p1, h1, p2, h2, top] = WEBS[habId], one = p1 === p2, L = (x) => low(x), qs = [
       { q: `All the ${L(h1)}s vanish. What will the ${L(top)} do?`, opts: [`Eat more ${plural(L(h2) + "s")}`, `Start eating ${L(p1)}`, "Die out at once"], hit: 4, cls: "pick", why: `In a web an animal can have more than one food. The ${L(top)} still has ${plural(L(h2) + "s")}.` },
-      { q: `So what happens to the ${L(h2)}s at first?`, opts: ["There will be fewer, hunted more than before", "There will be more, now its rival is gone", "Nothing changes, no link was cut near it"], hit: 3, cls: "fewer", why: `The ${L(top)} now hunts ${plural(L(h2) + "s")} for all its food, so fewer are left.` },
+      { q: `So what happens to the ${L(h2)}s at first?`, opts: ["There will be fewer, hunted more than before", `There will be more, as the ${L(top)} leaves them alone`, "Nothing changes, no link was cut near it"], hit: 3, cls: "fewer", why: `The ${L(top)} now hunts ${plural(L(h2) + "s")} for all its food, so fewer are left.` },
       ...(one ? [] : [{ q: `And what happens to the ${L(p1)}?`, opts: [`There will be more, with no ${L(h1)} eating it`, "There will be less, with fewer animals about", "Nothing changes"], hit: 0, cls: "more", why: `Nothing here is eating the ${L(p1)} now, so it can spread.` }])], w = qs[step], right = w.opts[0];
     const cell = (x, i) => `<span class="node in ${i === 1 ? "lost" : ""}" data-n="${i}" style="grid-area:n${i}">${pic(x)}</span>`;
     frame(`<div class="say"><h2>${esc(plural(w.q))}</h2><p>Arrows show where the energy goes.</p></div>

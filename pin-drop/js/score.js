@@ -44,8 +44,8 @@ function span(place, rs) {
 // ---------- scoring ----------
 // { km, target: the nearest right spot, main: the middle of the place, and how to draw it }
 export function scorePin(place, g) {
-  if (place.line === 'lat') { const target = { lat: place.value, lon: g.lon, r: 0 }; return { km: Math.abs(g.lat - place.value) * D2R * EARTH_KM, target, main: target, line: place }; }
-  if (place.line === 'lon') { const target = nearestOnMeridian(g, place.value); return { km: kmBetween(g, target), target, main: target, line: place }; }
+  if (place.line === 'lat') { const target = { lat: place.value, lon: g.lon, r: 0 }; return { km: Math.abs(g.lat - place.value) * D2R * EARTH_KM, target, main: target, line: place, fit: 1.75 }; }
+  if (place.line === 'lon') { const target = nearestOnMeridian(g, place.value); return { km: kmBetween(g, target), target, main: target, line: place, fit: 1.75 }; }
   const main = { lat: place.lat, lon: place.lon, r: place.r || 0 }, rs = outline(place.id);
   if (rs) {
     const fit = span(place, rs);
@@ -55,7 +55,7 @@ export function scorePin(place, g) {
   }
   const zones = [main, ...(EXTRA[place.id] || []).map(([lat, lon, r]) => ({ lat, lon, r }))];
   let best = Infinity, near = zones[0]; for (const z of zones) { const d = Math.max(0, kmBetween(g, z) - z.r); if (d < best) { best = d; near = z; } }
-  return { km: best, target: near, main, zones, fit: near.r ? (near.r / EARTH_KM) * 2.3 : 0 };
+  return { km: best, target: near, main, zones, fit: /pole/.test(place.id) ? 1.15 : near.r ? (near.r / EARTH_KM) * 2.3 : 0 };
 }
 // The meridian runs pole to pole, so the shortest way to it is along a great circle, not along a line of latitude.
 function nearestOnMeridian(g, lon) {
@@ -80,14 +80,23 @@ const CLUES = {
 };
 const deg = (n) => `${Math.abs(n)} degree${Math.abs(n) === 1 ? '' : 's'}`;
 const WAYS = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];
-export function clueFor(place, all) {
+// Clues are measured from places a child is likely to know already.
+const HUBS = [['London', 51.507, -0.128], ['Cardiff', 51.481, -3.179], ['Edinburgh', 55.953, -3.188], ['Belfast', 54.597, -5.93], ['Birmingham', 52.486, -1.89], ['Manchester', 53.481, -2.242], ['Dublin', 53.35, -6.26], ['Paris', 48.857, 2.352], ['Madrid', 40.417, -3.704], ['Rome', 41.903, 12.496], ['Berlin', 52.52, 13.405], ['Moscow', 55.756, 37.617], ['Cairo', 30.044, 31.236], ['Cape Town', -33.925, 18.424], ['Nairobi', -1.286, 36.817], ['New Delhi', 28.614, 77.209], ['Beijing', 39.904, 116.407], ['Tokyo', 35.677, 139.65], ['Singapore', 1.352, 103.82], ['Sydney', -33.869, 151.209], ['New York City', 40.713, -74.006], ['Los Angeles', 34.052, -118.244], ['Mexico City', 19.433, -99.133], ['Rio de Janeiro', -22.907, -43.173], ['Lima', -12.046, -77.043]].map(([name, lat, lon]) => ({ name, lat, lon }));
+// Countries each line passes through, named on the globe once the line is drawn.
+export const CROSSES = {
+  equator: [['Ecuador', 0, -78], ['Brazil', 0, -62], ['Gabon', 0, 11.5], ['Kenya', 0, 38], ['Indonesia', 0, 113]], 'tropic-of-cancer': [['Mexico', 23.4, -102], ['Algeria', 23.4, 4], ['Egypt', 23.4, 30], ['India', 23.4, 78], ['China', 23.4, 111]], 'tropic-of-capricorn': [['Chile', -23.4, -69.5], ['Brazil', -23.4, -51], ['Namibia', -23.4, 16.5], ['Madagascar', -23.4, 45], ['Australia', -23.4, 133]],
+  'arctic-circle': [['Alaska', 66.6, -152], ['Canada', 66.6, -110], ['Greenland', 66.6, -42], ['Norway', 66.6, 14], ['Russia', 66.6, 95]], 'antarctic-circle': [['Antarctica', -76, 0], ['Antarctica', -76, 90], ['Antarctica', -78, 180], ['Antarctica', -78, -90]], 'prime-meridian': [['United Kingdom', 52.5, 0], ['France', 46.5, 0], ['Algeria', 28, 0], ['Ghana', 8, 0]],
+  'north-pole': [['Greenland', 73, -40], ['Canada', 68, -105], ['Russia', 69, 105], ['Norway', 67, 15]], 'south-pole': [['Antarctica', -76, 90], ['Antarctica', -78, -90]],
+};
+CROSSES['north-pole-line'] = CROSSES['north-pole']; CROSSES['south-pole-line'] = CROSSES['south-pole'];
+export function clueFor(place) {
   if (CLUES[place.id]) return CLUES[place.id];
   if (place.id.startsWith('coord-')) return `Count ${deg(place.lat)} ${place.lat >= 0 ? 'north' : 'south'} from the Equator, then ${Math.abs(place.lon) ? `${deg(place.lon)} ${place.lon >= 0 ? 'east' : 'west'} from the Prime Meridian` : 'stay on the Prime Meridian'}. The faint lines are 15 degrees apart.`;
   let near = null, km = Infinity;
-  for (const x of all) { if (x.id === place.id || x.r || x.line || x.lat == null || x.id.startsWith('coord-') || /pole/.test(x.id)) continue; const d = kmBetween(place, x); if (d >= 40 && d < km) { km = d; near = x; } }
+  for (const x of HUBS) { if (x.name === place.name) continue; const d = kmBetween(place, x); if (d >= 40 && d < km) { km = d; near = x; } }
   const where = (place.where || '').replace(/, UK$/, '');
   const la = near.lat * D2R, lb = place.lat * D2R, dl = (place.lon - near.lon) * D2R;
   const way = WAYS[Math.round((Math.atan2(Math.sin(dl) * Math.cos(lb), Math.cos(la) * Math.sin(lb) - Math.sin(la) * Math.cos(lb) * Math.cos(dl)) / D2R + 360) / 45) % 8];
   const about = km < 100 ? Math.round(km / 10) * 10 : km < 1000 ? Math.round(km / 50) * 50 : Math.round(km / 100) * 100;
-  return `${where ? `${where}. ` : ''}It is about ${about.toLocaleString('en-GB')} km ${way} of ${/^(Great Wall|Taj|Pyramids)/.test(near.name) ? 'the ' : ''}${near.name.replace(/\.$/, '')}.`;
+  return `${where ? `${where}. ` : ''}It is about ${about.toLocaleString('en-GB')} km ${way} of ${near.name}.`;
 }

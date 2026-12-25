@@ -1239,6 +1239,12 @@ function renderGrown() {
     }
   }
   $("heatTip").textContent = "Tap a square to see the fact.";
+  // the other topics, each with how many were missed
+  const topics = learn.topics(), box = $("topicBox"); box.hidden = !topics.length; $("topicList").textContent = "";
+  for (const t of topics) {
+    const row = el("div", "r"), left = el("span"); left.appendChild(el("b", "", t.name)); left.appendChild(el("br")); left.appendChild(el("small", "", t.n + (t.n === 1 ? " question" : " questions")));
+    row.appendChild(left); row.appendChild(el("span", "d", t.wrong ? t.wrong + " missed" : "all right")); $("topicList").appendChild(row);
+  }
   // recent solves
   const data = store.getData(), rows = [];
   for (const p of PUZZLES) {

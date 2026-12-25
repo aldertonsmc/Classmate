@@ -77,7 +77,7 @@ export const ANIMALS = [
     adapt: { q: "It rests in the sun before it flies. Why?", opts: ["Insects need the sun's heat to warm their flight muscles", "To dry its feathers", "To hide from fish"], a: 0 } }),
   A("butterfly", "Large white butterfly", "pond", 0.06, "insect", "shell", "herbivore", "meta", "air", 6, "hover", {
     eats: "nectar from flowers", role: "prey",
-    track: "Tiny yellow eggs under a leaf, and holes chewed by green caterpillars.",
+    track: "Tiny yellow eggs under a leaf, and ragged holes chewed by speckled caterpillars.",
     verb: "fluttered", line: "The butterfly ___ from flower to flower across the meadow.", not: ["stomped", "prowled"],
     fact: "A butterfly's life has four stages: egg, caterpillar, chrysalis and adult.",
     adapt: { q: "A butterfly has a long tube for a mouth that curls up like a spring. What is it for?", opts: ["Reaching the nectar deep inside flowers", "Biting leaves", "Carrying its eggs"], a: 0 } }),
@@ -89,7 +89,7 @@ export const ANIMALS = [
     fact: "A lion's roar can be heard eight kilometres away. Lions rest for up to twenty hours a day.",
     adapt: { q: "A lion's coat is the colour of dry grass. How does that help it hunt?", opts: ["Prey do not see it creeping closer", "It keeps the lion cool", "It shows other lions where it is"], a: 0 } }),
   A("elephant", "African elephant", "savannah", 6.0, "mammal", "skin", "herbivore", "live", "lungs", 4, "stand", {
-    eats: "grass, leaves, bark and fruit", role: "prey",
+    eats: "grass, leaves, bark and fruit", role: "none",
     track: "Round footprints as wide as a dinner tray, and a tree pushed right over.",
     verb: "plodded", line: "The elephant ___ to the waterhole with slow, heavy steps.", not: ["darted", "fluttered"],
     fact: "An elephant's trunk has about 40,000 muscles. Your whole body has around 600.",
@@ -155,7 +155,7 @@ export const ANIMALS = [
     verb: "squeezed", line: "The octopus ___ through a crack no wider than a coin.", not: ["galloped", "flapped"],
     fact: "An octopus has three hearts, blue blood and no bones at all.",
     adapt: { q: "An octopus can change colour in less than a second. What is that for?", opts: ["Hiding from predators and from its prey", "Breathing faster", "Growing new arms"], a: 0 } }),
-  A("crab_animated", "Shore crab", "reef", 0.2, "crustacean", "shell", "omnivore", "larva", "gills", 10, "crawl", {
+  A("crab_animated", "Red reef crab", "reef", 0.2, "crustacean", "shell", "omnivore", "larva", "gills", 10, "crawl", {
     eats: "worms, shellfish, seaweed and scraps", role: "both",
     track: "A sideways trail of little pin-prick marks in the sand.",
     verb: "scuttled", line: "The crab ___ sideways under a rock with its claws up.", not: ["soared", "strode"],
@@ -299,7 +299,7 @@ export const CHAINS = {
   ],
   reef: [
     ["Algae", "Blue tang", "Great white shark"], ["Sea grass", "Green turtle", "Great white shark"], ["Plant plankton", "Krill", "Humpback whale"],
-    ["Plant plankton", "Animal plankton", "Manta ray"], ["Algae", "Shore crab", "Common octopus"], ["Plant plankton", "Animal plankton", "Clownfish", "Lionfish"],
+    ["Plant plankton", "Animal plankton", "Manta ray"], ["Algae", "Red reef crab", "Common octopus"], ["Plant plankton", "Animal plankton", "Clownfish", "Lionfish"],
     ["Plant plankton", "Small fish", "Bottlenose dolphin", "Orca"], ["Plant plankton", "Mussel", "Starfish"],
   ],
   rainforest: [

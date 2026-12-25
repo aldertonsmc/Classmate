@@ -133,7 +133,7 @@ label.lab{font-weight:800;font-size:.85rem;color:var(--soft);display:block;margi
 .clue{display:flex;gap:.7rem;align-items:center}
 .clue p{font-family:var(--hand);font-size:1.45rem;line-height:1.1;color:#4a3a22}
 .clue small{display:block;font-family:var(--body);font-size:.68rem;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:var(--rust)}
-.cpic{flex:none;width:4.6rem;height:4.6rem;border-radius:.9rem;background:#c9b98f;padding:.35rem;box-shadow:inset 0 0 0 .13rem #a8966a;animation:land .35s cubic-bezier(.2,1.5,.4,1)}.cpic svg{width:100%;height:100%;display:block}
+.cpic{flex:none;width:4.6rem;height:4.6rem;border-radius:.9rem;background:#c9b98f;padding:.35rem;box-shadow:inset 0 0 0 .13rem #a8966a;animation:land .35s cubic-bezier(.2,1.5,.4,1)}.cpic svg,.cpic img{width:100%;height:100%;display:block}
 .q{font-family:var(--display);font-weight:800;font-size:1.45rem;line-height:1.1}
 .opts{display:grid;gap:.45rem;margin-top:auto}
 .opts.two{grid-template-columns:1fr 1fr}
@@ -160,11 +160,12 @@ label.lab{font-weight:800;font-size:.85rem;color:var(--soft);display:block;margi
 .shot::before{content:"";position:absolute;top:-.5rem;left:50%;width:4rem;height:1.2rem;margin-left:-2rem;background:rgba(229,169,58,.6);transform:rotate(-3deg)}
 .cap{font-family:var(--hand);font-size:1.3rem;line-height:1.05;margin-top:.4rem;color:#3c2e1c}
 .cap u{text-decoration:none;border-bottom:.14rem solid var(--rust);padding:0 .3rem;color:var(--rust)}
-.stamp{position:absolute;right:-.6rem;top:-.7rem;width:4.4rem;height:4.4rem;border-radius:50%;border:.22rem solid var(--rust);color:var(--rust);display:grid;place-items:center;transform:rotate(12deg);font-family:var(--display);font-weight:800;font-size:1.7rem;background:rgba(255,253,246,.9);animation:stamp .35s .45s both}
+.stamp{position:absolute;right:-.7rem;bottom:-.9rem;width:3.7rem;height:3.7rem;border-radius:50%;border:.22rem solid var(--rust);color:var(--rust);display:grid;place-items:center;transform:rotate(12deg);font-family:var(--display);font-weight:800;font-size:1.45rem;line-height:1.1;background:rgba(255,253,246,.96);animation:stamp .35s .45s both}
 .stamp small{display:block;font-family:var(--body);font-size:.55rem;letter-spacing:.1em;margin-top:-.5rem}
 @keyframes stamp{0%{transform:rotate(12deg) scale(2.4);opacity:0}100%{transform:rotate(12deg) scale(1);opacity:1}}
 .res{display:grid;gap:.5rem .9rem;grid-template-columns:auto minmax(0,1fr);align-items:center}
 .res .shot{width:10.5rem;margin:.4rem .2rem 0}
+.res .cap{padding-right:2.6rem;min-height:1.5rem}
 .res .bd{grid-column:1/-1}
 .bd{display:grid;gap:.25rem;font-size:.88rem;font-weight:700}
 .bd div{display:flex;justify-content:space-between;border-bottom:1px dashed var(--line);padding:.12rem 0}

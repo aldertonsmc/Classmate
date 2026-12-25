@@ -564,7 +564,7 @@ export function createSolve({ getStage, onDone, onPhase, onVersus }) {
     const go = el("button", "btn go", swap ? "Next one" : "Try it now"); go.type = "button";
     go.addEventListener("click", endTeach); teachEl.append(go);
     els.keypad.parentElement.append(teachEl);
-    setTimeout(() => { if (go.isConnected && matchMedia("(hover: hover)").matches) go.focus({ preventScroll: true }); }, 250);
+    setTimeout(() => { if (go.isConnected && matchMedia("(hover: hover)").matches) go.focus({ preventScroll: true }); }, 1500); // late, so a quick second press of Enter does not skip the working
   }
   function endTeach() {
     if (teachEl) { teachEl.remove(); teachEl = null; }

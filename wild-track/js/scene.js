@@ -1,6 +1,7 @@
 // Wild Track: the 3D habitat, the animal and the camera lens.
 import * as THREE from "../vendor/three.module.min.js";
 import { GLTFLoader } from "../vendor/jsm/loaders/GLTFLoader.js";
+import { model, scaleOf, portrait } from "./signs3d.js";
 
 const BASE = new URL("../assets/", import.meta.url).href;
 const D2R = Math.PI / 180;
@@ -28,7 +29,7 @@ let renderer, canvas, scene, camera, clock, sun, hemi;
 let hab = null;            // the loaded habitat
 let pet = null;            // the animal in front of the lens
 let motes = null, water = null;
-const view = { yaw: 0, pitch: 0, baseYaw: 0, fov: 40, fovWide: 50, fovTele: 12, zoom: 0, zoomTo: 0, aimX: 0, aimY: 0, sway: 0, camH: 1, lookH: 0.8 };
+const view = { yaw: 0, pitch: 0, baseYaw: 0, fov: 40, fovWide: 50, fovTele: 12, zoom: 0, zoomTo: 0, aimX: 0, aimY: 0, sway: 0, camH: 1, lookH: 0.8, seek: 0, seekTo: 0 };
 let onFrame = null, running = false, slow = 0, ratio = 1;
 
 export function init(cv) {
@@ -295,7 +296,7 @@ export async function placeAnimal(a) {
   const g = scene.children.find((o) => o.geometry && o.geometry.type === "RingGeometry"), k = (p.d < 1.5 ? 6 : p.d < 4 ? 2.5 : 1) * 40 / hab.M.ground.tileSizeM;
   if (g) for (const t of [g.material.map, g.material.normalMap, g.material.roughnessMap]) t.repeat.set(k, k);
   frameFor(p);
-  view.zoom = view.zoomTo = 0; view.aimX = view.aimY = 0; view.sway = 0; view.pan = null; clearSigns();
+  view.zoom = view.zoomTo = 0; view.aimX = view.aimY = 0; view.sway = 0; view.seek = view.seekTo = 0; view.pan = null; clearSigns();
   // start looking a little off to one side: the lens finds the animal as the clues come in
   view.offYaw = (Math.random() < 0.5 ? -1 : 1) * 0.5; view.offPitch = 0;
   return p;
@@ -314,55 +315,55 @@ export function showEmpty() { removePet(); view.fovWide = view.fovTele = 40; vie
 export function setZoom(z) { view.zoomTo = clamp(z, 0, 1); }
 export function reveal() { if (pet) { pet.glimpse = 0; pet.enter = 0.001; pet.root.visible = true; pet.fade = 0.001; setFade(pet, 0); } }
 // A blurred shape crosses the view, as a reward for reading a sign correctly.
-export function glimpse(secs = 1.5) { if (pet) { pet.pass = secs; pet.glimpse = 0.001; pet.root.visible = true; pet.fade = 0; } }
+export function glimpse(secs = 1.5, away = 1.5) { if (pet) { pet.pass = secs; pet.away = away; pet.glimpse = 0.001; pet.root.visible = true; pet.fade = 0; } }
+// where the passing animal is on screen, in pixels, with a fair margin round it for a finger
+export function petAt() { if (!glimpsing()) return null; aim(); const x = _v.x, y = _v.y, far = p3(pet.root.position); return { x: (x + 1) / 2 * canvas.clientWidth, y: (1 - y) / 2 * canvas.clientHeight, r: Math.max(56, (pet.span * 0.6 / (2 * far * Math.tan(view.fov * D2R / 2))) * canvas.clientHeight + 14) }; }
+const p3 = (v) => v.distanceTo(camera.position);
 export const glimpsing = () => !!(pet && pet.glimpse);
 
 // ----- signs and ordinary things lying in the scene, for the player to find by looking around
 let signs = [], signRoot = null;
-const artTex = new Map(), PATCH = { woodland: 0x6e5236, pond: 0x77603c, savannah: 0xb48d58, reef: 0xd9c79a, rainforest: 0x5d4830, polar: 0xdfeaf2 };
-function artTexture(key, svgText, print) {
-  const id = key + (print ? hab.id : ""); if (artTex.has(id)) return artTex.get(id);
-  const c = document.createElement("canvas"); c.width = c.height = 256; const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; artTex.set(id, t);
-  if (print) { const dark = hab.id === "polar" ? "#8fabc0" : hab.id === "reef" ? "#9c8658" : hab.id === "savannah" ? "#7a5a30" : "#33240f"; svgText = svgText.replace(/#4a3825|#6b5338|#8a7050/g, dark); }
-  const im = new Image(); im.onload = () => { c.getContext("2d").drawImage(im, 0, 0, 256, 256); t.needsUpdate = true; };
-  im.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 64 64">${svgText}</svg>`);
+const artTex = new Map();
+// Prints are pressed into the ground itself: a dark hollow with a pale lip on the near side, as low light would show it.
+function printTexture(key, svgText) {
+  const id = "print:" + key + hab.id; if (artTex.has(id)) return artTex.get(id);
+  const c = document.createElement("canvas"); c.width = c.height = 256; const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; artTex.set(id, t);
+  const [dark, pale, damp] = PRESS[hab.id], src = (col) => "data:image/svg+xml;charset=utf-8," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="-4 -4 72 72">${svgText.replace(/#4a3825|#6b5338|#8a7050/g, col)}</svg>`);
+  Promise.all([dark, pale].map((col) => new Promise((ok) => { const im = new Image(); im.onload = () => ok(im); im.src = src(col); }))).then(([d, l]) => {
+    const x = c.getContext("2d"), g = x.createRadialGradient(128, 128, 30, 128, 128, 126); g.addColorStop(0, damp + "66"); g.addColorStop(0.6, damp + "44"); g.addColorStop(1, damp + "00"); x.fillStyle = g; x.fillRect(0, 0, 256, 256);
+    x.globalAlpha = 0.75; x.drawImage(l, 0, 7); x.drawImage(l, 2, 4); x.globalAlpha = 0.92; x.drawImage(d, 0, 0); t.needsUpdate = true; });
   return t;
 }
-// a low bank of bare earth, sand or snow, tipped towards the lens so a print in it can be read
-function bank(size, col) {
-  const n = 11, top = [], low = [], tilt = 25 * D2R, r = size * 0.72, P = [], idx = [];
-  for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2, k = r * (0.92 + 0.16 * Math.sin(i * 2.4)); const x = Math.cos(a) * k * 1.12, u = Math.sin(a) * k;
-    top.push([x, (u + r) * Math.sin(tilt) + size * 0.04, -u * Math.cos(tilt)]); low.push([x * 1.5, -0.01, -u * Math.cos(tilt) * 1.35 + (u < 0 ? size * 0.12 : -size * 0.3)]); }
-  const mid = [0, r * Math.sin(tilt) + size * 0.04, 0];
-  for (let i = 0; i < n; i++) { const j = (i + 1) % n; P.push(...mid, ...top[i], ...top[j], ...top[i], ...low[i], ...low[j], ...top[i], ...low[j], ...top[j]); }
-  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); g.computeVertexNormals();
-  const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: col, flatShading: true, roughness: 1, side: THREE.DoubleSide })); m.receiveShadow = true;
-  return { m, mid, tilt };
-}
+const PRESS = { woodland: ["#2a1c0e", "#b08a5c", "#4a3520"], pond: ["#33230f", "#b3935f", "#4f3c20"], savannah: ["#6b4a22", "#e3c08a", "#9a7340"], reef: ["#8a7446", "#fff1c9", "#c7ae78"], rainforest: ["#20160a", "#a07d50", "#3b2c18"], polar: ["#6f93ad", "#ffffff", "#bcd3e2"] };
+// Where the lens points while the player searches the ground: tipped down, so things lie at arm's length.
+const SEARCH = { fov: 44, down: 30 * D2R };
+export function search(on) { view.seekTo = on ? 1 : 0; }
 export function hideSigns(list) {
   clearSigns(); signRoot = new THREE.Group(); scene.add(signRoot);
-  const f = view.fovWide * D2R, hw = Math.atan(Math.tan(f / 2) * camera.aspect), pitch = Math.atan2(view.lookH - view.camH, pet ? pet.d : 10), reach = clamp(hw * 1.25, 0.42, 0.62), gap = (reach * 2) / Math.max(1, list.length - 1);
+  const f = SEARCH.fov * D2R, hw = Math.atan(Math.tan(f / 2) * camera.aspect), reach = clamp(hw * 1.3, 0.44, 0.62), gap = (reach * 2) / Math.max(1, list.length - 1);
   // at least one end of the row is out of view, so there is always some looking to do
   signs = list.map((it, i) => {
-    const a = clamp(-reach + gap * i + (Math.random() - 0.5) * gap * 0.3, -0.62, 0.62), down = f * (0.2 + Math.random() * 0.09) - pitch;
-    const d = clamp(view.camH / Math.tan(Math.max(0.05, down)), 0.35, 7), size = 2 * d * Math.tan(f / 2) * (it.print ? 0.27 : 0.21) * Math.min(1, camera.aspect * 1.25), yaw = view.baseYaw + a;
+    const a = clamp(-reach + gap * i + (Math.random() - 0.5) * gap * 0.3, -0.62, 0.62), d = view.camH / Math.tan(SEARCH.down + f * (0.02 + Math.random() * 0.14)), far = Math.hypot(d, view.camH), yaw = view.baseYaw + a;
+    const size = 2 * far * Math.tan(f / 2) * 0.23 * Math.min(1, camera.aspect * 1.35) * (it.print ? 1 : scaleOf(it.key));
     const g = new THREE.Group(); g.position.set(hab.camPos.x + Math.sin(yaw) * d, 0, hab.camPos.z + Math.cos(yaw) * d); g.rotation.y = yaw + Math.PI;
-    const mat = new THREE.MeshBasicMaterial({ map: artTexture(it.key, it.svg, it.print), transparent: true, alphaTest: 0.02, toneMapped: false, fog: false, color: hab.M.underwater ? 0xc4e4ea : 0xf2ece0, side: THREE.DoubleSide });
-    const pl = new THREE.Mesh(new THREE.PlaneGeometry(size, size), mat);
-    if (it.print) { const b = bank(size, PATCH[hab.id]); g.add(b.m); pl.position.set(0, b.mid[1] + Math.cos(b.tilt) * size * 0.012, b.mid[2] + Math.sin(b.tilt) * size * 0.012); pl.rotation.x = -(Math.PI / 2 - b.tilt); pl.scale.setScalar(0.92); mat.color.set(0xffffff); }
-    else { const tip = -0.12; pl.position.y = size * 0.45; pl.rotation.x = tip; pl.rotation.z = (Math.random() - 0.5) * 0.12;
-      const sh = new THREE.Mesh(new THREE.CircleGeometry(size * 0.46, 20), new THREE.MeshBasicMaterial({ color: 0x0c0a06, transparent: true, opacity: 0.3, depthWrite: false })); sh.rotation.x = -Math.PI / 2; sh.scale.y = 0.45; sh.position.y = 0.006 + d * 0.001; g.add(sh); }
-    g.add(pl); signRoot.add(g);
-    return { g, a, size, sign: it.sign, mid: new THREE.Vector3(g.position.x, size * (it.print ? 0.34 : 0.42), g.position.z), d };
+    if (it.print) { const lone = ["drag", "pins"].includes(it.key), steps = lone ? [[0, 0, 1.5]] : [[0, 0, 1], [0.55, -1.15, 0.94], [-0.05, -2.2, 0.9]]; // a trail that leads away
+      for (const [x, z, s] of steps) { const pl = new THREE.Mesh(new THREE.PlaneGeometry(size * s, size * s * 1.25), new THREE.MeshBasicMaterial({ map: printTexture(it.key, it.svg), transparent: true, depthWrite: false, color: 0xf2ece0, polygonOffset: true, polygonOffsetFactor: -2 })); pl.rotation.x = -Math.PI / 2; pl.position.set(x * size, 0.004 + size * 0.004, z * size); g.add(pl); } }
+    else { const m = model(it.key), turn = (Math.random() - 0.5) * 0.5; m.scale.setScalar(size); m.rotation.y = turn; g.add(m);
+      const sh = new THREE.Mesh(new THREE.CircleGeometry(size * 0.55, 20), new THREE.MeshBasicMaterial({ map: softSpot(), transparent: true, depthWrite: false })); sh.rotation.x = -Math.PI / 2; sh.scale.y = 0.72; sh.position.y = 0.003 + size * 0.002; g.add(sh); }
+    signRoot.add(g);
+    return { g, a, size, sign: it.sign, mid: new THREE.Vector3(g.position.x, it.print ? 0 : size * 0.14, g.position.z), d: far };
   });
   // nothing may stand in front of them
   const zero = new THREE.Matrix4().makeScale(0, 0, 0), touched = new Set();
   for (const sp of hab.spots) for (const s of signs) {
     const dx = sp.pos.x - hab.camPos.x, dz = sp.pos.z - hab.camPos.z, along = dx * Math.sin(view.baseYaw + s.a) + dz * Math.cos(view.baseYaw + s.a), across = Math.abs(dx * Math.cos(view.baseYaw + s.a) - dz * Math.sin(view.baseYaw + s.a));
-    if (along > 0 && along < s.d + s.size && across < s.size * 0.6 + 0.35) { sp.im.setMatrixAt(sp.i, zero); touched.add(sp.im); }
+    if (along > -0.4 && along < s.d + s.size * 1.4 && across < s.size * 0.7 + 0.35) { sp.im.setMatrixAt(sp.i, zero); touched.add(sp.im); }
   }
   touched.forEach((im) => (im.instanceMatrix.needsUpdate = true));
 }
+let spotTex = null;
+function softSpot() { if (spotTex) return spotTex; const c = document.createElement("canvas"); c.width = c.height = 64; const x = c.getContext("2d"), g = x.createRadialGradient(32, 32, 4, 32, 32, 32); g.addColorStop(0, "rgba(12,10,6,.55)"); g.addColorStop(1, "rgba(12,10,6,0)"); x.fillStyle = g; x.fillRect(0, 0, 64, 64); return (spotTex = new THREE.CanvasTexture(c)); }
+export const signPicture = (key) => portrait(renderer, key);
 export function clearSigns() { if (signRoot) { signRoot.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); scene.remove(signRoot); } signRoot = null; signs = []; }
 export function dropSign(i) { if (signs[i]) signs[i].leave = 0.001; }                       // an ordinary thing that has been looked at
 export function setSign(i) { if (i !== null && signs[i]) signs[i].take = 0.001; }              // the sign itself, picked up
@@ -390,7 +391,7 @@ function animate(p, dt, t) {
   if (p.fade > 0 && p.fade < 1) { p.fade = Math.min(1, p.fade + dt / 0.9); setFade(p, ease(p.fade)); }
   const pos = p.root.position, b = p.base;
   if (p.glimpse) { p.glimpse += dt / (p.pass || 1.5); if (p.glimpse >= 1) { p.glimpse = 0; p.root.visible = false; pos.copy(b); return; }
-    const k = p.glimpse, w = view.baseYaw + view.aimX, far = p.d * 1.5, x = (k - 0.5) * 2.6 * p.span * p.side; if (p.acts.run || p.acts.gallop) play(p, p.acts.gallop ? "gallop" : "run", 0.05);
+    const k = p.glimpse, w = view.baseYaw + view.aimX, far = p.d * (p.away || 1.5), x = (k - 0.5) * 2.6 * p.span * p.side; if (p.acts.run || p.acts.gallop) play(p, p.acts.gallop ? "gallop" : "run", 0.05);
     pos.set(hab.camPos.x + Math.sin(w) * far + Math.cos(w) * x, b.y + Math.abs(Math.sin(k * 14)) * p.tall * 0.06, hab.camPos.z + Math.cos(w) * far - Math.sin(w) * x); p.root.rotation.y = w + p.side * Math.PI / 2; setFade(p, Math.sin(k * Math.PI)); return; }
   if (p.enter) { p.enter = Math.min(1, p.enter + dt / 1.5); const k = 1 - ease(p.enter), land = ["stand", "graze", "hop"].includes(a.move);
     if (land || a.move === "perch") { const fx = Math.sin(p.face), fz = Math.cos(p.face), away = land ? p.span * 0.95 * k : p.span * 2 * k; if (land && p.acts.walk) play(p, p.enter < 0.85 ? "walk" : "idle", 0.25);
@@ -424,7 +425,8 @@ function frame() {
   if (signs.length) moveSigns(dt);
   view.zoom += (view.zoomTo - view.zoom) * Math.min(1, dt * 2.2);
   const z = ease(view.zoom);
-  view.fov = lerp(view.fovWide, view.fovTele, z); camera.fov = view.fov; camera.updateProjectionMatrix();
+  view.seek += (view.seekTo - view.seek) * Math.min(1, dt * 3.2); const sk = ease(clamp(view.seek, 0, 1));
+  view.fov = lerp(lerp(view.fovWide, view.fovTele, z), SEARCH.fov, sk); camera.fov = view.fov; camera.updateProjectionMatrix();
   const f = view.fov * D2R, sw = view.sway;
   const sy = sw * f * 0.15 * (Math.sin(t * 0.83) + 0.6 * Math.sin(t * 1.9 + 1)), sp = sw * f * 0.09 * (Math.sin(t * 1.07 + 2) + 0.5 * Math.sin(t * 2.3));
   const off = 1 - z;
@@ -432,7 +434,7 @@ function frame() {
   const yaw = view.baseYaw + (view.offYaw || 0) * off * 0 + view.aimX + sy + 0.01 * Math.sin(t * 0.3);
   camera.position.copy(hab.camPos); camera.position.y = view.camH;
   const dist = pet ? pet.d : 10, ty = lerp(view.camH, view.lookH, 1);
-  const pitch = Math.atan2(ty - view.camH, dist) + view.aimY + sp;
+  const pitch = lerp(Math.atan2(ty - view.camH, dist), -SEARCH.down, sk) + view.aimY + sp;
   camera.lookAt(camera.position.x + Math.sin(yaw) * Math.cos(pitch), camera.position.y + Math.sin(pitch), camera.position.z + Math.cos(yaw) * Math.cos(pitch));
   if (motes) { motes.position.copy(camera.position).setY(0); motes.rotation.y = t * 0.02; motes.position.y = (hab.M.underwater ? 0.25 : 0.06) * Math.sin(t * 0.3); }
   renderer.render(scene, camera);

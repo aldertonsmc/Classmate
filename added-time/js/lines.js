@@ -12,20 +12,30 @@
   // keeps trying until the target sits comfortably on the line
   const place = (l, make) => { let q, i = 0; do q = make(l); while (!inside(l, q.target) && ++i < 400); return Object.assign({}, l, q); };
 
-  const find = (l, step, say) => place(l, () => { const t = l.lo + R(1, (l.hi - l.lo) / step - 1) * step, s = say ? say(t) : show(t, l.dp); return { target: t, text: `Find ${s}`, explain: say ? `${s} is ${show(t, l.dp)}` : `${s} goes here` }; });
+  // How to find t on a line: which two marks it sits between, and where. near: those marks, lit up when the answer is shown.
+  const locate = (l, t) => {
+    const gap = (l.hi - l.lo) / l.div, a = l.lo + Math.floor((t - l.lo) / gap + 1e-9) * gap, b = a + gap, at = (n) => show(n, l.dp), k = Math.round((t - a) / gap * 10);
+    if (Math.abs(t - a) < 1e-9) { // on a mark
+      const n = Math.round((t - l.lo) / gap), left = l.div - n, mid = n * 2 === l.div;
+      const from = mid ? `${at(t)} is halfway between ${at(l.lo)} and ${at(l.hi)}` : n <= left ? `Each mark is ${at(gap)}. Count ${n} from ${at(l.lo)}` : `Each mark is ${at(gap)}. Count ${left} back from ${at(l.hi)}`;
+      return { how: from, near: mid ? [l.lo, l.hi] : [a - gap, b].filter((n) => n >= l.lo && n <= l.hi) };
+    }
+    return { how: `${at(t)} is ${k === 5 ? `halfway between ${at(a)} and ${at(b)}` : k < 5 ? `${at(t - a)} past ${at(a)}` : `${at(b - t)} short of ${at(b)}`}`, near: [a, b] };
+  };
+  const find = (l, step, say) => place(l, () => { const t = l.lo + R(1, (l.hi - l.lo) / step - 1) * step, s = say ? say(t) : show(t, l.dp); return { target: t, text: `Find ${s}`, explain: say ? `${s} is ${show(t, l.dp)}` : `${s} goes here`, ...locate(l, t) }; });
   // fine: extra decimal places in the number being rounded
   const round = (l, unit, fine = 0) => place(l, () => {
     const k = 10 ** fine, n = R(l.lo * k + 1, l.hi * k - 1), u = unit * k, t = Math.round(n / u) * unit, places = l.dp - Math.round(Math.log10(unit));
     if (n % u === 0) return { target: l.lo };
     const to = places > 0 ? `${places} decimal place${places > 1 ? "s" : ""}` : places === 0 ? "the nearest whole number" : `the nearest ${show(unit / 10 ** l.dp)}`;
-    return { target: t, text: `Round ${show(n, l.dp + fine)} to ${to}`, explain: `${show(n, l.dp + fine)} rounds to ${show(t, l.dp)}` };
+    return { target: t, text: `Round ${show(n, l.dp + fine)} to ${to}`, explain: `${show(n, l.dp + fine)} rounds to ${show(t, l.dp)}`, how: (() => { const lo = Math.floor(n / u) * unit; return `${show(n, l.dp + fine)} is between ${show(lo, l.dp)} and ${show(lo + unit, l.dp)}, ${n % u * 2 === u ? "exactly halfway, so round up" : `and nearer ${show(t, l.dp)}`}`; })() };
   });
   const more = (l, step) => place(l, () => { const a = l.lo + R(1, (l.hi - l.lo) / step - 1) * step, d = R(2, 5) * step, up = Math.random() < 0.5, t = up ? a + d : a - d; return { target: t, text: `${show(d, l.dp)} ${up ? "more" : "less"} than ${show(a, l.dp)}`, explain: `${show(a, l.dp)} ${up ? "+" : "−"} ${show(d, l.dp)} = ${show(t, l.dp)}` }; });
-  const halfway = (l, step) => place(l, () => { const a = l.lo + R(0, (l.hi - l.lo) / step - 2) * step, b = a + R(1, Math.floor((l.hi - a) / step / 2)) * 2 * step; return b > l.hi ? { target: l.lo } : { target: (a + b) / 2, text: `Halfway between ${show(a, l.dp)} and ${show(b, l.dp)}`, explain: `${show((a + b) / 2, l.dp)} is halfway` }; });
+  const halfway = (l, step) => place(l, () => { const a = l.lo + R(0, (l.hi - l.lo) / step - 2) * step, b = a + R(1, Math.floor((l.hi - a) / step / 2)) * 2 * step; return b > l.hi ? { target: l.lo } : { target: (a + b) / 2, text: `Halfway between ${show(a, l.dp)} and ${show(b, l.dp)}`, explain: `${show((a + b) / 2, l.dp)} is halfway`, how: `They are ${show(b - a, l.dp)} apart. Half of that is ${show((b - a) / 2, l.dp)}, so go ${show((b - a) / 2, l.dp)} on from ${show(a, l.dp)}`, near: [a, b] }; });
   // fractions sit on a line cut into d parts for each whole; n/d is held exactly by counting in d parts
-  const fraction = (dens, wholes = 1) => { const d = pick(dens), l = { lo: 0, hi: d * wholes, dp: 0, div: d * wholes, frac: d }; return place(l, () => { const n = R(1, d * wholes - 1), w = Math.floor(n / d), r = n % d; if (!r) return { target: 0 }; const s = (w ? w + " " : "") + r + "/" + d; return { target: n, text: `Find ${s}`, explain: w ? `${s}: ${w} whole${w > 1 ? "s" : ""} and ${r} of ${d} equal parts` : `${s}: ${r} of ${d} equal parts` }; }); };
-  const percentOf = () => { const hi = pick([200, 300, 400, 500]), p = pick([20, 25, 30, 40, 60, 70, 75, 80, 90]), t = (hi * p) / 100; return place(line(0, hi), () => ({ target: t, text: `${p}% of ${hi}`, explain: `${p}% of ${hi} = ${t}` })); };
-  const across = (l) => place(l, () => { const a = R(5, 40), b = R(5, 60), up = Math.random() < 0.6, t = up ? b - a : -a - Math.min(b, 45 - a > 0 ? 45 - a : 0); return up ? { target: t, text: `−${a} + ${b}`, explain: `−${a} + ${b} = ${show(t)}` } : b <= 45 - a ? { target: -a - b, text: `−${a} − ${b}`, explain: `−${a} − ${b} = ${show(-a - b)}` } : { target: l.lo }; });
+  const fraction = (dens, wholes = 1) => { const d = pick(dens), l = { lo: 0, hi: d * wholes, dp: 0, div: d * wholes, frac: d }; return place(l, () => { const n = R(1, d * wholes - 1), w = Math.floor(n / d), r = n % d; if (!r) return { target: 0 }; const s = (w ? w + " " : "") + r + "/" + d; return { target: n, text: `Find ${s}`, explain: w ? `${s}: ${w} whole${w > 1 ? "s" : ""} and ${r} of ${d} equal parts` : `${s}: ${r} of ${d} equal parts`, how: `The line is cut into ${wholes > 1 ? `${d} parts for each whole` : `${d} equal parts`}. Count ${wholes > 1 && w ? `${r} past ${w}` : r}` }; }); };
+  const percentOf = () => { const hi = pick([200, 300, 400, 500]), p = pick([20, 25, 30, 40, 60, 70, 75, 80, 90]), t = (hi * p) / 100; return place(line(0, hi), () => ({ target: t, text: `${p}% of ${hi}`, explain: `${p}% of ${hi} = ${t}`, how: p === 25 ? `25% is a quarter: ${hi} ÷ 4` : p === 75 ? `25% is ${hi / 4}, so 75% is 3 × ${hi / 4}` : `10% is ${hi / 10}, so ${p}% is ${p / 10} × ${hi / 10}` })); };
+  const across = (l) => place(l, () => { const a = R(5, 40), b = R(5, 60), up = Math.random() < 0.6, t = up ? b - a : -a - Math.min(b, 45 - a > 0 ? 45 - a : 0); return up ? { target: t, text: `−${a} + ${b}`, explain: `−${a} + ${b} = ${show(t)}`, how: b > a ? `${a} takes you up to 0, then ${b - a} more` : `Start at −${a} and go ${b} up towards 0` } : b <= 45 - a ? { target: -a - b, text: `−${a} − ${b}`, explain: `−${a} − ${b} = ${show(-a - b)}`, how: `Start at −${a} and go ${b} further from 0` } : { target: l.lo }; });
   const about = () => place(line(0, 10000), () => { const a = R(2, 9), b = R(2, 4), n = a * 100 + pick([-3, -2, -1, 1, 2, 3]), m = b * 10 + pick([-1, 1]); return { target: a * b * 1000, text: `About how much is ${n} × ${m}?`, explain: `About ${a * 100} × ${b * 10} = ${show(a * b * 1000)}` }; });
 
   const hundred = () => { const h = R(1, 8) * 100; return line(h, h + 100); }, thousand = () => { const h = R(1, 8) * 1000; return line(h, h + 1000); }, whole = (dp) => { const w = R(1, 8) * 10 ** dp; return line(w, w + 10 ** dp, dp); };

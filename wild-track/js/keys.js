@@ -53,8 +53,11 @@ const FRAME = {
   mammal: ["As it moves you can see its joints bending under its skin."], whale: ["Smooth skin covers it. Inside each flipper are bones like the ones in your hand."],
   bird: ["Its wings fold up at the joints, where bones meet under the feathers."], reptile: ["As it moves you can see its joints bending under its skin."],
   turtle: ["Its flippers move at the shoulder, where bones meet inside its body. Even its shell is joined to its ribs."], amphibian: ["Its long legs fold up at the joints, where bones meet under the skin."],
-  fish: ["Its fins are held open by thin bones, like the ribs of an umbrella."], shark: ["There is nothing hard on the outside. Its shape is held from within by something firm but bendy."], manta_ray: ["There is nothing hard on the outside. Its wide wings are held in shape from within."],
+  fish: ["Its fins are held open by thin bones, like the ribs of an umbrella."], shark: ["Its skin bends as it turns, yet its body always springs back to the same shape."], manta_ray: ["Its wide wings bend with every beat, yet they always spring back to the same shape."],
 };
+
+// A crab or an insect outgrows its hard case and climbs out of it. The empty case is the evidence.
+const MOULT = (a) => (a.group === "insect" ? "It has left its old skin behind. The empty skin is stiff, and still has the shape of every leg." : "It has left its old suit behind. The empty suit is hard and hollow, and every leg and claw is still there.");
 
 const Q = {
   backbone(a) {
@@ -62,8 +65,8 @@ const Q = {
     const clue = yes ? pick(SPINE[kindOf(a)])
       : a.group === "echinoderm" ? "Its five arms can bend any way they like. No spine runs through them."
       : SOFT.includes(a.group)
-        ? pick(["Its whole body is soft and can bend in any direction.", "Nothing stiff runs through its body. It is soft all the way through."])
-        : pick(["Its body is a hard case with joints. There is nothing bony inside.", "It wears its skeleton on the outside, like a tiny suit of armour."]);
+        ? pick(["It can bend in any direction, and every part of it squashes.", "It squashes almost flat, then swells out again, like a bag of water."])
+        : MOULT(a);
     const opts = ["Yes, it has a backbone", "No, it has no backbone"];
     return { id: "backbone", q: "Does it have a backbone?", clue, opts, a: yes ? 0 : 1, pic: yes ? "spine" : SOFT.includes(a.group) ? "soft" : a.group === "echinoderm" ? "spiny" : a.group === "insect" ? "case" : "shell", tag: yes ? "Vertebrate" : "Invertebrate",
       why: yes ? "Animals with a backbone are called vertebrates." : "Animals without a backbone are called invertebrates." };
@@ -72,8 +75,8 @@ const Q = {
     if (a.group === "echinoderm") return Q.backbone(a);
     const v = isVert(a) ? 0 : SOFT.includes(a.group) ? 2 : 1;
     const clue = v === 0 ? pick(FRAME[kindOf(a)]) : v === 1
-      ? pick(["Its body is a hard case with joints, like a tiny suit of armour.", "Its body and legs are covered by a hard case that does not stretch."])
-      : pick(["Its body is soft all the way through and changes shape as it moves.", "It can squash and stretch like jelly. Nothing hard holds it up."]);
+      ? MOULT(a)
+      : pick(["It squashes almost flat, then swells out again, like a bag of water.", "Its body changes shape every time it moves. It never keeps the same outline."]);
     const opts = ["Inside its body", "On the outside, like armour", "It has no hard skeleton"];
     return { id: "skeleton", q: "Where is its skeleton?", clue, opts, a: v, pic: ["bone", a.group === "insect" ? "case" : "shell", "soft"][v], tag: ["Skeleton inside", "Skeleton outside", "No skeleton"][v],
       why: [RAYS.includes(a.id) ? "Sharks and rays have a skeleton inside too. It is made of bendy cartilage, like your ears." : "A skeleton inside the body supports it, protects it and gives muscles something to pull on.", "A skeleton on the outside is called an exoskeleton. It protects the soft body inside.", "Some animals have no hard skeleton. Water inside their soft bodies holds their shape."][v] };
@@ -85,14 +88,14 @@ const Q = {
     if (a.cover === "skin") { right = a.group === "amphibian" ? "Smooth damp skin" : "Thick bare skin"; }
     clue = a.cover === "fur" && COAT[a.id] ? COAT[a.id][0] : {
       fur: `A tuft of soft hair is caught on ${where}.`,
-      feathers: `A feather drifts down and settles on ${where === "a twig" ? "the ground" : where}.`,
-      dryscales: a.id === "sea_turtle" ? "Its head and flippers are covered in neat plates of dry, waterproof skin." : "A flake of dry, scaly skin has been left behind.",
+      feathers: `Something light drifts down and settles on ${where === "a twig" ? "the ground" : where}. It has a stiff shaft with soft fringes either side.`,
+      dryscales: a.id === "sea_turtle" ? "Its head and flippers are covered in neat plates of dry, waterproof skin." : "It has rubbed off some old skin. It feels like paper and is made of hundreds of tiny plates.",
       rough: "Its skin looks smooth, but it would scrape your hand if you stroked it the wrong way.",
       wetscales: "Rows of tiny shiny plates flash as it turns in the light.",
-      shell: "Light glints off a hard, shiny case that covers its body.",
-      softbody: "Its body is soft and squashy, with no fur, scales or shell.",
+      shell: a.group === "insect" ? "It lands with a tiny click, and the light glints off its back." : "It taps against the rock like a fingernail.",
+      softbody: a.id === "jellyfish" ? "The light shines right through it, and it wobbles like a pudding." : "It squeezes through a gap far smaller than itself, and leaves nothing rough or hard behind.",
       spiny: "Its skin is rough to touch and covered in small hard bumps.",
-      skin: a.group === "amphibian" ? "Its skin is bare and shiny wet. No scales, no fur, no feathers." : "Its skin is thick and almost bare, with hardly a hair on it.",
+      skin: a.group === "amphibian" ? "The leaf it sat on is left wet and shiny. There is no hair on it, and nothing flaky." : a.hab === "reef" ? "It feels like wet rubber, and there is not a single scale on it." : "It has rubbed against a tree. There is dried mud, a few wiry bristles, and a print of deep wrinkles.",
     }[a.cover];
     const all = [...Object.values(names), "Smooth damp skin", "Thick bare skin"];
     // an answer that is also true of this animal is never offered as a wrong one
@@ -150,7 +153,7 @@ const Q = {
     const opts = ["It is born live", "It hatches from an egg, and its body plan stays the same", "It hatches from an egg, then changes shape completely"];
     const i = { live: 0, egg: 1, meta: 2 }[a.young];
     if (i === undefined) return null;
-    const clue = YOUNG[a.id] || (inSea(a) ? "A calf slides out into the water, and its mother nudges it up for its first breath." : "A newborn, still damp, is lying close to its mother. There is no eggshell anywhere.");
+    const clue = YOUNG[a.id] || (inSea(a) ? "A calf slides out into the water, and its mother nudges it up for its first breath." : "Its mother is licking it dry. It is only minutes old, and it is already trying to stand or feed.");
     return { id: "young", q: "How does its life begin?", clue, opts, a: i, pic: a.young === "live" ? "milk" : a.young === "egg" ? (a.id === "penguin" ? "oneegg" : a.id === "gecko" ? "barkeggs" : "nest") : a.group === "amphibian" ? "tadpoles" : a.id === "butterfly" ? "grub" : "nymph", tag: ["Born live", "Hatches from an egg", "Changes shape"][i],
       why: ["Mammals, and a few fish such as sharks, give birth to live young.", "Birds and most reptiles hatch from eggs. The young grow bigger, but they keep the same number of legs, wings or flippers.", "Changing shape as it grows is called metamorphosis. Frogs, butterflies and dragonflies all do it."][i] };
   },
@@ -159,7 +162,7 @@ const Q = {
     const opts = ["With lungs: it breathes air", "With gills: it takes oxygen from the water", "Through tiny holes along its body"];
     const i = { lungs: 0, gills: 1, air: 2 }[a.breath];
     const clue = a.breath === "lungs" ? (inSea(a) ? "Every few minutes it swims up to the surface, then dives again." : pick(["You can see its sides rise and fall, and hear it sniff the air.", "Its breath comes in little puffs you can hear."]))
-      : a.breath === "air" ? "Along each side of its body is a row of tiny holes that open and close."
+      : a.breath === "air" ? "It has no nose, and its mouth is only for feeding. Watch its sides: they pump in and out."
       : { shark: "It has no need to come up for air. Water goes in at its mouth and out through slits on its sides.", manta_ray: "It has no need to come up for air. Water goes in at its mouth and out through slits underneath.", crab_animated: "It stays under water for hours and never needs to come up for air.", octopus: "It draws water into its body, then squirts it out again. It never comes up for air." }[a.id] || "It never needs to come up for air. Water goes in at its mouth and out behind its head.";
     return { id: "breath", q: "How does it breathe?", clue, opts, a: i, pic: ["puff", "bubbles", "holes"][i], tag: ["Lungs", "Gills", "Air holes"][i],
       why: ["Mammals, birds and reptiles all breathe air with lungs, even the ones that live in the sea.", "Gills take oxygen straight out of the water.", "Insects have no lungs. Air goes in through tiny holes called spiracles."][i] };
@@ -168,7 +171,7 @@ const Q = {
     if (!["predator", "prey", "both"].includes(a.role)) return null;
     const opts = ["A predator: it hunts, and nothing here hunts it", "Prey: it eats plants and is hunted", "Both: it hunts, and it is hunted"];
     const i = { predator: 0, prey: 1, both: 2 }[a.role];
-    const clue = [`It eats ${a.eats}. Nothing here hunts it.`, `It eats ${a.eats}, and other animals here hunt it.`, `It eats ${a.eats}, and bigger hunters eat it in turn.`][i];
+    const clue = [`It has been eating ${a.eats}. It rests out in the open, and everything else keeps well away.`, `It has been eating ${a.eats}. Every few seconds it stops and looks all round.`, `It has been eating ${a.eats}. ${a.id === "jellyfish" ? "Something has taken a bite out of its edge." : a.id === "starfish" ? "One arm is short: something has bitten the end off." : "When something bigger comes near, it hides or flees."}`][i];
     return { id: "role", q: "Where does it fit in a food chain?", clue, opts, a: i, pic: MEAL[a.id] || ["bone", "nibbled", "bone"][i], tag: ["Predator", "Prey", "Predator and prey"][i],
       why: ["A predator hunts other animals. The one at the very top of a chain is the top predator.", "Prey animals are eaten by predators. Many are plant eaters with sharp senses.", "Animals in the middle of a food chain are both predator and prey."][i] };
   },
@@ -184,7 +187,7 @@ const YOUNG = {
   crocodile: "Eggs are buried in a warm heap of sand. A hatchling with four legs and a long tail is climbing out.", sea_turtle: "Hatchlings are digging up out of the sand. Each already has four flippers.", gecko: "Hard white eggs are stuck to the bark. One has cracked, and a hatchling with four legs and a tail is climbing out.",
   frog_static: "In the water are wriggling young with tails and no legs. A few are just starting to grow legs.", frog: "Jelly eggs hang on a leaf over a pool. Below, wriggling young with tails and no legs are swimming.",
   dragonfly: "Under the water crawls a young one with no wings. It looks nothing like the adult.", dragonfly_red: "Under the water crawls a young one with no wings. It looks nothing like the adult.", butterfly: "A long green young one is munching a leaf. It has no wings and looks nothing like the adult.",
-  shark: "A pup swims away from its mother, already able to hunt. No eggs were laid.", manta_ray: "A pup rolled up like a pancake slides out and spreads its fins. No eggs were laid.",
+  shark: "A pup swims away from its mother, only minutes old and already able to hunt.", manta_ray: "A pup rolled up like a pancake slides out of its mother and spreads its fins.",
 };
 const WARM = "Only birds and mammals are warm-blooded.";
 const TWO_PIC = { mammal: "bigfoot", whale: "fin", bird: "nest", penguin: "oneegg", reptile: "shed", turtle: "drag", amphibian: "jelly", fish: "fishscale", shark: "fin", manta_ray: "shadow", insect: "case", crustacean: "pins", mollusc: "arms" };
@@ -207,26 +210,63 @@ const TWO = {
 // What each year works on first. Anything the player has already got right again and again drops down the list,
 // and so does whatever the last animal asked, so two animals in a row never run through the same questions.
 const PLAN = { 3: ["skeleton", "cover", "diet", "group", "teeth"], 4: ["backbone", "group", "diet", "role", "teeth", "kin"], 5: ["two", "young", "breath", "role", "kin"], 6: ["two", "kin", "young", "role", "teeth"] };
-const SPARE = { 3: ["young", "backbone", "breath"], 4: ["cover", "skeleton", "young", "breath"], 5: ["diet", "teeth", "backbone"], 6: ["breath", "diet", "backbone"] };
+const SPARE = { 3: ["young", "backbone", "breath"], 4: ["cover", "skeleton", "young", "breath"], 5: ["teeth", "cover", "skeleton"], 6: ["breath", "cover", "skeleton"] };
 const SAME = { backbone: "bones", skeleton: "bones", group: "group", kin: "group", two: "group", diet: "diet", teeth: "diet", role: "diet" };
+// for an animal with no bones, its cover and its skeleton are one and the same thing, so only one of them is asked
+const sameAs = (id, a) => (id === "cover" && ["insect", "crustacean"].includes(a.group) ? "bones" : SAME[id] || id);
 export const topicOf = (q) => `${q.id}:${q.tag}`;
 
 export function questionsFor(a, year, known = {}, last = []) {
   const all = [...PLAN[year].map((k) => [k, 2]), ...SPARE[year].map((k) => [k, 1])].map(([k, w]) => { const q = Q[k](a, year); return q && { q, w: w + Math.random() * 0.8 - 0.55 * Math.min(4, known[topicOf(q)] || 0) - (last.includes(topicOf(q)) ? 2.5 : last.some((t) => t.startsWith(q.id + ":")) ? 0.4 : 0) }; }).filter(Boolean).sort((x, y) => y.w - x.w);
   const out = [], used = new Set(), said = new Set();
-  for (const { q } of all) { const s = SAME[q.id] || q.id; if (used.has(s) || said.has(q.clue) || out.length >= 4) continue; used.add(s); said.add(q.clue); out.push(q); }
-  if (out.length < 3) out.push(Q.cover(a));
+  for (const { q } of all) { const s = sameAs(q.id, a); if (used.has(s) || said.has(q.clue) || out.length >= 4) continue; used.add(s); said.add(q.clue); out.push(q); }
+  if (out.length < 3) { const more = ["breath", "diet", "cover"].map((k) => !used.has(sameAs(k, a)) && Q[k](a, year)).find(Boolean); if (more) out.push(more); }
   return shuffle(out);
 }
 
-// three names to choose from: the animal and two others from the same place
+// three names to choose from: the animal and two that could be mistaken for it, so the signs have to settle it
 export function lineup(a) {
-  const others = shuffle(inHabitat(a.hab).filter((b) => b.id !== a.id));
-  others.sort((x, y) => (y.group !== a.group) - (x.group !== a.group)); // one clearly different, then any
-  const two = [others[0], others[others.length - 1]].filter(Boolean);
-  const opts = shuffle([a, ...two.filter((b, i, s) => s.indexOf(b) === i)]);
-  return { opts: opts.map((b) => b.name), a: opts.indexOf(a) };
+  const [x, y, why] = LOOK[a.id], opts = shuffle([a.name, x, y]);
+  return { opts, a: opts.indexOf(a.name), why };
 }
+const LOOK = {
+  red_deer_stag: ["Roe deer", "Wild boar", "A roe deer could not reach that high, and a boar has no antlers to rub."],
+  deer_doe: ["Red deer stag", "Brown hare", "A stag's prints are much bigger, and a hare has paws, not hooves."],
+  red_fox: ["Grey wolf", "Badger", "A wolf's print is far bigger, and a badger's is wide with five toes in a row."],
+  wolf: ["Red fox", "Lynx", "A fox's print is small, and a lynx keeps its claws tucked in."],
+  owl: ["Buzzard", "Woodpecker", "A buzzard hunts by day and mews. A woodpecker eats grubs, so it leaves no bones."],
+  brown_bear: ["Grey wolf", "Badger", "A wolf's print shows four toes. A badger has five, but its foot is far smaller."],
+  frog_static: ["Common toad", "Smooth newt", "A toad lays its eggs in long strings, and a newt lays them one by one."],
+  dragonfly: ["Pond skater", "Great diving beetle", "A dragonfly nymph climbs a reed, splits its old skin and flies away."],
+  dragonfly_red: ["Hawker dragonfly", "Ladybird", "A hawker flies up and down and hardly ever rests, and a ladybird is slow and round."],
+  butterfly: ["Garden snail", "Ladybird", "A snail buries white eggs in soil. A ladybird's young eat greenfly, not leaves."],
+  lion: ["Cheetah", "Spotted hyena", "A cheetah and a hyena both leave claw marks. Neither of them can roar."],
+  elephant: ["Hippopotamus", "White rhinoceros", "A hippo's print shows four toes and a rhino's shows three. Neither is as wide."],
+  giraffe: ["Impala", "Plains zebra", "An impala and a zebra feed low down. Only a giraffe reaches the top branches."],
+  zebra: ["Wildebeest", "Warthog", "A wildebeest and a warthog both leave a print split in two."],
+  crocodile: ["Rock python", "Nile monitor lizard", "A python leaves no footprints, and a lizard's thin tail leaves only a line."],
+  clownfish: ["Blue tang", "Lionfish", "Neither of the others could live among an anemone's stings."],
+  blue_tang: ["Lionfish", "Clownfish", "A lionfish hunts other fish, and a clownfish stays close to its anemone."],
+  lionfish: ["Clownfish", "Barracuda", "A clownfish is too small to scare them, and a barracuda is plain silver."],
+  shark: ["Bottlenose dolphin", "Manta ray", "A dolphin's fin curves back and keeps rolling out of sight as it comes up to breathe."],
+  manta_ray: ["Great white shark", "Green turtle", "A shark's shadow is long and thin, and a turtle's is small and oval."],
+  sea_turtle: ["Fur seal", "Sea snake", "A seal has pups, so it has no eggs to bury. A sea snake has no flippers."],
+  octopus: ["Moray eel", "Starfish", "An eel does not tidy its meals into a pile, and a starfish has no den."],
+  crab_animated: ["Lobster", "Starfish", "A lobster walks forwards, and a starfish leaves no sharp marks."],
+  jellyfish: ["Common octopus", "Sea slug", "An octopus is not see-through, and a sea slug creeps along the bottom."],
+  starfish: ["Sea urchin", "Lobster", "An urchin scrapes up algae. A lobster crushes shells, so they would be in bits."],
+  dolphin: ["Great white shark", "Humpback whale", "A shark is silent and never blows spray. A humpback's spout is far taller."],
+  whale: ["Bottlenose dolphin", "Green turtle", "A dolphin makes only a small puff, and a turtle makes no spout at all."],
+  orca: ["Great white shark", "Bottlenose dolphin", "A shark's fin is grey, and seals do not flee from a dolphin."],
+  tiger: ["Leopard", "Sun bear", "A leopard's paw is half that size, and a sun bear's print shows five long claws."],
+  panda: ["Red panda", "Golden monkey", "A red panda nibbles leaves and thin shoots. Neither of them could crush thick stalks."],
+  frog: ["Tree snake", "Cicada", "A snake cannot call, and a cicada buzzes in the heat of the day."],
+  gecko: ["Chameleon", "Tree snake", "A chameleon and a tree snake cannot drop their tails and grow new ones."],
+  penguin: ["Gull", "Fur seal", "A gull does not slide along on its belly, and a seal has no toes to print."],
+  polar_bear: ["Arctic fox", "Walrus", "A fox's print is tiny, and a walrus has flippers."],
+  sea_lion: ["Emperor penguin", "Polar bear", "A penguin leaves three-toed prints, and a bear leaves paw prints."],
+  seagull: ["Emperor penguin", "Snowy owl", "A penguin cannot fly overhead, and a snowy owl hoots or barks."],
+};
 
 export function adaptQ(a) {
   const right = a.adapt.opts[a.adapt.a], opts = shuffle(a.adapt.opts);

@@ -160,6 +160,18 @@ export function grid() {
   return rows;
 }
 
+// Everything that is not a times table, by topic, for the grown-ups screen. home/saves.js has the same list.
+const TOPICS = { cube: "Cube numbers", prime: "Prime numbers", tens: "× and ÷ by 10, 100, 1,000", ooo: "Order of operations", hcf: "Highest common factor", lcm: "Lowest common multiple", pct: "Percentages", frac: "Fractions of amounts", alg: "Finding n", mean: "Finding the mean" };
+/** [{ name, n, wrong }], the topic with the biggest share of misses first. */
+export function topics() {
+  const all = facts(), out = {};
+  for (const key of Object.keys(all)) {
+    const name = TOPICS[key.split(":")[0]], f = all[key]; if (!name || !key.includes(":") || !f.n) continue;
+    const t = (out[name] = out[name] || { name, n: 0, wrong: 0 }); t.n += f.n; t.wrong += Math.min(f.n, f.wrong || 0);
+  }
+  return Object.values(out).sort((a, b) => b.wrong / b.n - a.wrong / a.n || b.n - a.n);
+}
+
 /** One plain line for grown-ups: "Quickest: 5 times table. Needs work: 7 × 8, 6 × 9." */
 export function summary() {
   const g = grid();

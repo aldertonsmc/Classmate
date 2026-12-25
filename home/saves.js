@@ -70,11 +70,13 @@
     solves += int(first.count); if (pos(first.best)) out.stars += 1;
     arr(first.solves).forEach(function (s) { last = later(last, isoDay(obj(s).date)); });
     last = later(last, isoDay(daily.date));
-    var answers = 0, wrong = 0, seen = 0, tricky = [];
+    var answers = 0, wrong = 0, seen = 0, tricky = [], topics = {};
     keys(facts).forEach(function (k) {
       var f = obj(facts[k]), n = int(f.n); if (!n) return;
       seen++; answers += n; wrong += Math.min(n, int(f.wrong)); last = later(last, iso(f.lastSeen));
       if (pos(f.miss) && /^\d{1,2}x\d{1,2}$/.test(k)) tricky.push({ k: k.replace("x", " × "), miss: f.miss });
+      var topic = k.indexOf(":") > 0 && CUBE_TOPICS[k.split(":")[0]];
+      if (topic && int(f.wrong)) { topics[topic] = topics[topic] || { t: topic, n: 0, wrong: 0 }; topics[topic].n += n; topics[topic].wrong += Math.min(n, int(f.wrong)); }
     });
     // The welcome cube is not on the shelf, but it is a real solve the game celebrated, so it is a record.
     if (pos(first.best)) out.records.push(cubeRec("First cube", first.best));
@@ -99,6 +101,8 @@
       }
       tricky.sort(function (a, b) { return b.miss - a.miss; });
       if (tricky.length) out.practised.push({ label: "Facts to practise", value: tricky.slice(0, 5).map(function (t) { return t.k; }).join(", ") });
+      var weak = keys(topics).map(function (t) { return topics[t]; }).sort(function (a, b) { return b.wrong / b.n - a.wrong / a.n; });
+      if (weak.length) out.practised.push({ label: "Topics to practise", value: weak.slice(0, 3).map(function (t) { return t.t + " (" + t.wrong + " of " + t.n + " missed)"; }).join(", ") });
     }
     return out;
   });
@@ -150,7 +154,9 @@
   // ---------------------------------------------------------------- Wild Track ("wildtrack.v1")
   // Stars: real. 0 to 3 per animal (36 animals) plus 0 to 3 per food chain (6 habitats) = 126, as in the game's totalStars().
   // Dates: NONE are stored. lastPlayed is always null; the app should keep its own "last opened" time.
-  var WILD = { red_deer_stag: "Red deer stag", deer_doe: "Roe deer", red_fox: "Red fox", wolf: "Grey wolf", owl: "Eagle owl", brown_bear: "Brown bear", frog_static: "Common frog", dragonfly: "Hawker dragonfly", dragonfly_red: "Common darter", butterfly: "Large white butterfly", lion: "Lion", elephant: "African elephant", giraffe: "Giraffe", zebra: "Plains zebra", crocodile: "Nile crocodile", clownfish: "Clownfish", blue_tang: "Blue tang", lionfish: "Lionfish", shark: "Great white shark", manta_ray: "Manta ray", sea_turtle: "Green turtle", octopus: "Common octopus", crab_animated: "Shore crab", jellyfish: "Jellyfish", starfish: "Starfish", dolphin: "Bottlenose dolphin", whale: "Humpback whale", orca: "Orca", tiger: "Tiger", panda: "Giant panda", frog: "Red-eyed tree frog", gecko: "Day gecko", penguin: "Emperor penguin", polar_bear: "Polar bear", sea_lion: "Fur seal", seagull: "Gull" };
+  // Cube Cracker's topics beyond the times tables, as in cube-cracker/js/learn.js
+  var CUBE_TOPICS = { cube: "Cube numbers", prime: "Prime numbers", tens: "× and ÷ by 10, 100, 1,000", ooo: "Order of operations", hcf: "Highest common factor", lcm: "Lowest common multiple", pct: "Percentages", frac: "Fractions of amounts", alg: "Finding n", mean: "Finding the mean" };
+  var WILD = { red_deer_stag: "Red deer stag", deer_doe: "Roe deer", red_fox: "Red fox", wolf: "Grey wolf", owl: "Eagle owl", brown_bear: "Brown bear", frog_static: "Common frog", dragonfly: "Hawker dragonfly", dragonfly_red: "Common darter", butterfly: "Large white butterfly", lion: "Lion", elephant: "African elephant", giraffe: "Giraffe", zebra: "Plains zebra", crocodile: "Nile crocodile", clownfish: "Clownfish", blue_tang: "Blue tang", lionfish: "Lionfish", shark: "Great white shark", manta_ray: "Manta ray", sea_turtle: "Green turtle", octopus: "Common octopus", crab_animated: "Red reef crab", jellyfish: "Jellyfish", starfish: "Starfish", dolphin: "Bottlenose dolphin", whale: "Humpback whale", orca: "Orca", tiger: "Tiger", panda: "Giant panda", frog: "Red-eyed tree frog", gecko: "Day gecko", penguin: "Emperor penguin", polar_bear: "Polar bear", sea_lion: "Fur seal", seagull: "Gull" };
   var HABS = [["woodland", "Woodland"], ["pond", "Pond and meadow"], ["savannah", "Savannah"], ["reef", "Coral sea"], ["rainforest", "Jungle"], ["polar", "Polar ice"]];
   var wildTrack = guard(function (save) {
     var out = blank(), d = obj(save), animals = obj(d.animals), chains = obj(d.chains), found = [], seen = 0, sum = 0;
