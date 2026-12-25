@@ -315,7 +315,8 @@ export function showEmpty() { removePet(); view.fovWide = view.fovTele = 40; vie
 export function setZoom(z) { view.zoomTo = clamp(z, 0, 1); }
 export function reveal() { if (pet) { pet.glimpse = 0; pet.root.position.copy(pet.base); pet.root.rotation.set(0, pet.face, 0); pet.enter = 0.001; pet.root.visible = true; pet.fade = 0.001; setFade(pet, 0); } }
 // A blurred shape crosses the view, as a reward for reading a sign correctly.
-export function glimpse(secs = 1.5, away = 1.5) { if (pet) { pet.pass = secs; pet.away = away; pet.glimpse = 0.001; pet.root.visible = true; pet.fade = 0; } }
+// Insects are thin, so they pass close by.
+export function glimpse(secs = 1.5, away = 1.5) { if (pet) { pet.pass = secs; pet.away = pet.a.move === "hover" ? away * 0.3 : away; pet.glimpse = 0.001; pet.root.visible = true; pet.fade = 0; } }
 // where the passing animal is on screen, in pixels, with a fair margin round it for a finger
 export function petAt() { if (!glimpsing()) return null; aim(); const x = _v.x, y = _v.y, far = p3(pet.root.position); return { x: (x + 1) / 2 * canvas.clientWidth, y: (1 - y) / 2 * canvas.clientHeight, r: Math.max(56, (pet.span * 0.6 / (2 * far * Math.tan(view.fov * D2R / 2))) * canvas.clientHeight + 14) }; }
 const p3 = (v) => v.distanceTo(camera.position);
@@ -392,7 +393,7 @@ function animate(p, dt, t) {
   const pos = p.root.position, b = p.base;
   if (p.glimpse) { p.glimpse += dt / (p.pass || 1.5); if (p.glimpse >= 1) { p.glimpse = 0; p.root.visible = false; pos.copy(b); return; }
     const k = p.glimpse, w = view.baseYaw + view.aimX, far = p.d * (p.away || 1.5), x = (k - 0.5) * 2.6 * p.span * p.side; if (p.acts.run || p.acts.gallop) play(p, p.acts.gallop ? "gallop" : "run", 0.05);
-    pos.set(hab.camPos.x + Math.sin(w) * far + Math.cos(w) * x, b.y + Math.abs(Math.sin(k * 14)) * p.tall * 0.06, hab.camPos.z + Math.cos(w) * far - Math.sin(w) * x); p.root.rotation.y = w + p.side * Math.PI / 2; setFade(p, Math.sin(k * Math.PI)); return; }
+    pos.set(hab.camPos.x + Math.sin(w) * far + Math.cos(w) * x, (a.move === "hover" ? lerp(view.camH, b.y, p.away || 1) : b.y) + Math.abs(Math.sin(k * 14)) * p.tall * 0.06, hab.camPos.z + Math.cos(w) * far - Math.sin(w) * x); p.root.rotation.y = w + p.side * Math.PI / 2; setFade(p, Math.min(1, Math.sin(k * Math.PI) * (a.move === "hover" ? 3 : 1))); return; }
   if (p.enter) { p.enter = Math.min(1, p.enter + dt / 1.5); const k = 1 - ease(p.enter), land = ["stand", "graze", "hop"].includes(a.move);
     if (land || a.move === "perch") { const fx = Math.sin(p.face), fz = Math.cos(p.face), away = land ? p.span * 0.95 * k : p.span * 2 * k; if (land && p.acts.walk) play(p, p.enter < 0.85 ? "walk" : "idle", 0.25);
       pos.set(b.x - fx * away, b.y + (land ? 0 : p.span * 1.6 * k) + (p.mixer ? 0 : Math.abs(Math.sin(p.t * 9)) * p.tall * 0.05 * Math.min(1, k * 4)), b.z - fz * away); p.root.rotation.set(0, p.face, p.mixer ? 0 : Math.sin(p.t * 9) * 0.05 * Math.min(1, k * 4)); if (p.enter >= 1) { p.enter = 0; pos.copy(b); p.root.rotation.z = 0; } return; }

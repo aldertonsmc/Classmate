@@ -155,7 +155,7 @@
         const a = L.at(u), m = /^(.*?)(\d+)\/(\d+)$/.exec(text), fs = 22;
         c.font = `900 ${fs}px system-ui, sans-serif`;
         const w = (m ? 34 + c.measureText(m[1]).width : c.measureText(text).width) + 20, h = m ? 48 : 34;
-        const by = Math.max(0, ...WR.lineMarks(this.q).filter((k) => k.label && side < 0 && Math.abs(k.u - u) < 0.09).map((k) => (L.tall ? 14 + k.label.length * 11 : /\//.test(k.label) ? 52 : 32))); // stands clear of the numbers printed beside the line
+        const by = Math.max(0, ...WR.lineMarks(this.q).filter((k) => k.label && side < 0 && Math.abs(k.u - u) < (L.tall ? 0.09 : 0.13)).map((k) => (L.tall ? 14 + k.label.length * 11 : /\//.test(k.label) ? 52 : 32))); // stands clear of the numbers printed beside the line
         const push = (v, from, room) => { const gap = v - from, way = Math.sign(gap) || 1; return way * Math.max(0, room - Math.abs(gap)); }; // keeps clear of the label at the answer
         const x = clamp(L.tall ? a.x + side * (30 + by + w / 2) : a.x + (clear ? push(a.x, L.at(clear.u).x, w + 12) : 0), w / 2 + 6, window.innerWidth - w / 2 - 6), y = (L.tall ? a.y : a.y - side * (26 + by + h / 2)) + (clear && L.tall ? push(a.y, L.at(clear.u).y, 54) : 0);
         c.fillStyle = col; this.game.rr(c, x - w / 2, y - h / 2, w, h, 10); c.fill();

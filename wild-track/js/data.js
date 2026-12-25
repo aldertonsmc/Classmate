@@ -265,7 +265,7 @@ export const VERBS = {
 
 // The drawing shown with each animal's last sign.
 export const TRACK_PIC = {
-  red_deer_stag: "hoof2", deer_doe: "hoof2", red_fox: "paw", wolf: "pawbig", owl: "pellet", brown_bear: "bearfoot", frog_static: "jelly", dragonfly: "case", dragonfly_red: "legs6", butterfly: "tinyeggs",
+  red_deer_stag: "hoof2", deer_doe: "hoof2", red_fox: "paw", wolf: "pawbig", owl: "pellet", brown_bear: "bearfoot", frog_static: "jelly", dragonfly: "case", dragonfly_red: "redflash", butterfly: "tinyeggs",
   lion: "catpaw", elephant: "bigfoot", giraffe: "leaves", zebra: "hoof1", crocodile: "drag", clownfish: "fin", blue_tang: "coral", lionfish: "shadow", shark: "fin", manta_ray: "shadow", sea_turtle: "drag",
   octopus: "crabshells", crab_animated: "pins", jellyfish: "soft", starfish: "shells", dolphin: "sound", whale: "puff", orca: "fin", tiger: "bark", panda: "bamboo", frog: "sound", gecko: "shed", penguin: "birdfoot", polar_bear: "bearfoot", sea_lion: "drag", seagull: "sound",
 };

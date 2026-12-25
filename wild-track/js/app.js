@@ -301,7 +301,7 @@ function tick(dt, t) {
   } else vfBlur(0);
 }
 // how hard the passing animal is to make out: only a smudge at the first sign, clearer with each one read
-const mist = (r) => Math.max(3.5, 9 - 1.6 * r.i) * Math.max(1, cv.clientHeight / 420);
+const mist = (r) => (r.a.move === "hover" ? Math.max(1.2, 2 - 0.3 * r.i) : Math.max(3.5, 9 - 1.6 * r.i)) * Math.max(1, cv.clientHeight / 420);
 const quality = (r) => { const f = Math.min(1, Math.max(0, (r.f - 0.2) / 0.62)), fr = Math.min(1, Math.max(0, 1.25 - r.off / 0.6)); return (0.6 * f + 0.4 * fr) * Math.min(1, Math.max(0, (1.25 - r.off) / 0.45)); }; // nothing in the frame, nothing for sharpness
 
 function shoot() {
