@@ -99,7 +99,7 @@
         else if (i === info.chosen) c.classList.add("bad");
       });
       if (info.ok) $("qcard").className = "good";
-      else if (!info.hold) { $("qcard").className = "explain"; WR.rich($("qtext"), info.q.explain); }
+      else if (!info.hold) { $("qcard").className = "explain"; explainTo($("qtext"), info.q); }
     },
     // the last question of a match: the fourth official's moment
     added(text) {
@@ -120,6 +120,12 @@
     end(result) { showResult(result); },
   };
 
+  // the right answer, and under it how to get there
+  function explainTo(box, q) {
+    WR.rich(box, q.explain);
+    const how = WR.method(q);
+    if (how) { const s = document.createElement("small"); s.className = "how"; WR.rich(s, how); box.append(s); }
+  }
   const game = new WR.Game($("cv"), hooks);
   WR.game = game;
 
@@ -190,6 +196,7 @@
     if (!game.s) return;
     game.paused = on;
     show($("pause"), on);
+    $("hud").classList.toggle("paused", on); // the question waits out of sight, so stopping the clock is no help
   }
   $("btnPause").addEventListener("click", () => pause(true));
   $("btnResume").addEventListener("click", () => pause(false));
@@ -315,6 +322,8 @@
     draft.kind = b.dataset.kind; markKind();
     store.data.draft = draft; store.save(); location.reload();
   }));
+  const markYear = () => document.querySelectorAll("#yearRow button").forEach((b) => { const on = +b.dataset.year === draft.year; b.classList.toggle("sel", on); b.setAttribute("aria-pressed", on); });
+  document.querySelectorAll("#yearRow button").forEach((b) => b.addEventListener("click", () => { draft.year = +b.dataset.year; markYear(); }));
   // The player made on the Classmate home screen, for a first run only: { name, year }, or null. Read only, and treated
   // as untrusted text: letters, numbers, spaces, ' and - only, 12 characters at most. "Player" is the default, not a name.
   function classmatePlayer() {
@@ -332,6 +341,10 @@
     // First player on this device: start from the nickname made on the Classmate home screen (still theirs to change).
     if (!store.data.player.ready && !draft.name) { const cm = classmatePlayer(); if (cm && cm.name) draft.name = cm.name.slice(0, 10); }
     markKind();
+    // The school year is asked for here only when the Classmate home screen has not already been told it.
+    if (!draft.year) draft.year = store.data.year;
+    const cmYear = classmatePlayer();
+    show($("yearRow"), !store.data.player.ready && !(cmYear && cmYear.year)); markYear();
     $("nameInput").value = draft.name || "";
     $("numInput").value = draft.number;
     teamSel.value = WR.TEAMS.some((t) => t.id === draft.team) ? draft.team : "";
@@ -362,7 +375,7 @@
     const p = store.data.player;
     p.name = draft.name || "Player 1";
     p.number = draft.number === "" || !draft.number ? 10 : draft.number;
-    p.team = draft.team; p.hair = draft.hair; p.kind = draft.kind === "girl" ? "girl" : "boy"; p.ready = true;
+    p.team = draft.team; p.hair = draft.hair; p.kind = draft.kind === "girl" ? "girl" : "boy"; if (!$("yearRow").classList.contains("hidden")) p.year = draft.year; p.ready = true;
     store.data.name = p.name;
     store.save();
     closeName();

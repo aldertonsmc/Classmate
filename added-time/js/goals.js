@@ -83,6 +83,7 @@
     return Math.round(POINTS[n - 1] + ((POINTS[n] - POINTS[n - 1]) * (value - g[n - 1])) / (g[n] - g[n - 1]));
   }
 
+  const goes = (x) => saved(x.pack.id)[WR.MODES[x.mode].key].hist.length;
   function exercise(pack, mode) {
     const b = best(pack, mode);
     return { pack, mode, title: pack.name, best: b, played: b !== null, points: pointsFor(pack, mode, b), stars: starsFor(pack, mode, b),
@@ -121,14 +122,17 @@
 
   // ----- the player card -----
   const rating = (points) => Math.floor(points <= POINTS[1] ? 40 + (40 * points) / POINTS[1] : 80 + (19 * (points - POINTS[1])) / (POINTS[2] - POINTS[1]));
+  const UNPLAYED = 40;
   const mean = (a) => a.reduce((n, x) => n + x, 0) / a.length;
   function card(year) {
     const all = fixtures(year).concat(cup(year).ties);
     const skills = SKILLS.map((s) => {
       const mine = all.filter((x) => s.topics.test(x.pack.id)), done = mine.filter((x) => x.played);
-      return { name: s.name, maths: s[year] || s.maths, list: mine, value: done.length ? rating(mean(done.map((x) => x.points))) : null };
+      return { name: s.name, maths: s[year] || s.maths, list: mine, value: done.length ? Math.min(rating(mean(done.map((x) => x.points))), Math.round(84 + 15 * (mine.length > 1 ? done.length / mine.length : Math.min(1, goes(done[0]) / 3)))) : null }; // 99 needs every way of playing it, or three goes where there is only one way
     });
-    const known = skills.filter((s) => s.value !== null), overall = known.length ? Math.floor(mean(known.map((s) => s.value))) : null;
+    const known = skills.filter((s) => s.value !== null);
+    // a skill not played yet counts as the lowest mark, so the card climbs as more of them are played
+    const overall = known.length ? Math.floor(mean(skills.map((s) => (s.value === null ? UNPLAYED : s.value)))) : null;
     const at = TIERS.findIndex(([, from]) => (overall || 0) >= from), better = TIERS[at - 1];
     const low = known.filter((s) => s.value < 80).sort((a, b) => a.value - b.value)[0] || null;
     return { year, skills, overall, tier: TIERS[at][0], next: better && overall !== null ? { tier: better[0], more: better[1] - overall } : null, low };
@@ -139,18 +143,35 @@
 
   // ----- opening the years -----
   const touched = (year) => WR.YEARS[year].packs.concat(WR.YEARS[year].tables).some((p) => ways(p).some((m) => saved(p.id)[WR.MODES[m].key].hist.length));
+  // The player's own school year, from the Classmate home screen or from setup here: every year up to it is open from the
+  // start, so nobody has to play younger children's maths first. Going up beyond it is still the league's reward.
+  function ownYear() {
+    const mine = WR.store.data.player.year;
+    let home = 0;
+    try { home = JSON.parse(localStorage.getItem("classmate.v1")).player.year; } catch (e) {}
+    return years.includes(home) ? home : years.includes(mine) ? mine : 0;
+  }
+  function openOwn() {
+    const d = WR.store.data, own = ownYear();
+    d.open = d.open || {};
+    if (!own || d.own === own) return;
+    years.forEach((y) => { if (y <= own && !isOpen(y)) d.open[y] = Date.now(); });
+    // start there, unless he is already part of the way through a season
+    if (own > d.year ? !touched(d.year) : !d.own && !years.some(touched)) d.year = own;
+    d.own = own; WR.store.save();
+  }
   const isOpen = (year) => year === years[0] || !!(WR.store.data.open && WR.store.data.open[year]);
   const newest = () => years.filter(isOpen).pop();
   // Opens any year he has earned, and any he had already played before years were locked. Once open, a year stays open,
   // even if the numbers above change. Returns the years that have just opened.
   function settle() {
     const d = WR.store.data, just = [];
-    d.open = d.open || {};
+    openOwn();
     for (const y of years) if (!isOpen(y) && ((isOpen(y - 1) && league(y - 1).up) || touched(y))) { d.open[y] = Date.now(); just.push(y); }
     if (!isOpen(d.year)) d.year = newest();
     if (just.length) WR.store.save();
     return just;
   }
 
-  WR.Goals = { years, goals, timed, starsFor, exercise, ways, fixtures, league, placeFor, nextFixture, cup, tie, card, allStars, isOpen, newest, settle, STARS, TARGET: 80 };
+  WR.Goals = { years, goals, timed, starsFor, exercise, ways, fixtures, league, placeFor, nextFixture, cup, tie, card, allStars, isOpen, newest, ownYear, settle, STARS, TARGET: 80 };
 })();
