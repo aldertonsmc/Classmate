@@ -271,10 +271,11 @@ function showAnimal() {
   } else setTimeout(() => round === r && photo(), 2300);
 }
 
+const SHOOT_HINT = "Drag the picture to keep the animal in the frame. Press the button when the ring is small and green.";
 function photo() {
-  const r = round; r.phase = "photo"; r.tPhoto = performance.now(); hud(); panel.classList.remove("done");
+  const r = round; r.phase = "photo"; r.lost = ""; r.tPhoto = performance.now(); hud(); panel.classList.remove("done");
   S.setSway(1 + (data.year - 3) * 0.3); $("#ring").hidden = false;
-  panel.innerHTML = `${trail()}<div class="shoot"><p class="q">Take the photograph</p><p class="hint">Drag the picture to keep the animal in the frame. Press the button when the ring is small and green.</p>
+  panel.innerHTML = `${trail()}<div class="shoot"><p class="q">Take the photograph</p><p class="hint" aria-live="polite">${SHOOT_HINT}</p>
     <div class="meterf"><b id="fm"></b></div><button class="shutter" id="shutter" aria-label="Take the photograph"></button></div>`;
   $("#shutter").onclick = shoot;
 }
@@ -290,6 +291,8 @@ function tick(dt, t) {
     const period = 2.3 - 0.2 * (data.year - 3);
     r.f = 0.5 + 0.5 * Math.sin(((performance.now() - r.tPhoto) / 1000) * (2 * Math.PI / period) - 1.2);
     const a = S.aim(); r.off = Math.hypot(a.x, a.y * 0.8);
+    const lost = r.off < 0.8 ? "" : Math.abs(a.x) > Math.abs(a.y) ? (a.x < 0 ? "left" : "right") : a.y > 0 ? "up" : "down", hint = $(".shoot .hint", panel);
+    if (hint && r.lost !== lost) { r.lost = lost; hint.textContent = lost ? `Look ${lost}. The animal is slipping out of the picture.` : SHOOT_HINT; }
     const ring = $("#ring"), size = 3.2 + 9 * (1 - r.f);
     ring.firstElementChild.style.width = ring.firstElementChild.style.height = size + "rem";
     ring.classList.toggle("ok", r.f > 0.86); $(".brk").classList.toggle("ok", r.off < 0.4);
@@ -297,7 +300,7 @@ function tick(dt, t) {
     const fm = $("#fm"); if (fm) fm.style.width = Math.round(quality(r) * 100) + "%";
   } else vfBlur(0);
 }
-const quality = (r) => { const f = Math.min(1, Math.max(0, (r.f - 0.2) / 0.62)), fr = Math.min(1, Math.max(0, 1.25 - r.off / 0.6)); return 0.6 * f + 0.4 * fr; };
+const quality = (r) => { const f = Math.min(1, Math.max(0, (r.f - 0.2) / 0.62)), fr = Math.min(1, Math.max(0, 1.25 - r.off / 0.6)); return (0.6 * f + 0.4 * fr) * Math.min(1, Math.max(0, (1.25 - r.off) / 0.45)); }; // nothing in the frame, nothing for sharpness
 
 function shoot() {
   const r = round; if (r.phase !== "photo") return;

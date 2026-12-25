@@ -83,6 +83,7 @@
     return Math.round(POINTS[n - 1] + ((POINTS[n] - POINTS[n - 1]) * (value - g[n - 1])) / (g[n] - g[n - 1]));
   }
 
+  const goes = (x) => saved(x.pack.id)[WR.MODES[x.mode].key].hist.length;
   function exercise(pack, mode) {
     const b = best(pack, mode);
     return { pack, mode, title: pack.name, best: b, played: b !== null, points: pointsFor(pack, mode, b), stars: starsFor(pack, mode, b),
@@ -127,7 +128,7 @@
     const all = fixtures(year).concat(cup(year).ties);
     const skills = SKILLS.map((s) => {
       const mine = all.filter((x) => s.topics.test(x.pack.id)), done = mine.filter((x) => x.played);
-      return { name: s.name, maths: s[year] || s.maths, list: mine, value: done.length ? Math.min(rating(mean(done.map((x) => x.points))), Math.round(84 + (15 * done.length) / mine.length)) : null }; // 99 needs every way of playing it
+      return { name: s.name, maths: s[year] || s.maths, list: mine, value: done.length ? Math.min(rating(mean(done.map((x) => x.points))), Math.round(84 + 15 * (mine.length > 1 ? done.length / mine.length : Math.min(1, goes(done[0]) / 3)))) : null }; // 99 needs every way of playing it, or three goes where there is only one way
     });
     const known = skills.filter((s) => s.value !== null);
     // a skill not played yet counts as the lowest mark, so the card climbs as more of them are played

@@ -313,7 +313,7 @@ function frameFor(p) {
 export function showEmpty() { removePet(); view.fovWide = view.fovTele = 40; view.camH = 1; view.lookH = 1.05; view.zoom = view.zoomTo = 0; view.aimX = view.aimY = 0; view.sway = 0; view.offYaw = 0;
   if (hab) { for (const sp of hab.spots) sp.im.setMatrixAt(sp.i, sp.m); new Set(hab.spots.map((s) => s.im)).forEach((im) => (im.instanceMatrix.needsUpdate = true)); } }
 export function setZoom(z) { view.zoomTo = clamp(z, 0, 1); }
-export function reveal() { if (pet) { pet.glimpse = 0; pet.enter = 0.001; pet.root.visible = true; pet.fade = 0.001; setFade(pet, 0); } }
+export function reveal() { if (pet) { pet.glimpse = 0; pet.root.position.copy(pet.base); pet.root.rotation.set(0, pet.face, 0); pet.enter = 0.001; pet.root.visible = true; pet.fade = 0.001; setFade(pet, 0); } }
 // A blurred shape crosses the view, as a reward for reading a sign correctly.
 export function glimpse(secs = 1.5, away = 1.5) { if (pet) { pet.pass = secs; pet.away = away; pet.glimpse = 0.001; pet.root.visible = true; pet.fade = 0; } }
 // where the passing animal is on screen, in pixels, with a fair margin round it for a finger

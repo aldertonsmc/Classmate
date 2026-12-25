@@ -153,7 +153,7 @@ export function grid() {
     for (let b = 1; b <= 12; b++) {
       const key = a <= b ? `${a}x${b}` : `${b}x${a}`;
       const f = stat(key);
-      row.push({ a, b, key, level: levelOf(f), n: f ? f.n : 0, wrong: f ? f.wrong : 0, avgMs: f ? f.avgMs : null });
+      row.push({ a, b, key, level: levelOf(f), n: f ? f.n : 0, wrong: f ? f.wrong : 0, avgMs: f ? f.avgMs : null, missed: !!(f && f.miss > 0) });
     }
     rows.push(row);
   }
@@ -187,7 +187,7 @@ export function summary() {
       sum += c.avgMs;
       if (b >= t) {
         seen++;
-        if (c.level === "learning") needs.push(c);
+        if (c.level === "learning" || c.missed) needs.push(c); // a miss not put right yet counts, as it does on the home screen
       }
     }
     // A table counts once at least half of it has been met.
