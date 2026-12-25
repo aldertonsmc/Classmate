@@ -1,12 +1,12 @@
 /* Classmate home: keeps the home screen on the device. Written by a script from the contents of home/. */
 // This worker looks after the home screen's own files only: the page, the manifest and home/. Each game keeps its
-// own worker and caches ("addedtime-", "wildtrack-", "pindrop-", "cubecracker-"); only caches starting "classmate-" belong here.
-const CACHE = "classmate-home-v3";
-const BUILD = "65628a443a7d";
-const BYTES = 902518;
-const FILES = ["./","manifest.webmanifest","home/CREDITS.txt","home/art/added-time-tile.webp","home/art/added-time.jpg","home/art/cube-cracker-tile.webp","home/art/cube-cracker.jpg","home/art/pin-drop-tile.webp","home/art/pin-drop.jpg","home/art/wild-track-tile.webp","home/art/wild-track.jpg","home/avatars.js","home/boot.js","home/fonts/OFL.txt","home/fonts/baloo-2-latin-700-normal.woff2","home/fonts/baloo-2-latin-800-normal.woff2","home/fonts/nunito-latin-400-normal.woff2","home/fonts/nunito-latin-700-normal.woff2","home/home.css","home/home.js","home/icons/apple-touch-icon.png","home/icons/icon-192.png","home/icons/icon-512.png","home/icons/icon-maskable-512.png","home/icons/icon-mono-512.png","home/icons/logo.svg","home/offline.js","home/saves.js"];
+// own worker and caches ("addedtime-", "wildtrack-", "pindrop-", "cubecracker-", "glad2win-"); only caches starting "classmate-" belong here.
+const CACHE = "classmate-home-v4";
+const BUILD = "14f1d765e1f9";
+const BYTES = 1009536;
+const FILES = ["./","manifest.webmanifest","home/CREDITS.txt","home/art/added-time-tile.webp","home/art/added-time.jpg","home/art/cube-cracker-tile.webp","home/art/cube-cracker.jpg","home/art/glad-2-win-tile.webp","home/art/glad-2-win.jpg","home/art/pin-drop-tile.webp","home/art/pin-drop.jpg","home/art/wild-track-tile.webp","home/art/wild-track.jpg","home/avatars.js","home/boot.js","home/fonts/OFL.txt","home/fonts/baloo-2-latin-700-normal.woff2","home/fonts/baloo-2-latin-800-normal.woff2","home/fonts/nunito-latin-400-normal.woff2","home/fonts/nunito-latin-700-normal.woff2","home/home.css","home/home.js","home/icons/apple-touch-icon.png","home/icons/icon-192.png","home/icons/icon-512.png","home/icons/icon-maskable-512.png","home/icons/icon-mono-512.png","home/icons/logo.svg","home/offline.js","home/saves.js"];
 const BASE = new URL("./", self.location).href;
-const GAME = /^(added-time|wild-track|pin-drop|cube-cracker)(\/|$)/;
+const GAME = /^(added-time|wild-track|pin-drop|cube-cracker|glad-2-win)(\/|$)/;
 const MINE = /^(index\.html|manifest\.webmanifest|home\/.+)?$/;
 const isPage = (rel) => rel === "" || rel === "index.html";
 // Only ever keep a real copy of our own file: never an error page, a redirect, or a wifi sign-in page standing in for it.

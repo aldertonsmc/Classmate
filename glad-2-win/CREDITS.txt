@@ -1,0 +1,6 @@
+art/ground_laterite_diff.jpg, art/ground_laterite_nor.jpg: "Red Laterite Soil Stones" 1k texture, Poly Haven (polyhaven.com/a/red_laterite_soil_stones), CC0. Diffuse re-toned and recompressed for the game.
+art/ground_dirt_diff.jpg (and unused spare art/ground_dirt_nor.jpg): "Red Dirt Mud 01" 1k texture, Poly Haven (polyhaven.com/a/red_dirt_mud_01), CC0. Diffuse re-toned and recompressed for the game.
+art/ground_sand_diff.jpg: "Sand 01" 1k texture, Poly Haven (polyhaven.com/a/sand_01), CC0. Re-toned and recompressed for the game.
+art/ground_wetsand_diff.jpg: "Coast Sand 01" 1k texture, Poly Haven (polyhaven.com/a/coast_sand_01), CC0. Re-toned and recompressed for the game.
+art/ground_meadow_diff.jpg: "Leafy Grass" 1k texture, Poly Haven (polyhaven.com/a/leafy_grass), CC0. Re-toned and recompressed for the game.
+art/ground_alpine_dirt_diff.jpg: "Grass Path 2" 1k texture, Poly Haven (polyhaven.com/a/grass_path_2), CC0. Re-toned and recompressed for the game.

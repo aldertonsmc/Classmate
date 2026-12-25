@@ -5,7 +5,7 @@
 // service workers belong to home/offline.js, not this file.
 (function () {
   "use strict";
-  var VERSION = "1.1", KEY = "classmate.v1", W = window, D = document, root = D.documentElement;
+  var VERSION = "1.2", KEY = "classmate.v1", W = window, D = document, root = D.documentElement;
   var CS = W.ClassmateSaves || null, OFF = W.ClassmateOffline || null, AV = W.ClassmateAvatars || null;
   var SVGNS = "http://www.w3.org/2000/svg";
   var reduce = W.matchMedia ? W.matchMedia("(prefers-reduced-motion: reduce)") : { matches: false };
@@ -14,7 +14,7 @@
   // Stars to reach each rank, and each rank's medal colour. One place to tune.
   var RANKS = [[0, "Starter", "#c7d0e6"], [5, "Bright Spark", "#f2a65a"], [15, "Star Collector", "#ffb020"], [30, "High Flyer", "#2f7df6"], [60, "Class Star", "#8b6bd9"], [100, "Superstar", "#1fa97a"], [150, "Shooting Star", "#ff5d6c"], [250, "Legend", "#1b2340"]];
   // Everything cleared by "Clear everything on this device": these keys and the two IndexedDB databases. Nothing else.
-  var CLEAR_KEYS = [KEY, "wingrun.v1", "classmate.note.added-time", "wildtrack.v1", "pindrop.v1", "cubecracker.v1", "cubecracker.v1.ui", "cubecracker.v1.bad"];
+  var CLEAR_KEYS = [KEY, "wingrun.v1", "classmate.note.added-time", "wildtrack.v1", "pindrop.v1", "cubecracker.v1", "cubecracker.v1.ui", "cubecracker.v1.bad", "reddirtrush.v1"];
   var CLEAR_DBS = ["wildtrack", "addedtime"];
   var MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
   var DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -25,6 +25,7 @@
     { id: "wild-track", name: "Wild Track", sub: "Wildlife science", href: "wild-track/", key: "wildtrack.v1", invite: "Go exploring", empty: "Find an animal to set your first.", loading: "Packing the camera…", noun: "animals" },
     { id: "pin-drop", name: "Pin Drop", sub: "Geography", href: "pin-drop/", key: "pindrop.v1", invite: "Take off", empty: "Drop a pin to set your first.", loading: "Spinning the globe…", noun: "places" },
     { id: "cube-cracker", name: "Cube Cracker", sub: "Times tables", href: "cube-cracker/", key: "cubecracker.v1", invite: "Crack your first cube", empty: "Crack a cube to set your first.", loading: "Scrambling…", noun: "cubes" },
+    { id: "glad-2-win", name: "Glad 2 Win", sub: "Bike racing", href: "glad-2-win/", key: "reddirtrush.v1", invite: "Start your engine", empty: "Finish a race to set your first.", loading: "Warming the engine…", noun: "events" },
   ];
   var FIRST_GAME = "cube-cracker";
   var byId = {};

@@ -99,6 +99,20 @@
     }
    ]
   }
+,
+  {
+   "name": "Glad 2 Win",
+   "short_name": "Glad 2 Win",
+   "description": "Bike racing",
+   "url": "glad-2-win/",
+   "icons": [
+    {
+     "src": "glad-2-win/icons/icon-192.png",
+     "sizes": "192x192",
+     "type": "image/png"
+    }
+   ]
+  }
  ],
  "screenshots": [
   {
@@ -106,7 +120,7 @@
    "sizes": "1080x1920",
    "type": "image/png",
    "form_factor": "narrow",
-   "label": "All four games on the Classmate home screen"
+   "label": "The games on the Classmate home screen"
   },
   {
    "src": "home/shots/phone-records.png",
