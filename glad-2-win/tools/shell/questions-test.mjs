@@ -272,3 +272,16 @@ function rightness(P, choices) { let m; const vals = choices.map(numOf);
   for (const y of YEARS) for (let i = 0; i < 4000; i++) { const q = quickQuestion(y), vs = q.choices.map(value); if (new Set(vs).size !== vs.length) ufail(y, q, 'quick question: two choices with the same value'); if (/[+−] \$?0c?(?![\d.])|[×÷] 1(?![\d.])/.test(q.working)) ufail(y, q, 'quick working has a step that does nothing'); }
   console.log(`uniqueness audit: ${total} questions, all choices distinct in value; ${audited} recomputed over ${Object.keys(kinds).length} kinds` + (ubad ? `, ${ubad} FAILURES` : ', exactly one right choice in each'));
   if (bad) process.exitCode = 1; }
+
+// round 10 (critic R6-01): "In 6.961, what is the 6 worth?" - the digit asked about may appear only once in the number
+{
+  const src = (await import('node:fs')).readFileSync(new URL('../../js/questions.js', import.meta.url), 'utf8');
+  const m = src.match(/\(\) => \{ const d = shuffle\(\[1, 2, 3, 4, 5, 6, 7, 8, 9\]\)[^\n]*worth\?[^\n]*/);
+  if (!m) throw new Error('place value generator not found');
+  const R = (a, b) => a + Math.floor(Math.random() * (b - a + 1)), pick = a => a[Math.floor(Math.random() * a.length)];
+  const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  const str = (q) => q;
+  const gen = new Function('R', 'pick', 'shuffle', 'str', 'return ' + m[0].replace(/,\s*$/, ''))(R, pick, shuffle, str);
+  for (let i = 0; i < 20000; i++) { const q = gen(), [, n, d] = q.match(/In ([\d.]+), what is the (\d) worth/); if (n.split(d).length !== 2) throw new Error('digit appears twice: ' + q); }
+  console.log('place value: the digit asked about appears once in 20000 of 20000');
+}

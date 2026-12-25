@@ -28,10 +28,10 @@ function tyres(year) {
     story = `The front runs at ${a}/${b} of the rear's ${other} psi. Pump the front.`; working = `1/${b} of ${other} is ${k}, so ${a}/${b} is ${a} × ${k} = ${target} psi`;
   }
   const F = set === 'f';
-  return { kind: 'tyres', stat: 'grip', title: 'Tyre pressure', topic, story, test: { target, start, other },
-    html: `<div class="wz-tyres"><div class="ty ${F ? 'set' : ''}"><div class="lab">Front</div>${tyreSvg('ty-f')}<b id="ty-fv">${F ? start : other}</b><span>psi</span></div>
-      <div class="ty-mid"><div class="lab">Air pump: ${F ? 'front' : 'rear'} tyre</div><input type="range" class="rng" id="ty-r" min="${start}" max="${max}" step="1" value="${start}"><div class="ty-tot">${F ? 'Rear' : 'Front'} tyre: <b>${other} psi</b></div></div>
-      <div class="ty ${F ? '' : 'set'}"><div class="lab">Rear</div>${tyreSvg('ty-b')}<b id="ty-bv">${F ? other : start}</b><span>psi</span></div></div>`,
+  return { kind: 'tyres', rear: !F, stat: 'grip', title: 'Tyre pressure', topic, story, test: { target, start, other },
+    html: `<div class="wz-tyres"><div class="ty ${F ? 'set' : ''}"><div class="lab">Front${F ? ' · pump this one' : ''}</div>${tyreSvg('ty-f')}<b id="ty-fv">${F ? start : other}</b><span>psi</span></div>
+      <div class="ty-mid"><div class="lab">Pumping the ${F ? 'front' : 'rear'} tyre</div><input type="range" class="rng" id="ty-r" min="${start}" max="${max}" step="1" value="${start}"></div>
+      <div class="ty ${F ? '' : 'set'}"><div class="lab">Rear${F ? '' : ' · pump this one'}</div>${tyreSvg('ty-b')}<b id="ty-bv">${F ? other : start}</b><span>psi</span></div></div>`,
     mount(root, fx) {
       const r = root.querySelector('#ty-r'), fv = root.querySelector('#ty-fv'), bv = root.querySelector('#ty-bv'), tf = root.querySelector('#ty-f .tw'), tb = root.querySelector('#ty-b .tw');
       const sc = v => `scale(${0.8 + 0.2 * Math.min(1, v / max)})`, mine = F ? tf : tb, num = F ? fv : bv;

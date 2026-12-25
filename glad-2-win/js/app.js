@@ -770,8 +770,8 @@ screens.workshop = () => {
   const p = store.current(); if (!p) return go('profiles'); setBg('dim');
   const z = makePuzzle(Q.get('year') || p.year, Q.get('puzzle'));
   const v = vehicle(p.vehicle), base = store.statsFor(p, v, false)[z.stat], scv = p.vehicle === 'scooter';
-  const HOT = { tyres: scv ? [92, 78, 11] : [94, 70, 19], sprocket: scv ? [30, 78, 11] : [28, 70, 10], fuel: scv ? [60, 72, 10] : [53, 45, 11], bolts: scv ? [84, 44, 10] : [60, 60, 11], pay: scv ? [60, 74, 12] : [66, 58, 12] }[z.kind];
-  const PART = { tyres: 'Front tyre', sprocket: 'Rear sprocket', fuel: 'Nitro bottle', bolts: 'Cylinder head', pay: 'New part' }[z.kind];
+  const HOT = { tyres: z.rear ? (scv ? [30, 78, 11] : [28, 70, 19]) : scv ? [92, 78, 11] : [94, 70, 19], sprocket: scv ? [30, 78, 11] : [28, 70, 10], fuel: scv ? [60, 72, 10] : [53, 45, 11], bolts: scv ? [84, 44, 10] : [60, 60, 11], pay: scv ? [60, 74, 12] : [66, 58, 12] }[z.kind];
+  const PART = { tyres: z.rear ? 'Rear tyre' : 'Front tyre', sprocket: 'Rear sprocket', fuel: 'Nitro bottle', bolts: 'Cylinder head', pay: 'New part' }[z.kind];
   screen.className = 'wk5';
   screen.innerHTML = `${topbar('Work<b>shop</b> · ' + esc(z.title))}<div class="body in">
     <div class="panel wz-bike"><span class="lab">Job on ${esc(p.name)}'s ${esc(v.name.toLowerCase())}</span><div class="wb-art">${riderArt(p, { rider: false, stand: true, hot: HOT })}</div>
