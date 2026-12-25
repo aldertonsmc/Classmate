@@ -59,6 +59,8 @@ export const PACE = {
   tens:     [5500, 4000, 2800],   // up to four digits to type
   order:    [7000, 5000, 3500],   // order of operations: two steps
   hcflcm:   [8000, 5500, 4000],
+  percent:  [7000, 5000, 3500],
+  algebra:  [8000, 5500, 4000],
   mean:     [10000, 7000, 5000],  // add three or four numbers, then divide
 };
 
@@ -154,7 +156,9 @@ export const REWARDS = {
 
 // The First cube: every new player's very first solve, whatever their year. Not on the shelf.
 // It always ends with the first skin (REWARDS.skins[1]).
-export const FIRST = { id: "first", type: "cube2", turns: 12, pace: "warm", packYear3: "tables:2,5,10", pack: "all" };
+export const FIRST = { id: "first", type: "cube2", turns: 12, pace: "warm", packYear3: "tables:2,5,10", pack: "all",
+  // the oldest start on a proper 3 × 3 with facts that suit them
+  5: { type: "cube3", pack: "tables:3,4,6,7,8,9", pace: "table" }, 6: { type: "cube3", pack: "tables:6,7,8,9,11,12", pace: "table" } };
 
 // Versus (pass the phone): the grown-up starts with this much time already on the clock.
 export const VERSUS = {

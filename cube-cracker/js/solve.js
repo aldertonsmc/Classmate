@@ -10,7 +10,7 @@ import {
   SLOW_FACT_MS, FEEDBACK_MS, FEEDBACK_MIN_MS, HINT_WORDS_TIMES, VERSUS, DEFAULT_NAME,
 } from "./config.js";
 import { scramble, invert, makeRng, cubeFromMoves, apply, isSolved, sizeOfType } from "./cube.js";
-import { buildQuestions, checkAnswer, nextQuestion, questionForKey, fixPuzzle, getPuzzle } from "./questions.js";
+import { buildQuestions, checkAnswer, nextQuestion, questionForKey, methodFor, fixPuzzle, getPuzzle } from "./questions.js";
 import * as learn from "./learn.js";
 import * as store from "./store.js";
 import audio from "./audio.js";
@@ -64,8 +64,8 @@ const CSS = `
 #lastFact{transition:opacity .35s}
 #lastFact.gone{opacity:0}
 .qwrap.gap .q{opacity:0}
-.q.two{flex-direction:column;gap:.14em;font-size:clamp(24px,7.6vw,38px);white-space:nowrap}
-.q.two .qt{font-size:.8em}
+.q.two{flex-direction:column;gap:.1em;margin-bottom:.12em;font-size:clamp(26px,min(8.4vw,calc(132cqw / var(--n,12))),60px);white-space:nowrap}
+.q.two .qt{font-size:1em}.qwrap{container-type:inline-size}
 .q.two .qt.tail{font-size:1.1em}
 @media (max-height:700px){.q.two{font-size:21px;gap:.06em}}
 @media (min-width:900px){.q.two{font-size:clamp(36px,3.5vw,62px)}}
@@ -148,7 +148,7 @@ export function createSolve({ getStage, onDone, onPhase, onVersus }) {
   function elapsed() {
     if (S.finalMs != null) return S.finalMs;
     if (S.phase === "inspect" || S.phase === "idle" || S.t0 == null) return S.handicapMs || 0;
-    const t = S.phase === "paused" ? S.pauseAt : now();
+    const t = S.phase === "paused" || S.phase === "teach" ? S.pauseAt : now();
     return t - S.t0 + S.penalties * PENALTY_MS + (S.handicapMs || 0);
   }
 
@@ -362,15 +362,17 @@ export function createSolve({ getStage, onDone, onPhase, onVersus }) {
         tokens(a.trim() ? a : "", line); line.appendChild(slot); tokens(b || "", line);
         if (total > 13) box.classList.add("xlong"); else if (total > 9) box.classList.add("long");
         box.appendChild(line);
-      } else if (S.twoLine) {
+      } else if (S.twoLine || q.find) {
         // a pack with long questions: every question is two lines, the words above and the box alone below
         // (no "="), so nothing is ever left hanging and nothing moves between questions
         tokens(q.text, line);
         box.appendChild(line);
         const tail = el("span", "qt tail");
+        if (q.find) { tail.appendChild(document.createTextNode(q.find + " ")); tail.appendChild(el("em", "", "=")); }
         tail.appendChild(slot);
         box.appendChild(tail);
         box.classList.add("two");
+        box.style.setProperty("--n", Math.max(8, q.text.length));
       } else {
         tokens(q.text, line);
         line.appendChild(el("em", "", "=")); line.appendChild(slot);
@@ -467,7 +469,7 @@ export function createSolve({ getStage, onDone, onPhase, onVersus }) {
   function right() {
     const q = S.q, t = now(), dt = Math.max(0, t - S.qStart);
     const clean = S.misses === 0 && !S.hinted;
-    try { if (!S.noLearn) learn.record(q.key, Math.round(dt), S.misses + (S.hinted ? 1 : 0), q.text); } catch (e) { console.warn(e); }
+    try { if (!S.noLearn) learn.record(q.key, Math.round(dt), S.misses, q.text, { hinted: S.hinted, first: !!S.puzzle.first }); } catch (e) { console.warn(e); }
     logAnswer(q, dt);
     const quick = dt <= S.chainMs && clean;
     if (quick) S.chain++; else if (S.chain) breakChain(false);
@@ -515,7 +517,7 @@ export function createSolve({ getStage, onDone, onPhase, onVersus }) {
 
   // A wrong answer: +2.00, the wrong digits stay red for a moment, and the keys wait so one slip
   // can never be counted twice.
-  function wrong(swap) {
+  function wrong(swap, force) {
     if (isCheck()) return miss(false);
     const q = S.q, tok = S.qTok;
     const first = S.misses === 0;
@@ -549,6 +551,28 @@ export function createSolve({ getStage, onDone, onPhase, onVersus }) {
       }
     }
     renderTimer(elapsed());
+    if (first && !force) teach(q, swap);
+  }
+  // The clock stops and one line shows how to work it out. The last step is left to the player.
+  let teachEl = null;
+  function teach(q, swap) {
+    const how = methodFor(q); if (!how) return;
+    clearTimeout(S.swapT); S.pauseAt = now(); S.phase = "teach";
+    teachEl = el("div", "teach");
+    teachEl.setAttribute("role", "status");
+    teachEl.append(el("b", "", "Clock stopped"), el("p", "", how));
+    const go = el("button", "btn go", swap ? "Next one" : "Try it now"); go.type = "button";
+    go.addEventListener("click", endTeach); teachEl.append(go);
+    els.keypad.parentElement.append(teachEl);
+    setTimeout(() => { if (go.isConnected && matchMedia("(hover: hover)").matches) go.focus({ preventScroll: true }); }, 1500); // late, so a quick second press of Enter does not skip the working
+  }
+  function endTeach() {
+    if (teachEl) { teachEl.remove(); teachEl = null; }
+    if (S.phase !== "teach") return;
+    const d = now() - S.pauseAt;
+    S.t0 += d; S.qStart += d; S.lastKeyAt = now(); if (S.tenseAt) S.tenseAt += d;
+    S.phase = "run"; unlock();
+    if (S.swapPending) swapNow();
   }
   function unlock() {
     clearTimeout(S.lockT);
@@ -632,7 +656,7 @@ export function createSolve({ getStage, onDone, onPhase, onVersus }) {
     S.typed += key; S.lastKeyAt = t;
     const r = checkAnswer(S.q, S.typed);
     if (r === "right") { renderSlot(); right(); }
-    else if (r === "wrong") wrong(false);
+    else if (r === "wrong") wrong(false, force);
     else { renderSlot(); audio.key(); }
   }
   function choose(c, force) {
@@ -642,7 +666,7 @@ export function createSolve({ getStage, onDone, onPhase, onVersus }) {
     if (checkAnswer(S.q, c) === "right") return right();
     const two = S.q.choices.length <= 2;
     for (const b of els.choices.children) if (b.dataset.c === c) b.classList.add("no");
-    wrong(two);
+    wrong(two, force);
   }
 
   // ---------- flow
@@ -862,6 +886,7 @@ export function createSolve({ getStage, onDone, onPhase, onVersus }) {
     return { button: "Give up today's go", title: "Leave?", text: "Today's go will be used up.", stay: "Keep playing", leave: "Leave" };
   }
   function pause() {
+    if (S.phase === "teach") endTeach();
     if (S.phase === "run") {
       S.pauseAt = now(); S.resumeTo = "run";
       clearTimeout(S.gapT); clearTimeout(S.swapT); clearTimeout(S.lockT);
@@ -934,14 +959,14 @@ export function createSolve({ getStage, onDone, onPhase, onVersus }) {
     const worst = new Map();
     S.log.forEach((e, i) => {
       const t = Math.max(0, e.ms - (i === 0 ? GO_REACTION_MS : 0));
-      const bad = e.wrong > 0 || e.hinted || e.timedOut;
-      if (!bad && t <= slowMs) return;
+      const bad = e.wrong > 0 || e.timedOut;            // a hint the game offered is never called a slip
+      if (!bad && !e.hinted && t <= slowMs) return;
       const had = worst.get(e.key);
-      if (!had || t > had.ms) worst.set(e.key, { key: e.key, label: e.label, ms: t, wrong: (had ? had.wrong : 0) + (bad ? Math.max(1, e.wrong) : 0) });
-      else if (bad) had.wrong += Math.max(1, e.wrong);
+      if (!had || t > had.ms) worst.set(e.key, { key: e.key, label: e.label, ms: t, wrong: (had ? had.wrong : 0) + (bad ? Math.max(1, e.wrong) : 0), hinted: !!e.hinted || !!(had && had.hinted) });
+      else { if (bad) had.wrong += Math.max(1, e.wrong); had.hinted = had.hinted || !!e.hinted; }
     });
     const slowAll = [...worst.values()].sort((a, b) => (b.wrong > 0) - (a.wrong > 0) || b.ms - a.ms)
-      .map((f) => ({ ...f, note: (f.ms / 1000).toFixed(1) + " s" + (f.wrong ? " · slip" : ""), text: f.label + " took " + (f.ms / 1000).toFixed(1) + " s" }));
+      .map((f) => ({ ...f, note: (f.ms / 1000).toFixed(1) + " s" + (f.wrong ? " · slip" : f.hinted ? " · hint" : ""), text: f.label + " took " + (f.ms / 1000).toFixed(1) + " s" }));
     const slow = slowAll.slice(0, 3);
     // "Fix these": missed first, then the slow ones. Empty when nothing was missed or slow.
     const fixKeys = [];
@@ -1103,6 +1128,7 @@ export function createSolve({ getStage, onDone, onPhase, onVersus }) {
     reset();
   }
   function reset() {
+    if (teachEl) { teachEl.remove(); teachEl = null; }
     S.token++;
     loop(false);
     skipNow = null;

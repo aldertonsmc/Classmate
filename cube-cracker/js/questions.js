@@ -71,6 +71,9 @@ export const PUZZLES = [
   def("order", 6, "BODMAS", "Brackets first. Then × and ÷. Then + and −.", "cube4", "order", "order", { turns: 16, maxChars: 13 }),
   def("hcflcm", 6, "HCF and LCM", "Highest common factor. Lowest common multiple.", "cube4", "hcflcm", "hcflcm",
     { turns: 24, maxChars: 13 }),
+  def("percent", 6, "Percentages", "Find 10% first. Then build the rest.", "cube4", "percent", "percent", { turns: 20, maxChars: 13 }),
+  def("fracof", 6, "Fractions of", "Divide by the bottom. Times by the top.", "cube4", "fracof", "percent", { turns: 20, maxChars: 13 }),
+  def("algebra", 6, "Find n", "Undo it backwards: last step first.", "cube4", "algebra", "algebra", { turns: 16, maxChars: 13 }),
   def("mean", 6, "Find the mean", "Add them up. Divide by how many.", "cube4", "mean", "mean", { turns: 20, maxChars: 16 }),
 ];
 
@@ -107,12 +110,12 @@ for (const y of [3, 4, 5, 6]) BY_ID.set("daily-" + y, dailyDef(y));
  * It is not on the shelf. Give it to solve.start().
  */
 export function firstPuzzle(year) {
-  const y3 = !(Number(year) >= 4);
+  const y3 = !(Number(year) >= 4), up = FIRST[Number(year)] || {}, pace = up.pace || FIRST.pace;
   return {
     id: FIRST.id, first: true, shelf: 0, title: "First cube", short: "Your very first cube. Every right answer turns it!",
-    type: FIRST.type, turns: FIRST.turns, mode: "solve", input: "keypad",
-    stars: starTargets(FIRST.pace, FIRST.turns), crown: null, chainMs: chainWindow(FIRST.pace),   // no crown: it is played once
-    pace: FIRST.pace, maxChars: 12, pack: y3 ? FIRST.packYear3 : FIRST.pack, year: y3 ? 3 : Math.min(6, Number(year)),
+    type: up.type || FIRST.type, turns: FIRST.turns, mode: "solve", input: "keypad",
+    stars: starTargets(pace, FIRST.turns), crown: null, chainMs: chainWindow(pace),   // no crown: it is played once
+    pace, maxChars: 12, pack: up.pack || (y3 ? FIRST.packYear3 : FIRST.pack), year: y3 ? 3 : Math.min(6, Number(year)),
   };
 }
 BY_ID.set(FIRST.id, firstPuzzle(3));
@@ -538,6 +541,38 @@ function makeHcfLcm(rng) {
   }
 }
 
+// Percentages of an amount: always a whole number, never bigger than three digits.
+function percentQ(p, n) { return { key: `pct:${p},${n}`, text: `${p}% of ${n}`, answer: (p * n) / 100, speak: `${p} percent of ${n}` }; }
+function makePercent(rng) {
+  for (;;) {
+    const p = pickOne(rng, [10, 10, 20, 25, 25, 30, 40, 50, 5, 60, 70, 75, 80, 90, 15, 1]);
+    const n = p === 1 ? ri(rng, 2, 9) * 100 : pickOne(rng, [20, 30, 40, 50, 60, 80, 90, 100, 120, 140, 150, 160, 180, 200, 240, 300, 400, 500, 600, 800]);
+    if ((p * n) % 100 === 0) return percentQ(p, n);
+  }
+}
+function fracOfQ(a, b, n) { return { key: `frac:${a},${b},${n}`, text: `${a}/${b} of ${n}`, answer: (n / b) * a, speak: `${a} over ${b} of ${n}` }; }
+function makeFracOf(rng) {
+  for (;;) {
+    const b = ri(rng, 3, 10), a = ri(rng, 1, b - 1);
+    if (gcd(a, b) !== 1 || (a === 1 && rng() < 0.6)) continue;
+    return fracOfQ(a, b, b * ri(rng, 2, 12));
+  }
+}
+// Find n. The box is the value of n: 3n + 2 = 17 gives 5.
+function algebraQ(a, sign, b, c) {
+  const left = (a === 1 ? "n" : a + "n") + (b ? ` ${sign} ${b}` : ""), n = (sign === "−" ? c + b : c - b) / a;
+  return { key: `alg:${a}${sign}${b}=${c}`, text: `${left} = ${c}`, answer: n, find: "n", speak: `${left.replace("−", "minus").replace("+", "plus")} equals ${c}. What is n?` };
+}
+function makeAlgebra(rng) {
+  const kind = rng(), n = ri(rng, 2, 12);
+  if (kind < 0.2) { const b = ri(rng, 3, 20); return algebraQ(1, "+", b, n + b); }
+  if (kind < 0.35) { const b = ri(rng, 1, n + 5); return algebraQ(1, "−", b, n + 6 - b); }
+  const a = ri(rng, 2, 9);
+  if (kind < 0.5) return algebraQ(a, "+", 0, a * n);
+  if (kind < 0.8) { const b = ri(rng, 1, 15); return algebraQ(a, "+", b, a * n + b); }
+  const b = ri(rng, 1, Math.min(15, a * n - 1)); return algebraQ(a, "−", b, a * n - b);
+}
+
 function makeMean(rng) {
   for (;;) {
     const count = rng() < 0.6 ? 3 : 4;
@@ -572,6 +607,9 @@ const PACKS = {
   tens: (rng, learn, recent, flags = {}) => chooseMade(rng, makeTens, learn, recent, 100, !!flags.avoidAll),
   order: (rng, learn, recent, flags = {}) => chooseMade(rng, makeOrder, learn, recent, 100, !!flags.avoidAll),
   hcflcm: (rng, learn, recent, flags = {}) => chooseMade(rng, makeHcfLcm, learn, recent, 100, !!flags.avoidAll),
+  percent: (rng, learn, recent, flags = {}) => chooseMade(rng, makePercent, learn, recent, 100, !!flags.avoidAll),
+  fracof: (rng, learn, recent, flags = {}) => chooseMade(rng, makeFracOf, learn, recent, 100, !!flags.avoidAll),
+  algebra: (rng, learn, recent, flags = {}) => chooseMade(rng, makeAlgebra, learn, recent, 100, !!flags.avoidAll),
   mean: (rng, learn, recent, flags = {}) => chooseMade(rng, makeMean, learn, recent, 100, !!flags.avoidAll),
 };
 
@@ -689,7 +727,7 @@ export function buildQuestions(puzzleId, rng, learn, opts) {
   if (!puzzle) throw new Error("Unknown puzzle: " + puzzleId);
   if (puzzle.fix) return buildFix(puzzle.keys, rng);
   let o = typeof opts === "number" ? { count: opts } : opts || {};
-  if (puzzle.first) o = { ...o, intro: true, easy: true, noBig: puzzle.year === 3 };
+  if (puzzle.first) o = { ...o, intro: true, easy: puzzle.year < 5, noBig: puzzle.year === 3 };
   const n = o.count || puzzle.turns;
   if (puzzle.mode === "check" && n === CHECK.questions) return buildCheck(rng);
   const plainFirst = o.plainFirst == null ? 3 : o.plainFirst;
@@ -742,9 +780,80 @@ export function questionForKey(key, form = "plain", rng = Math.random) {
       ? { key: k, text: `HCF ${a} and ${b}`, answer: g, speak: `highest common factor of ${a} and ${b}` }
       : { key: k, text: `LCM ${a} and ${b}`, answer: (a * b) / g, speak: `lowest common multiple of ${a} and ${b}` };
   }
+  if ((m = /^pct:(\d+),(\d+)$/.exec(k))) return percentQ(Number(m[1]), Number(m[2]));
+  if ((m = /^frac:(\d+),(\d+),(\d+)$/.exec(k))) return fracOfQ(Number(m[1]), Number(m[2]), Number(m[3]));
+  if ((m = /^alg:(\d+)([+−])(\d+)=(\d+)$/.exec(k))) return algebraQ(Number(m[1]), m[2], Number(m[3]), Number(m[4]));
   if ((m = /^mean:([\d,]+)$/.exec(k))) {
     const nums = m[1].split(",").map(Number);
     return { key: k, text: "Mean: " + nums.join(", "), answer: nums.reduce((s, x) => s + x, 0) / nums.length, speak: "the mean of " + nums.join(", ") };
+  }
+  return null;
+}
+
+const factorPair = (n) => { for (let i = 2; i * i <= n; i++) if (n % i === 0) return [i, n / i]; return null; };
+const factorsOf = (n) => Array.from({ length: n }, (_, i) => i + 1).filter((i) => n % i === 0);
+
+/**
+ * One line on how to work a question out, with the last step left for the player.
+ * Times tables facts return null: those are for remembering, not for working out.
+ */
+export function methodFor(q) {
+  const k = String(q && q.key), text = String((q && q.text) || "");
+  let m;
+  if ((m = /^pct:(\d+),(\d+)$/.exec(k))) {
+    const p = Number(m[1]), n = Number(m[2]), ten = n / 10;
+    if (p === 1) return `1% is one hundredth: ${n} ÷ 100.`;
+    if (p === 10) return `10% is one tenth: ${n} ÷ 10.`;
+    if (p === 50) return `50% is a half: ${n} ÷ 2.`;
+    if (p === 25) return `25% is a quarter: ${n} ÷ 4.`;
+    if (p === 75) return `A quarter is ${n} ÷ 4 = ${n / 4}. 75% is three of those: ${n / 4} × 3.`;
+    if (p === 5) return `10% is ${n} ÷ 10 = ${ten}. 5% is half of that.`;
+    if (p === 15) return `10% is ${ten} and 5% is ${ten / 2}. Add them.`;
+    if (p === 90) return `10% is ${n} ÷ 10 = ${ten}. Take that away from ${n}.`;
+    return `10% is ${n} ÷ 10 = ${ten}. Then ${ten} × ${p / 10}.`;
+  }
+  if ((m = /^frac:(\d+),(\d+),(\d+)$/.exec(k))) {
+    const a = Number(m[1]), b = Number(m[2]), n = Number(m[3]);
+    return a === 1 ? `Share ${n} into ${b} equal parts: ${n} ÷ ${b}.` : `One part is ${n} ÷ ${b} = ${n / b}. You need ${a} parts: ${n / b} × ${a}.`;
+  }
+  if ((m = /^alg:(\d+)([+−])(\d+)=(\d+)$/.exec(k))) {
+    const a = Number(m[1]), plus = m[2] === "+", b = Number(m[3]), c = Number(m[4]);
+    if (!b) return `${a}n means ${a} × n, so n is ${c} ÷ ${a}.`;
+    const undo = plus ? `${c} − ${b}` : `${c} + ${b}`, was = plus ? `+ ${b}` : `− ${b}`;
+    return a === 1 ? `Undo the ${was}: ${undo}.` : `Undo the ${was}: ${undo} = ${plus ? c - b : c + b}. Then ${plus ? c - b : c + b} ÷ ${a}.`;
+  }
+  if ((m = /^mean:([\d,]+)$/.exec(k))) {
+    const nums = m[1].split(",").map(Number), sum = nums.reduce((s, x) => s + x, 0);
+    return `${nums.join(" + ")} = ${sum}. There are ${nums.length} numbers, so ${sum} ÷ ${nums.length}.`;
+  }
+  if ((m = /^(hcf|lcm):(\d+),(\d+)$/.exec(k))) {
+    const a = Math.min(Number(m[2]), Number(m[3])), b = Math.max(Number(m[2]), Number(m[3]));
+    return m[1] === "hcf" ? `Factors of ${a}: ${factorsOf(a).join(", ")}. Which is the biggest that goes into ${b} too?`
+      : `Count up in ${b}s: ${b}, ${b * 2}, ${b * 3}… Stop at the first one that ${a} goes into.`;
+  }
+  if (k.startsWith("ooo:")) {
+    const spaced = k.slice(4).replace(/([+−×÷])/g, " $1 ");
+    if ((m = /\(([^)]+)\)/.exec(spaced))) { const v = evaluate(m[1]); return `Brackets first: ${m[1]} = ${v}. Then ${spaced.replace(m[0], v)}.`; }
+    if ((m = /(\d+)²/.exec(spaced))) { const v = Number(m[1]) ** 2; return `Squares first: ${m[1]}² = ${v}. Then ${spaced.replace(m[0], v)}.`; }
+    const parts = spaced.match(/\d+ [×÷] \d+/g) || [];
+    if (!parts.length) return null;
+    return `${/÷/.test(parts[0]) ? "Divide" : "Times"} first: ${parts.map((p) => `${p} = ${evaluate(p)}`).join(" and ")}. Then ${parts.reduce((s, p) => s.replace(p, evaluate(p)), spaced)}.`;
+  }
+  if ((m = /^tens:(\d+)([xd])(\d+)$/.exec(k))) {
+    const n = Number(m[1]), p = Number(m[3]), z = String(p).length - 1, places = `${z} place${z > 1 ? "s" : ""}`;
+    if (text.startsWith("?")) return m[2] === "x" ? `Work backwards: ${n * p} ÷ ${p}. Every digit moves ${places} to the right.` : `Work backwards: ${n / p} × ${p}. Every digit moves ${places} to the left.`;
+    if (/[×÷] \?/.test(text)) return "How many places have the digits moved? One place is 10, two is 100, three is 1000.";
+    return m[2] === "x" ? `× ${p} moves every digit ${places} to the left. Zeros fill the gaps.` : `÷ ${p} moves every digit ${places} to the right.`;
+  }
+  if ((m = /^cube:(\d+)$/.exec(k))) {
+    const n = Number(m[1]);
+    return text.startsWith("?") ? "Which number times itself, then times itself again, makes this?" : `${n} × ${n} = ${n * n}. Then ${n * n} × ${n}.`;
+  }
+  if ((m = /^(\d+)x\1$/.exec(k)) && /²/.test(text)) return text.startsWith("?") ? `Which number times itself makes ${Number(m[1]) ** 2}?` : `${m[1]}² means ${m[1]} × ${m[1]}.`;
+  if ((m = /^prime:(\d+)$/.exec(k))) {
+    if (q.choices && q.choices.length > 2) return q.choices.filter((c) => c !== String(q.answer)).map((c) => { const f = factorPair(Number(c)); return `${c} = ${f[0]} × ${f[1]}`; }).join(", ") + ". So those are not prime.";
+    const n = Number(m[1]), f = factorPair(n);
+    return n === 1 ? "A prime number has exactly two factors. 1 has only one, so it is not prime." : f ? `${n} = ${f[0]} × ${f[1]}, so it is not prime.` : `Only 1 and ${n} divide into it, so ${n} is prime.`;
   }
   return null;
 }
@@ -856,7 +965,7 @@ function checkQuestion(q, puzzle) {
   if (typeof q.key !== "string" || !q.key) errs.push("no key");
   if (typeof q.speak !== "string" || !q.speak) errs.push("no speak text");
   if (q.text.length > puzzle.maxChars) errs.push(`text too long (${q.text.length} > ${puzzle.maxChars})`);
-  if (/[*/x-]/.test(q.text.replace(/prime|Mean|and/g, ""))) errs.push("plain keyboard symbol in text");
+  if (/[*/x-]/.test(q.text.replace(/prime|Mean|and|^\d+\/\d+ of/g, ""))) errs.push("plain keyboard symbol in text");
 
   if (puzzle.input === "choice") {
     if (!Array.isArray(q.choices) || q.choices.length < 2 || q.choices.length > 4) errs.push("needs 2 to 4 choices");
@@ -888,6 +997,13 @@ function checkQuestion(q, puzzle) {
       if (m[1] === "HCF") { for (let d = 1; d <= Math.min(a, b); d++) if (a % d === 0 && b % d === 0) want = d; }
       else { for (let k = Math.max(a, b); ; k++) if (k % a === 0 && k % b === 0) { want = k; break; } }
       if (q.answer !== want) errs.push(`wrong answer, should be ${want}`);
+    } else if ((m = /^(\d+)% of (\d+)$/.exec(q.text))) {
+      if (q.answer * 100 !== Number(m[1]) * Number(m[2])) errs.push("wrong percentage");
+    } else if ((m = /^(\d+)\/(\d+) of (\d+)$/.exec(q.text))) {
+      if (q.answer * Number(m[2]) !== Number(m[1]) * Number(m[3])) errs.push("wrong fraction of");
+    } else if (q.find === "n") {
+      const [left, right] = q.text.split("=");
+      if (evaluate(left.replace(/(\d+)n/, `$1 × ${q.answer}`).replace("n", String(q.answer))) !== Number(right)) errs.push("n does not fit");
     } else if ((m = /^Mean: ([\d, ]+)$/.exec(q.text))) {
       const nums = m[1].split(", ").map(Number);
       const total = nums.reduce((s, n) => s + n, 0);

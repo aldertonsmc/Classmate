@@ -120,7 +120,7 @@
         WR.sfx.touch(); WR.sfx.correct();
       } else {
         s.wrong++; s.streak = 0; this.quiz.wrong(this.q);
-        this.marks.push("miss"); this.wait = 3.4; s.shake = 0.15;
+        this.marks.push("miss"); this.wait = 4.6; s.shake = 0.15;
         WR.sfx.touch(); WR.sfx.wrong();
         if (navigator.vibrate) navigator.vibrate(90);
         if (g.r3 && g.r3.react) g.r3.react("wrong");
@@ -151,11 +151,13 @@
       if (this.kick || this.phase === "party") return;
       if (!view || !view.shape) this.drawFlat(c, L);
       const ring = (u, col, r, w) => { const a = L.at(u); c.beginPath(); c.ellipse(a.x, a.y, r, r * L.squash, 0, 0, 7); c.lineWidth = w + 3; c.strokeStyle = "rgba(4,12,30,0.55)"; c.stroke(); c.lineWidth = w; c.strokeStyle = col; c.stroke(); };
-      const tag = (u, text, col, ink, side) => { // a label beside the line
+      const tag = (u, text, col, ink, side, clear) => { // a label beside the line
         const a = L.at(u), m = /^(.*?)(\d+)\/(\d+)$/.exec(text), fs = 22;
         c.font = `900 ${fs}px system-ui, sans-serif`;
         const w = (m ? 34 + c.measureText(m[1]).width : c.measureText(text).width) + 20, h = m ? 48 : 34;
-        const x = clamp(L.tall ? a.x + side * (30 + w / 2) : a.x, w / 2 + 6, window.innerWidth - w / 2 - 6), y = L.tall ? a.y : a.y - side * (26 + h / 2);
+        const by = Math.max(0, ...WR.lineMarks(this.q).filter((k) => k.label && side < 0 && Math.abs(k.u - u) < (L.tall ? 0.09 : 0.13)).map((k) => (L.tall ? 14 + k.label.length * 11 : /\//.test(k.label) ? 52 : 32))); // stands clear of the numbers printed beside the line
+        const push = (v, from, room) => { const gap = v - from, way = Math.sign(gap) || 1; return way * Math.max(0, room - Math.abs(gap)); }; // keeps clear of the label at the answer
+        const x = clamp(L.tall ? a.x + side * (30 + by + w / 2) : a.x + (clear ? push(a.x, L.at(clear.u).x, w + 12) : 0), w / 2 + 6, window.innerWidth - w / 2 - 6), y = (L.tall ? a.y : a.y - side * (26 + by + h / 2)) + (clear && L.tall ? push(a.y, L.at(clear.u).y, 54) : 0);
         c.fillStyle = col; this.game.rr(c, x - w / 2, y - h / 2, w, h, 10); c.fill();
         c.fillStyle = ink; WR.fillAnswer(c, text, x, y + 1, fs, w - 12, h);
       };
@@ -189,6 +191,10 @@
           const pulse = 17 + 3 * Math.sin(p.t * 7);
           ring(this.goal, "#4ade80", pulse, 5);
           const right = this.q.frac ? this.q.text.replace("Find ", "") : WR.show(this.q.target, this.q.dp);
+          if (p.miss > 0.0067) {
+            for (let i = 1; i < this.q.div; i++) { const a = L.at(i / this.q.div); c.beginPath(); c.arc(a.x, a.y, 5, 0, 7); c.fillStyle = "#ffffff"; c.fill(); c.lineWidth = 2; c.strokeStyle = "rgba(4,12,30,0.6)"; c.stroke(); } // every mark, so he can count along
+            for (const n of this.q.near || []) { const u = (n - this.q.lo) / (this.q.hi - this.q.lo); ring(u, "#ffffff", 9, 3); if (!WR.lineMarks(this.q).some((k) => k.label && Math.abs(k.u - u) < 1e-6)) tag(u, WR.show(n, this.q.dp), "#ffffff", "#132257", -1, { u: this.goal }); } // the mark to start from
+          }
           tag(this.goal, right, "#22c55e", "#ffffff", L.tall ? -1 : -1);
           if (p.miss && !this.q.frac) tag(p.u, WR.lineValue(this.q, p.u), "#ffd23f", "#132257", 1);
         }

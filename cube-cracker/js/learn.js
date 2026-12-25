@@ -3,6 +3,7 @@
 
 import { LEARN } from "./config.js";
 import { getData, save } from "./store.js";
+import { questionForKey } from "./questions.js";
 
 // Answers given since the page opened, for the result screen. Not saved.
 let session = [];
@@ -35,8 +36,11 @@ export function stat(key) {
  * @param {number} ms         time spent on the question
  * @param {number} wrongCount wrong tries before the right one
  * @param {string} [text]     the question as shown, e.g. "56 ÷ 7"
+ * @param {{hinted?: boolean, first?: boolean}} [how]  hinted: the game showed the answer, so the fact comes round again
+ *                            soon, but it is not a mistake. A hint on the First cube is only learning the keys: not kept.
  */
-export function record(key, ms, wrongCount = 0, text) {
+export function record(key, ms, wrongCount = 0, text, { hinted = false, first = false } = {}) {
+  if (hinted && first && !(wrongCount > 0)) return null;
   const all = facts();
   const now = Date.now();
   const took = Math.max(0, Math.min(LEARN.capMs, Math.round(Number(ms) || 0)));
@@ -49,7 +53,7 @@ export function record(key, ms, wrongCount = 0, text) {
   }
   f.n++;
   f.wrong += wrong > 0 ? 1 : 0;
-  f.miss = Math.round((f.miss * LEARN.missDecay + (wrong > 0 ? 1 : 0)) * 1000) / 1000;
+  f.miss = Math.round((f.miss * LEARN.missDecay + (wrong > 0 ? 1 : hinted ? 0.5 : 0)) * 1000) / 1000;
   f.lastSeen = now;
 
   session.push({ key, ms: took, wrong, label: typeof text === "string" && text ? text : keyLabel(key), at: now });
@@ -102,6 +106,7 @@ export function keyLabel(key) {
   if ((m = /^ooo:(.+)$/.exec(k))) return m[1].replace(/([+−×÷])/g, " $1 ");
   if ((m = /^hcf:(\d+),(\d+)$/.exec(k))) return `HCF ${m[1]} and ${m[2]}`;
   if ((m = /^lcm:(\d+),(\d+)$/.exec(k))) return `LCM ${m[1]} and ${m[2]}`;
+  if ((m = /^(pct|frac|alg):(.+)$/.exec(k))) { const q = questionForKey(k); return q ? q.text : k; }
   if ((m = /^mean:([\d,]+)$/.exec(k))) return "Mean: " + m[1].split(",").join(", ");
   return k;
 }
@@ -148,11 +153,23 @@ export function grid() {
     for (let b = 1; b <= 12; b++) {
       const key = a <= b ? `${a}x${b}` : `${b}x${a}`;
       const f = stat(key);
-      row.push({ a, b, key, level: levelOf(f), n: f ? f.n : 0, wrong: f ? f.wrong : 0, avgMs: f ? f.avgMs : null });
+      row.push({ a, b, key, level: levelOf(f), n: f ? f.n : 0, wrong: f ? f.wrong : 0, avgMs: f ? f.avgMs : null, missed: !!(f && f.miss > 0) });
     }
     rows.push(row);
   }
   return rows;
+}
+
+// Everything that is not a times table, by topic, for the grown-ups screen. home/saves.js has the same list.
+const TOPICS = { cube: "Cube numbers", prime: "Prime numbers", tens: "× and ÷ by 10, 100, 1,000", ooo: "Order of operations", hcf: "Highest common factor", lcm: "Lowest common multiple", pct: "Percentages", frac: "Fractions of amounts", alg: "Finding n", mean: "Finding the mean" };
+/** [{ name, n, wrong }], the topic with the biggest share of misses first. */
+export function topics() {
+  const all = facts(), out = {};
+  for (const key of Object.keys(all)) {
+    const name = TOPICS[key.split(":")[0]], f = all[key]; if (!name || !key.includes(":") || !f.n) continue;
+    const t = (out[name] = out[name] || { name, n: 0, wrong: 0 }); t.n += f.n; t.wrong += Math.min(f.n, f.wrong || 0);
+  }
+  return Object.values(out).sort((a, b) => b.wrong / b.n - a.wrong / a.n || b.n - a.n);
 }
 
 /** One plain line for grown-ups: "Quickest: 5 times table. Needs work: 7 × 8, 6 × 9." */
@@ -170,7 +187,7 @@ export function summary() {
       sum += c.avgMs;
       if (b >= t) {
         seen++;
-        if (c.level === "learning") needs.push(c);
+        if (c.level === "learning" || c.missed) needs.push(c); // a miss not put right yet counts, as it does on the home screen
       }
     }
     // A table counts once at least half of it has been met.
