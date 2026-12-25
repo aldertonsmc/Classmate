@@ -1,6 +1,13 @@
 // node tools/shell/questions-test.mjs : generates 3,000 questions per year from every generator and checks them
 // for sums, level (Australian Curriculum v9 limits per year), reading length, money sense, plurals and working lines.
-import { generatorsFor, makeQuestion, timeLimit, YEARS, PRICES, MAX_PROMPT, quickQuestion, QUICK_KEYS, nearMiss } from '../../js/questions.js';
+import { generatorsFor, makeQuestion, timeLimit, YEARS, PRICES, MAX_PROMPT, quickQuestion, QUICK_KEYS, nearMiss, aAn, largestDecimal } from '../../js/questions.js';
+// A working must teach the way: it fails when it is only the question's own numbers and the answer in one equation,
+// with no new step (a number met on the way), no second equation and no word of explanation.
+function lazyWorking(q) { const P = q.prompt, ans = q.choices[q.answerIndex], w = q.working;
+  const known = new Set((P + ' ' + ans).match(/\d+(?:\.\d+)?/g) || []);
+  const fresh = (w.match(/\d+(?:\.\d+)?/g) || []).some(n => !known.has(n));
+  const words = (w.match(/[A-Za-z]{3,}/g) || []).filter(x => !new RegExp('\\b' + x + '\\b', 'i').test(P + ' ' + ans));
+  return !fresh && !words.length && (w.match(/=/g) || []).length <= 1; }
 let bad = 0; const topics = {}, longest = {}, secs = {};
 const fail = (y, q, why) => { if (bad++ < 25) console.log(`FAIL year ${y}: ${why}\n   `, JSON.stringify(q)); };
 const cash = s => { const m = /^\$(\d+(?:\.\d\d)?)$/.exec(s); if (m) return Math.round(m[1] * 100); const c = /^(\d+)c$/.exec(s); return c ? +c[1] : null; };
@@ -22,6 +29,7 @@ function check(y, q, gen = true) {
   if (/NaN|undefined|Infinity|-\d/.test(P)) return fail(y, q, 'silly prompt');
   // --- working: one line for every question, shown after a wrong answer ---
   if (typeof q.working !== 'string' || q.working.length < 5 || q.working.length > 80 || /\n|NaN|undefined|Infinity|\.\d{4,}/.test(q.working)) return fail(y, q, 'bad working line: ' + q.working);
+  if (lazyWorking(q)) return fail(y, q, 'working only repeats the question and the answer: ' + q.working);
   // --- reading load and the clock ---
   if (P.length > MAX_PROMPT[y]) return fail(y, q, `prompt is ${P.length} characters, cap for the year is ${MAX_PROMPT[y]}`);
   if (y === 2 && P.split(/\s+/).some(w => w.replace(/[^a-z]/gi, '').length > 9)) return fail(y, q, 'a word too long for Year 2');
@@ -130,6 +138,7 @@ const solve = P => { let m;
 let qbad = 0; const qfail = (y, q, why) => { bad++; if (qbad++ < 25) console.log(`FAIL quick year ${y}: ${why}\n   `, JSON.stringify(q)); };
 const qkeys = {};
 for (const y of YEARS) {
+  const slot = [0, 0, 0];
   for (let i = 0; i < 4000; i++) {
     const q = quickQuestion(y), P = q.prompt; (qkeys[y] ||= new Set()).add(q.key);
     if (!Array.isArray(q.choices) || q.choices.length !== 3 || new Set(q.choices).size !== 3) { qfail(y, q, 'needs three different choices'); continue; }
@@ -138,6 +147,8 @@ for (const y of YEARS) {
     if (P.length > 14) { qfail(y, q, 'prompt longer than 14 characters'); continue; }
     const s = solve(P); if (!s) { qfail(y, q, 'prompt form not recognised'); continue; }
     if (Math.abs(s.v - +q.choices[q.answerIndex]) > 1e-9 || Math.abs(s.v - q.value) > 1e-9) { qfail(y, q, 'wrong answer, should be ' + s.v); continue; }
+    if (lazyWorking(q)) { qfail(y, q, 'working only repeats the sum: ' + q.working); continue; }
+    slot[q.answerIndex]++;
     if (!q.topic || !q.key || !q.key.startsWith(y + ':') || typeof q.working !== 'string' || q.working.length < 5 || q.working.length > 60 || /NaN|undefined/.test(q.working)) { qfail(y, q, 'topic, key or working'); continue; }
     if (!Number.isInteger(s.v) && y < 5) { qfail(y, q, 'decimal answer below Year 5'); continue; }
     // level: floors and ceilings per year
@@ -151,6 +162,9 @@ for (const y of YEARS) {
     if (y === 5 && /[%]|\d\/\d/.test(P)) qfail(y, q, 'above Year 5');
     if ((s.op === '×') && Number.isInteger(s.a) && Math.max(s.a, s.b) > 12 && ![10, 100].includes(s.b)) qfail(y, q, 'beyond the twelve times table');
   }
+  // the gates stand smallest to largest: the right one must be the first, the middle and the last about a third of the time each
+  { const pc = slot.map(c => c / 4000 * 100); console.log(`quick year ${y}: right answer in gate 1 / 2 / 3: ${pc.map(p => p.toFixed(0) + '%').join(' / ')}`);
+    pc.forEach((p, k) => { if (p < 25 || p > 42) { bad++; console.log(`FAIL quick year ${y}: gate ${k + 1} holds the right answer ${p.toFixed(1)}% of the time (wanted 25 to 42%)`); } }); }
   if (qkeys[y].size !== QUICK_KEYS[y].length) { bad++; console.log(`FAIL quick year ${y}: only ${qkeys[y].size} of ${QUICK_KEYS[y].length} kinds came up`); }
 }
 // adaptive: a kind the rider is slow and wrong on comes up at least twice as often as one they have nailed, and never from another year
@@ -163,4 +177,29 @@ for (const y of YEARS) {
 // the start gate never drops below the floor from Year 4 ("4 × 2")
 for (const y of [4, 5, 6]) for (let i = 0; i < 4000; i++) { const q = makeQuestion(y, { 'Times tables': { right: 0, total: 5 } }); const m = /^(\d+) [×÷] (\d+)$/.exec(q.prompt); if (m && Math.min(+m[1], +m[2]) <= 2) { bad++; if (qbad++ < 25) console.log('FAIL floor at the gate, year ' + y, q.prompt); } }
 console.log(bad ? `\n${bad} problem(s) after the quick-question checks` : 'quick questions: 4,000 per year checked, all sound');
+if (bad) process.exitCode = 1;
+
+// ---------- round 8: where the right answer sits, the Year 5 decimals, a / an ----------
+// Start gate: four choices. As shown (shuffled) each place holds the answer 20 to 30% of the time; by size (smallest to largest,
+// for questions whose choices are all plain numbers) each rank holds it 16 to 34% of the time, so "pick a middle number" does not pay.
+for (const y of YEARS) { const N = 6000, shown = [0, 0, 0, 0], rank = [0, 0, 0, 0]; let nr = 0;
+  for (let i = 0; i < N; i++) { const q = makeQuestion(y); shown[q.answerIndex]++;
+    const v = q.choices.map(c => /^[^\d−]*(\d+(?:\.\d+)?)[^\d:/]*$/.exec(c)).map(m => m ? +m[1] : null); if (v.some(x => x == null)) continue; nr++; rank[v.filter(x => x < v[q.answerIndex]).length]++; }
+  const sp = shown.map(c => c / N * 100), rp = rank.map(c => c / nr * 100);
+  console.log(`start gate year ${y}: shown place ${sp.map(p => p.toFixed(0) + '%').join(' / ')}, rank by size ${rp.map(p => p.toFixed(0) + '%').join(' / ')}`);
+  sp.forEach((p, k) => { if (p < 20 || p > 30) { bad++; console.log(`FAIL start gate year ${y}: place ${k + 1} holds the answer ${p.toFixed(1)}%`); } });
+  rp.forEach((p, k) => { if (p < 16 || p > 34) { bad++; console.log(`FAIL start gate year ${y}: size rank ${k + 1} holds the answer ${p.toFixed(1)}%`); } }); }
+// Year 5 "Which is the largest?": the largest is the longest number about as often as the shortest, and is truly the largest
+{ let shortest = 0, longest = 0, N = 3000;
+  for (let i = 0; i < N; i++) { const q = largestDecimal(), a = q.choices[q.answerIndex], L = q.choices.map(c => c.length);
+    if (q.choices.length !== 4 || new Set(q.choices.map(Number)).size !== 4 || q.choices.some(c => !/^0\.\d{1,3}$/.test(c) || /0$/.test(c)) || Math.max(...q.choices.map(Number)) !== +a) { bad++; console.log('FAIL largest decimal', JSON.stringify(q)); break; }
+    if (a.length === Math.min(...L) && L.filter(l => l === a.length).length === 1) shortest++; if (a.length === Math.max(...L)) longest++; }
+  console.log(`Year 5 largest decimal: the answer is the shortest number ${Math.round(shortest / N * 100)}% of the time, the longest ${Math.round(longest / N * 100)}%`);
+  if (shortest / N > 0.42 || shortest / N < 0.2 || longest / N < 0.25 || longest / N > 0.5) { bad++; console.log('FAIL largest decimal: length gives the answer away'); } }
+// a / an before a number
+{ const want = { 8: 'an', 11: 'an', 18: 'an', 80: 'an', 85: 'an', 800: 'an', 8000: 'an', 11000: 'an', 1: 'a', 10: 'a', 12: 'a', 17: 'a', 100: 'a', 110: 'a', 180: 'a', 1100: 'a', 1800: 'a', 7: 'a', 90: 'a' };
+  for (const [n, w] of Object.entries(want)) if (aAn(+n) !== `${w} ${n}` || aAn(+n, true) !== `${w[0].toUpperCase() + w.slice(1)} ${n}`) { bad++; console.log(`FAIL aAn(${n}) gave "${aAn(+n)}"`); }
+  for (const y of YEARS) for (let i = 0; i < 3000; i++) { const g = generatorsFor(y), q = g[i % g.length](), t = q.prompt + ' ' + q.working;
+    for (const m of t.matchAll(/\b(an?) (\d+)\b(?! tens| ones|\/)/gi)) if (aAn(+m[2]).split(' ')[0] !== m[1].toLowerCase()) { bad++; if (qbad++ < 25) console.log(`FAIL a/an year ${y}: "${m[0]}" in`, t); } } }
+console.log(bad ? `\n${bad} problem(s) in all` : 'round 8 checks: answer places even, decimals mixed, a / an right');
 if (bad) process.exitCode = 1;

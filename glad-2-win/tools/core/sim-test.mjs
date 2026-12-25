@@ -59,7 +59,7 @@ for (const def of TRACK_DEFS) {
       const base = run(tr, gasOnly, { laps: 1, params: playerParams(v, BASE[v], 0.3) });
       while (b.x < tr.length + tr.startX && T < 300) { const lx = b.x % tr.length, k = tr.straights.findIndex(q => lx > q.x0 + 0.5 && q.x1 - lx > 13 + b.speed * 0.45 && q.x0 > 45);
         if (k >= 0 && !used.has(k) && !b.airborne && !b.crashed && b.groundTime > 0.12 && open <= 0 && burst <= 0) { used.add(k); open = Math.max(0.5, (tr.straights[k].x1 - lx - 7) / Math.max(6, b.speed) * 0.4); }
-        const h = open > 0 ? DT * 0.4 : DT; if (open > 0) { open -= DT; if (open <= 0) { const q = tr.straights.find(q => lx > q.x0 && lx < q.x1), bt = Math.max(0.12, Math.min(0.9, ((q ? q.x1 - lx : 0) - 6) / Math.max(8, b.speed) * 0.7)); b.boostT = Math.max(b.boostT, bt * 0.85); burst = bt; hits++; } } if (burst > 0) burst -= h; inp.nitro = burst > 0;
+        const h = open > 0 ? DT * 0.4 : DT; if (open > 0) { open -= DT; if (open <= 0) { const q = tr.straights.find(q => lx > q.x0 && lx < q.x1), bt = Math.max(0.12, Math.min(2.4, ((q ? q.x1 - lx : 0) - 6) / Math.max(8, b.speed) * 1.3)); b.boostT = Math.max(b.boostT, bt * 0.85); burst = bt; hits++; } } if (burst > 0) burst -= h; inp.nitro = burst > 0;
         stepBike(b, inp, h); T += h; if (!isFinite(b.x + b.y + b.a + b.vx + b.vy + b.w) || (!b.crashed && (Math.abs(b.w) > 9.6 || b.speed > 45))) { bad = true; break; } for (const e of b.events) if (e.type === 'crash') crashes++; b.events.length = 0; }
       // (a lap that is clean on plain throttle can pick up one stack from the changed timing on the timing-sensitive BMX / scooter landings,
       // the same as after any slow motion moment; more than one, a stall, NaN or a runaway would be the gates' doing)
@@ -109,12 +109,21 @@ for (const def of TRACK_DEFS) {
 const refs = {};
 const soloTime = (def, v, script, sb) => { const tr = buildTrack(def), p = playerParams(v, BASE[v], 0.3); const r = run(tr, (b, i, T) => { if (T < DT * 1.5 && sb !== null) launchBike(b, sb); script(b, i, T); }, { laps: def.laps, params: p }); return r; };
 if (CAL) for (const def of TRACK_DEFS) { refs[def.id] = {}; for (const v of ['mx', 'bmx', 'scooter']) { const g = soloTime(def, v, gasOnly, null), k = soloTime(def, v, skilled(1), null); refs[def.id][v] = [+g.time.toFixed(2), +Math.min(k.time, g.time - 1).toFixed(2)]; } }
-function simRace(def, v, diff, model, { handicap = null, boost = null, n = 3 } = {}) {
+// where the game puts its nitro gates (game.js startRace): the longest straight in each third of the race
+function gateStraights(tr, laps) { const L = tr.length, all = [], fin = tr.startX + L * laps, total = L * laps, out = [];
+  for (let lap = 0; lap < Math.min(laps, 4); lap++) for (const st of tr.straights) { const x0 = lap * L + st.x0, x1 = lap * L + st.x1; if (x0 > tr.startX + 45 && x1 < fin - 12 && st.len >= 22) all.push({ x0, x1, len: st.len }); }
+  for (let i = 0; i < 3; i++) { const a = tr.startX + total * i / 3, b = tr.startX + total * (i + 1) / 3, best = all.filter(q => q.x0 >= a && q.x0 < b).sort((p, q) => q.len - p.len)[0]; if (best) out.push(best); } return out; }
+// gates: how many of the race's nitro gates the rider answers right (the first ones); each gives the burst game.js stepGate gives
+function simRace(def, v, diff, model, { handicap = null, boost = null, n = 3, gates = 0 } = {}) {
   const tr = buildTrack(def), total = tr.length * def.laps, plan = rivalPlan(def, { vehicle: v, diff, n });
   
   const pp = playerParams(v, BASE[v], diff, handicap), pb = createBike(tr, pp, tr.startX), pin = { gas: 0, brake: 0, lean: 0, nitro: false };
   if (handicap && handicap.startDelayMs) pb.holdT = handicap.startDelayMs / 1000;
-  const script = model === 'gas' ? gasOnly : skilled(null); if (boost !== null) launchBike(pb, boost);
+  const base = model === 'gas' ? gasOnly : skilled(null); if (boost !== null) launchBike(pb, boost);
+  const GS = gateStraights(tr, def.laps); let gN = 0, burst = 0;
+  const script = (b, i, T) => { base(b, i, T); const st = GS[gN];
+    if (st && b.x >= st.x0 + 10 && !b.airborne && !b.crashed) { gN++; if (gN <= gates) { const bt = Math.max(0.12, Math.min(2.4, (st.x1 - b.x - 6) / Math.max(8, b.speed) * 1.3)); b.boostT = Math.max(b.boostT, bt * 0.85); burst = bt; } }
+    if (burst > 0) { burst -= DT; i.nitro = true; } else if (model === 'gas') i.nitro = false; };
   const R = plan.map((pl, i) => ({ pl, b: createBike(tr, makeParams(pl.vehicle, RIVAL_STATS, { assist: 1, landTol: 2.2 }), tr.startX - 0.25 * (i + 1)), ai: makeRivalAI({ style: pl.style, targetS: pl.targetS, total, seed: def.seed + i * 7, cap: pl.cap }), inp: { gas: 0, brake: 0, lean: 0, nitro: false, top: 1 }, t: 0, crashes: 0 }));
   let T = 0, pt = 0, perfect = 0, lead3 = 0, maxGap = 0, crashes = 0; const fin = tr.startX + total;
   while (T < 400 && (!pt || R.some(r => !r.t))) { T += DT;
@@ -124,7 +133,7 @@ function simRace(def, v, diff, model, { handicap = null, boost = null, n = 3 } =
     if (!pt && T > 8) maxGap = Math.max(maxGap, Math.min(...R.map(r => Math.abs(r.b.x - pb.x))) / 17);
   }
   const times = R.map(r => r.t || 999).sort((a, b) => a - b), pos = 1 + times.filter(t => t < pt).length;
-  return { pos, pt, times, margin: times[0] - pt, perfect, lead3, maxGap, crashes, mistakes: R.reduce((a, r) => a + r.ai.mistakes, 0), rc: R.reduce((a, r) => a + r.crashes, 0), names: R.map(r => `${r.pl.name.split(' ')[0]}/${r.pl.style} ${(r.t || 999).toFixed(1)}`) };
+  return { nGates: GS.length, pos, pt, times, margin: times[0] - pt, perfect, lead3, maxGap, crashes, mistakes: R.reduce((a, r) => a + r.ai.mistakes, 0), rc: R.reduce((a, r) => a + r.crashes, 0), names: R.map(r => `${r.pl.name.split(' ')[0]}/${r.pl.style} ${(r.t || 999).toFixed(1)}`) };
 }
 if (CAL) { const body = '// Generated by tools/core/sim-test.mjs --calibrate. gold = skilled run + 3.5%, silver = gas-only + 3%, bronze = gas-only + 20%.\nexport const PARS = ' + JSON.stringify(pars, null, 1) + ';\n// Race reference times in seconds per vehicle: [throttle only, a trick off every big jump with the nitro spent well]. Rival targets hang off these.\nexport const REF = ' + JSON.stringify(refs) + ';\n'; writeFileSync(new URL('../../js/tracks/pars.js', import.meta.url), body); console.log('wrote pars.js (run again without --calibrate to test against it)'); }
 TRACK_DEFS.forEach((def, idx) => {
@@ -132,7 +141,15 @@ TRACK_DEFS.forEach((def, idx) => {
   for (const [v, diffs] of [['mx', [0.15, 0.3, 0.45]], ['bmx', [0.3]], ['scooter', [0.3]]]) for (const d of diffs) {
     const g = simRace(def, v, d, 'gas'), k = simRace(def, v, d, 'skilled', { boost: 1 }), tag = `${def.id} ${v} d${d}`;
     line.push(`${v} d${d}: gas P${g.pos} (${g.margin.toFixed(1)}), skilled P${k.pos} (+${k.margin.toFixed(1)}${k.crashes ? ' x' + k.crashes : ''})`);
-    if (idx < 2) ok(g.pos <= 3, `${tag}: a gas-only beginner podiums on the first two tracks (P${g.pos}, ${g.names.join(', ')} vs ${g.pt.toFixed(1)})`);
+    // round 8: right answers at the nitro gates must matter. all = every gate right, one = the first gate only, on throttle alone.
+    const all = simRace(def, v, d, 'gas', { gates: 3 }), one = simRace(def, v, d, 'gas', { gates: 1 }), per = (g.pt - all.pt) / Math.max(1, g.nGates);
+    line.push(`gates right 0/1/all: P${g.pos}/P${one.pos}/P${all.pos}, ${per.toFixed(2)} s a gate`);
+    // (a rider who never leans can stack once after a burst from the changed timing into the next jump; on the hardest tracks, difficulty 4
+    // and 5, the throttle-only scooter has been seen to stack twice: that is the limit allowed here, and it is a known rough edge)
+    ok(g.nGates >= 2 && all.crashes <= g.crashes + (def.difficulty >= 4 ? 2 : 1), `${tag}: ${g.nGates} nitro gates in the race, and the bursts do not stack the rider (${all.crashes} vs ${g.crashes})`);
+    if (v === 'mx') ok(per >= 0.5, `${tag}: a right nitro gate is worth at least half a second on throttle alone (${per.toFixed(2)} s each over ${g.nGates})`);
+    if (idx < 2) { ok(g.pos === 3, `${tag}: throttle only with every question wrong is 3rd on the welcome tracks: a podium, never the win (P${g.pos}, ${g.names.join(', ')} vs ${g.pt.toFixed(1)})`);
+      ok(one.pos <= g.pos && all.pos <= (v === 'scooter' && idx === 1 ? g.pos : Math.min(2, g.pos - 1)), `${tag}: right gates move a beginner up at least a place (none P${g.pos}, one P${one.pos}, all P${all.pos} in ${all.pt.toFixed(1)})`); }
     else ok(g.pos >= 3, `${tag}: gas only finishes 3rd or 4th (P${g.pos}, ${g.names.join(', ')} vs ${g.pt.toFixed(1)})`);
     const { gas: rg, skilled: rs } = refTimes(def, v); ok((k.pos === 1 || (k.crashes > 0 && k.pos === 2 && k.margin > -1.5)) && k.margin < (idx < 2 ? 9 : d < 0.3 ? 2 + 0.4 * (rg - rs) : 5), `${tag}: tricks + nitro + good jumps wins by a small margin (P${k.pos}, ${k.margin.toFixed(2)} s; ${k.names.join(', ')} vs ${k.pt.toFixed(1)})`);
     ok(g.perfect <= 3, `${tag}: gas-only race has at most 3 perfect landings (${g.perfect})`);

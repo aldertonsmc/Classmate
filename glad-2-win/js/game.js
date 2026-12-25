@@ -350,8 +350,8 @@ export async function createGame(canvas, opts = {}) {
     if (G.state === 'picked' && (pb.x >= G.ringX || pb.crashed)) {
       const good = G.picked === G.correct && !pb.crashed, bd = G.boards[G.picked];
       // the burst is sized to the run that is left, so the reward never fires the rider into the next jump faster than they can land it
-      const bt = clamp((onStraight(R, pb.x, 0) - 6) / Math.max(8, pb.speed) * 0.7, 0.12, 0.9);
-      if (good) { R.nitro = Math.min(1, R.nitro + 0.5); R.boostT = Math.max(R.boostT, bt); pb.boostT = Math.max(pb.boostT, bt * 0.85); cam.shake = Math.max(cam.shake, 0.32); cam.fov += 4; fx('boost', pb.x, pb.y, 0, 1, R.flame); fx('perfect', pb.x, R.track.heightAt(pb.x), 0, 1); paintGate(bd, 'right'); }
+      const bt = clamp((onStraight(R, pb.x, 0) - 6) / Math.max(8, pb.speed) * 1.3, 0.12, 2.4);      // round 8: a long burst, worth about a place (see sim-test)
+      if (good) { R.nitro = Math.min(1, R.nitro + 0.6); R.boostT = Math.max(R.boostT, bt); pb.boostT = Math.max(pb.boostT, bt * 0.85); cam.shake = Math.max(cam.shake, 0.32); cam.fov += 4; fx('boost', pb.x, pb.y, 0, 1, R.flame); fx('perfect', pb.x, R.track.heightAt(pb.x), 0, 1); paintGate(bd, 'right'); }
       else { world.emit('dust', pb.x, R.track.heightAt(pb.x) + 0.2, 0, pb.vx * 0.2, 1.1, 12, 1.4); paintGate(bd, 'wrong'); paintGate(G.boards[G.correct], 'right'); }
       gateDone(R, good);
     }

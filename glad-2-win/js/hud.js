@@ -100,7 +100,8 @@ export function createHud(root, cb = {}) {
   window.addEventListener('blur', () => { for (const k in held) held[k] = false; keys.gas = false; push(); });
 
   function setScore(v, bump) { score = v; if (bump || v !== shown) { shown = v; el.scoreB.textContent = v.toLocaleString('en-AU'); if (bump) el.score.animate([{ transform: 'scale(1.3)', filter: 'brightness(2)' }, { transform: 'none', filter: 'none' }], { duration: 380, easing: 'ease-out' }); } }
-  function banner(text, cls = '', ms = 1900) { el.banner.className = 'hp h-banner ' + cls; el.banner.firstChild.textContent = text; void el.banner.offsetWidth; el.banner.classList.add('show'); setTimeout(() => el.banner.classList.remove('show'), ms); }
+  let heldBanner = null;   // a banner called while a nitro gate is up waits for the gate to clear, so it never sits over the gate boards
+  function banner(text, cls = '', ms = 1900) { if (gate && cls !== 'final') { heldBanner = [text, cls, Math.min(ms, 1400), performance.now()]; return; } el.banner.className = 'hp h-banner ' + cls; el.banner.firstChild.textContent = text; void el.banner.offsetWidth; el.banner.classList.add('show'); setTimeout(() => el.banner.classList.remove('show'), ms); }
   function onHud(e) {
     if (!active) return;
     if (e.position !== lastPos) { el.p.textContent = e.position; el.o.textContent = ORD(e.position);
@@ -206,7 +207,7 @@ export function createHud(root, cb = {}) {
   gA.addEventListener('pointerdown', e => { const b = e.target.closest('.ga'); if (!b) return; e.preventDefault(); if (b.dataset.step) gatePick(Math.max(0, Math.min(gate.n - 1, (gate.sel ?? 1) + +b.dataset.step))); else gatePick(+b.dataset.i); });
   function gateShow(o) {   // { prompt, choices, timeoutMs, onPick(i), keys:true when the HUD should listen for 1 2 3 }
     clearTimeout(gateTm); gate = { n: o.choices.length, sel: null, done: false, onPick: o.onPick, t0: performance.now() };
-    gQ.textContent = o.prompt; gR.textContent = ''; gateEl.className = 'h-gate show';
+    gQ.textContent = o.prompt; gR.textContent = ''; gateEl.className = 'h-gate show'; el.banner.classList.remove('show'); root.classList.add('gate-up');
     gA.innerHTML = `<button class="ga stp" data-step="-1" aria-label="Gate up"><svg viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></svg></button>` + o.choices.map((c, i) => `<button class="ga" data-i="${i}"><kbd>${i + 1}</kbd>${esc(c)}</button>`).join('') + `<button class="ga stp" data-step="1" aria-label="Gate down"><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>`;
     gateEl.hidden = false; gT.style.transition = 'none'; gT.style.transform = 'scaleX(1)'; void gT.offsetWidth; gT.style.transition = `transform ${o.timeoutMs || 4000}ms linear`; gT.style.transform = 'scaleX(0)';
     if (o.keys) addEventListener('keydown', gateKeys, true);
@@ -220,7 +221,7 @@ export function createHud(root, cb = {}) {
     if (right) { audio.right?.(); audio.nitro?.(); buzz([20, 30, 60]); } else audio.wrong?.();
     gateTm = setTimeout(gateOff, right ? 1700 : 2600);
   }
-  function gateOff() { clearTimeout(gateTm); removeEventListener('keydown', gateKeys, true); gate = null; gateEl.classList.remove('show'); gateEl.hidden = true; }
+  function gateOff() { clearTimeout(gateTm); removeEventListener('keydown', gateKeys, true); gate = null; gateEl.classList.remove('show'); gateEl.hidden = true; root.classList.remove('gate-up'); if (heldBanner) { const h = heldBanner; heldBanner = null; if (active && performance.now() - h[3] < 9000) banner(h[0], h[1], h[2]); } }
   // ---- rivals by name: who takes the lead, who gets past
   let lead = '', order = '';
   function rivalCalls(e) {

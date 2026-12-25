@@ -227,7 +227,7 @@ screens.profiles = (arg = {}) => {
   const seed = seedName();
   const card = (L, i) => { const p = L.profile, m = p ? medalCount(p) : null, on = cs.sel === L.id;
     return `<div class="cs-c ${on ? 'on' : ''} ${cur && cur.crew === L.id ? 'cur' : ''}" data-act="csSel" data-quiet="1" data-id="${L.id}" role="button" tabindex="0" style="--m:${L.colours.main};--d:${i * 0.07}s">
-      <div class="cs-p">${crewArt(L, { head: live })}</div><div class="cs-n">${plate({ number: L.number, colours: L.colours, style: L.style }, 'sm')}<div><b>${esc(on && seed && !p ? seed : L.name)}</b><span>Age ${L.age} · Year ${L.year}</span></div></div>
+      <div class="cs-p">${crewArt(L, { head: live })}</div><div class="cs-n">${plate({ number: L.number, colours: L.colours, style: L.style }, 'sm')}<div><b>${esc(on && seed && !p ? seed : L.name)}</b><span>Year ${L.year}</span></div></div>
       <div class="cs-m">${p ? `<i class="dot m3"></i>${m[3]} <i class="dot m2"></i>${m[2]} <i class="dot m1"></i>${m[1]}<em>$${p.money}</em>` : `<em class="new">${esc(vehicle(L.vehicle).name)} · new</em>`}</div></div>`; };
   const own = mine.map(p => `<div class="cs-c own ${cs.sel === p.id ? 'on' : ''}" data-act="csSel" data-quiet="1" data-id="${p.id}" role="button" tabindex="0" style="--m:${p.colours.main}"><div class="cs-p">${riderArt(p)}</div><div class="cs-n">${plate(p, 'sm')}<div><b>${esc(p.name)}</b><span>Year ${p.year}</span></div></div><div class="cs-m"><em>$${p.money}</em></div></div>`).join('');
   const make = mine.length < 4 ? `<button class="cs-c mk" data-act="newRider"><div class="plus">+</div><b>Make your own</b><span>Your name, number and colours</span></button>` : '';
@@ -325,7 +325,7 @@ screens.garage = (arg = {}) => {
   const pane = tab === 'tune' ? `${tierRow}${stats}${p.bonus ? `<div class="lab" style="color:var(--ok)">Workshop tune: +${Math.round(p.bonus.amount * 100)}% ${STAT_LABEL[p.bonus.stat]} next race</div>` : ''}`
     : tab === 'paint' ? `${row('Frame', 'main')}${row('Trim', 'accent')}${row('Helmet', 'helmet')}<div class="crow"><span class="lab n">Number</span><div class="numpick"><button class="ib" data-act="num" data-d="-1" data-quiet="1" aria-label="Number down">${IC.back}</button>${plate(p, 'sm')}<button class="ib flip" data-act="num" data-d="1" data-quiet="1" aria-label="Number up">${IC.back}</button></div></div>`
     : `<div class="cats">${CATS.map(([k, n]) => `<button class="chip ${state.shopCat === k ? 'on' : ''}" data-act="cat" data-v="${k}">${n}</button>`).join('')}</div><div class="items">${SHOP.filter(x => x.type === state.shopCat).map(item).join('')}</div>`;
-  const left = SHOP.filter(x => x.cost && !p.owned.includes(x.id)).length;
+  const left = SHOP.filter(x => x.cost && !p.owned.includes(x.id) && x.cost <= p.money).length;   // only what can be bought right now; the badge hides at zero
   screen.innerHTML = `${topbar('The <b>garage</b>', 'hub')}<div class="body ${arg.quiet ? '' : 'in'}">
     <div class="gar-l"><div class="tabs">${G.VEHICLES.map(x => `<button class="tab ${x.id === v.id ? 'on' : ''}" data-act="veh" data-v="${x.id}">${esc(x.name)}</button>`).join('')}</div>
       <div class="stage ${live ? 'live' : ''}">${live ? '' : `<img src="art/${v.id}.webp" alt="${esc(v.name)}" style="filter:${tint(p.colours.main)}">`}
@@ -569,7 +569,6 @@ function onGateResult(e) {
   if (e.cancelled && (e.picked == null || e.picked < 0)) { c.gates--; hud.gateOff(); return; }   // a crash or no room: not the rider's answer, so it does not count
   if (!g.shown) { hud.gate({ prompt: q.prompt, choices: q.choices, timeoutMs: 1 }); }
   hud.gateResult(right, right ? 'Nitro!' : (e.timeout ? 'Too late: ' : '') + sum, q.answerIndex);
-  if (right) hud.banner('Nitro!', 'holeshot', 1100);
   const ms = g.pickMs || (g.t0 ? performance.now() - g.t0 : 6000);
   store.recordAnswer(q.topic, right); store.recordQuick(q.key, right, right ? ms : 6000); c.gateLog.push(right);
 }
@@ -588,7 +587,10 @@ async function onFinish(e) {
   if (!raceCtx) return;
   const { track, mode, startBoost, vs, gateLog } = raceCtx; clearTimeout(raceCtx.gate?.tm); raceCtx = null; hud.gateOff(); coach = null; hud.coachOff?.();
   const me = store.current(), fam = store.profiles().filter(x => x.id !== me.id).map(x => ({ name: x.name, ms: store.bestTime(x, track.id), p: x })).filter(x => x.ms).sort((a, b) => a.ms - b.ms), myOld = store.bestTime(me, track.id);
-  const medal = medalFor(mode, track, e);
+  let medal = medalFor(mode, track, e);
+  // gold needs at least one right answer in the race (the start gate or a nitro gate); with none it is capped at silver and the results say why
+  const asked = (startBoost != null ? 1 : 0) + (gateLog || []).length, rightN = (startBoost > 0 ? 1 : 0) + (gateLog || []).filter(Boolean).length;
+  const goldRule = !vs && medal === 3 && asked > 0 && rightN === 0; if (goldRule) medal = 2;
   if (e.ghost && e.ghost.x && !(vs && vs.holdMs)) store.saveGhost(track.id, e.ghost);   // (a run that waited at the gate for a head start is not a fair best)   // every rider's best run on every track is kept (as a ghost) for family races
   if (vs) return vsFinish(vs, e, track, medal);
   const placePrize = mode === 'race' ? ([0, 400, 250, 150, 80][e.position] || 50) : 60 + medal * 60;
@@ -600,7 +602,7 @@ async function onFinish(e) {
   audio.setEngine({ rpm0to1: 0.1, load0to1: 0, speed0to1: 0.2 }); audio.music(null);
   await wait(1500);
   audio.stopEngine(); hud.hide();
-  go('results', { e, track, mode, medal, prize, rec, startBoost, fam, myOld, gateLog: gateLog || [], parts: [[mode === 'race' ? 'Finish place' : 'Run', placePrize], ['Tricks', trickPrize], ['Perfect landings', perfectPrize], ['Nitro gates', gatePrize]] });
+  go('results', { goldRule, e, track, mode, medal, prize, rec, startBoost, fam, myOld, gateLog: gateLog || [], parts: [[mode === 'race' ? 'Finish place' : 'Run', placePrize], ['Tricks', trickPrize], ['Perfect landings', perfectPrize], ['Nitro gates', gatePrize]] });
 }
 const RIBBON = m => `<div class="gong m${m}"><i class="rb"></i><div class="medal big m${m}">${m ? MEDAL[m][0] : ''}</div></div>`;
 // rivals have no saved colours: give each name its own from the palette, never the player's
@@ -637,7 +639,7 @@ screens.results = r => {
   if (bro) lines.push(`<div class="hl fam"><b>You beat ${esc(bro.name)}'s time!</b><span>${fmtTime(bro.ms, 2)} is beaten by ${secs(bro.ms - e.timeMs)}</span></div>`);
   if (beat) lines.push(`<div class="hl nb"><b>New best</b><span>${secs(delta)} faster than your old ${fmtTime(rec.prevBest, 2)}</span></div>`);
   if (lines.length > 1) lines.length = 1;   // one headline; a new best also shows on the time row
-  const goal = ahead ? `${esc(ahead.name)}'s best is ${fmtTime(ahead.ms, 2)}. You were ${secs(e.timeMs - ahead.ms)} off` : nextM ? `${nextM[1]} is ${fmtTime(par[nextM[0]], 1)}. ${e.timeMs > par[nextM[0]] ? 'You were ' + secs(e.timeMs - par[nextM[0]]) + ' off' : 'Finish on the podium to take it'}` : fam.length ? 'Fastest in the family on this track' : 'Gold. Nothing left to prove here';
+  const goal = r.goldRule ? `<b class="gr">So close to gold!</b> Gold needs one right answer, at the start gate or a nitro gate. Get one next race and it is yours` : ahead ? `${esc(ahead.name)}'s best is ${fmtTime(ahead.ms, 2)}. You were ${secs(e.timeMs - ahead.ms)} off` : nextM ? `${nextM[1]} is ${fmtTime(par[nextM[0]], 1)}. ${e.timeMs > par[nextM[0]] ? 'You were ' + secs(e.timeMs - par[nextM[0]]) + ' off' : 'Finish on the podium to take it'}` : fam.length ? 'Fastest in the family on this track' : 'Gold. Nothing left to prove here';
   const titleTxt = medal ? MEDAL[medal] + ' medal' : mode === 'race' ? 'Finished ' + e.position + ORD(e.position) : 'Run complete';
   screen.className = 'res5';
   screen.innerHTML = `${topbar(esc(track.name) + ' <b>' + (mode === 'race' ? 'result' : 'time trial') + '</b>')}<div class="body">
@@ -651,7 +653,7 @@ screens.results = r => {
       <div class="rrow"><span>Gate start</span>${r.startBoost > 0 ? `<b>${r.startBoost > 0.85 ? 'Holeshot' : 'Boost'} ${Math.round(r.startBoost * 100)}%</b>` : '<b class="soft">Missed<em>nail the question for a boost</em></b>'}</div>
       ${(r.gateLog || []).length ? `<div class="rrow"><span>Nitro gates</span><b>${r.gateLog.filter(Boolean).length} of ${r.gateLog.length}<em class="gl">${r.gateLog.map(x => `<i class="${x ? 'ok' : 'no'}"></i>`).join('')}</em></b></div>` : ''}
       <div class="rrow tot"><span>Prize money<small id="pz-n"></small></span><b id="prize">$0</b></div>
-      <div class="goal"><i></i>${goal}</div>
+      <div class="goal"><i></i><span>${goal}</span></div>
     </div></div>
     <div class="foot"><button class="btn" data-act="retry">Race again</button><button class="btn pri big" data-act="nav" data-to="workshop">To the workshop</button></div>`;
   // the moment: medal slams down, the crowd goes up, confetti for any medal or a family record

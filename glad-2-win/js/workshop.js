@@ -71,7 +71,10 @@ function sprockets(year) {
         fx.sound.chink(sel.length);
         root.querySelectorAll('.spr').forEach(x => x.classList.toggle('on', sel.includes(+x.dataset.n)));
         root.querySelector('#sp-eq').textContent = sel.length === 2 ? eq(sel[0], sel[1]) : sel.length ? `${sel[0]} and ...` : 'Tap two sprockets'; });
-      return { check: () => ({ right: sel.length === 2 && ok(sel[0], sel[1]), working }) };
+      // "Here is how": the wrong picks are put back and the right pair lights up green
+      const reveal = () => { sel = []; root.querySelectorAll('.spr').forEach(x => { const n = +x.dataset.n; x.classList.remove('on'); x.classList.toggle('good', n === a || n === b); x.classList.toggle('dimmed', n !== a && n !== b); });
+        const q = root.querySelector('#sp-eq'); q.textContent = eq(a, b); q.classList.add('good'); };
+      return { check: () => ({ right: sel.length === 2 && ok(sel[0], sel[1]), working }), reveal };
     } };
 }
 
@@ -90,7 +93,7 @@ function fuel(year) {
     html: `<div class="wz-jug"><svg viewBox="0 0 180 230" id="jug"><defs><clipPath id="jc"><path d="M40 12H130V216a6 6 0 0 1-6 6H46a6 6 0 0 1-6-6Z"/></clipPath></defs>
       <g clip-path="url(#jc)"><rect x="40" y="0" width="90" height="230" fill="#ffffff14"/><rect id="jl" x="40" y="215" width="90" height="230" fill="url(#jg)"/><path id="jw" d="" fill="#7cecff"/></g>
       <defs><linearGradient id="jg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3dd9ff"/><stop offset="1" stop-color="#1687c9"/></linearGradient></defs>
-      <path d="M40 12H130V216a6 6 0 0 1-6 6H46a6 6 0 0 1-6-6Z" fill="none" stroke="#fff" stroke-width="3"/><path d="M130 40h18a14 14 0 0 1 14 14v70a14 14 0 0 1-14 14h-18" fill="none" stroke="#fff" stroke-width="6"/><path d="M40 12l-10-8" stroke="#fff" stroke-width="3" stroke-linecap="round"/>
+      <path d="M130 6V216a6 6 0 0 1-6 6H46a6 6 0 0 1-6-6V6" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"/><path d="M130 40h18a14 14 0 0 1 14 14v70a14 14 0 0 1-14 14h-18" fill="none" stroke="#fff" stroke-width="6"/><path d="M40 6l-9-5" stroke="#fff" stroke-width="3" stroke-linecap="round"/>
       <g font-family="Barlow Condensed" font-weight="600" font-size="15" fill="#fff">${ticks}<text x="146" y="214" fill="var(--c)" font-size="17">${unit === 'L' && cap > 10 ? 'litres' : unit === 'L' ? 'litres' : 'mL'}</text></g></svg></div>`,
     mount(root, fx) {
       const svg = root.querySelector('#jug'), lvl = root.querySelector('#jl'); let v = 0, down = false, last = -1;

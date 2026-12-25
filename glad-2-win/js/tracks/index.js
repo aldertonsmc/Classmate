@@ -93,6 +93,9 @@ export function rivalPlan(def, { vehicle = 'mx', diff = 0.3, n = 3, laps = def.l
   const pick = RIVAL_ROSTER.slice().sort((a, b) => ((a.name.length * 7 + def.seed) % 5) - ((b.name.length * 7 + def.seed) % 5)).slice(0, Math.min(RIVAL_ROSTER.length, n));
   // the quickest target goes to a different personality on each track, so there is not one villain all season
   const order = pick.map((_, i) => (i + def.seed) % pick.length);
-  return pick.map((c, i) => { const rank = order[i], targetS = skilled + lead + step * rank; return { name: c.name, colours: c.c, style: c.style, rank, f: (gas - targetS) / span,
+  // round 8, the two welcome tracks: the rivals sit around the throttle-only time, about one right nitro gate apart (a right gate
+  // is worth 0.8 to 1 s), so no right answers is 3rd, one is 2nd and two or three can win. The third rival is slower than a beginner.
+  const k = diff - 0.3, near = [gas - 1.2 - 3 * k, gas - 0.2 - 1.5 * k, gas + 1.5];
+  return pick.map((c, i) => { const rank = order[i], targetS = welcome && rank < 3 ? near[rank] : skilled + lead + step * rank; return { name: c.name, colours: c.c, style: c.style, rank, f: (gas - targetS) / span,
     targetS, vehicle: VEH[(VEH.indexOf(vehicle) + i + 1) % 3], cap: 1.5 }; });
 }
