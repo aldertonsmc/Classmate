@@ -1605,7 +1605,7 @@
    "rule": "The rider GLBs bake the helmet's liner, grille, goggle frame, lens, strap, bolts and shell graphics into the shared boot/accent/dark/main materials, so hiding the `helmet` material leaves goggle and helmet remnants. Hide by geometry instead: weld the rider mesh's vertices by position across its primitives (not rider_number), split into connected islands, and drop every island whose bounding-box centre is within `radius` of the helmet centre (bbox centre of the `helmet` material triangles). In all 39 full-detail rider GLBs that is exactly 18 islands (about 8.5k triangles; farthest centre 0.199, nearest body island 0.228). Reference implementation: tools/export/view.html `dropHelmet`.",
    "radius": 0.21
   },
-  "note": "Round 7 (hair is now combed locks; c3, c4 restyled). Helmet-off heads for the select screen and podium; ids only, names never ship (see BRIEF). Head GLB: glTF Y up, X forward, origin at the NECK BASE (round 7: the geometry is pre-shifted 0.05 m / head_scale backwards, so that mounting at the helmet bbox centre minus neck_to_helmet_centre (0.215) in y seats it on the collar; no x offset needed in the game). Materials crew_head and crew_eye, both white x COLOR_0 (keep vertexColors on). To mount: hide the helmet, add the head at the neck base with scale = head_scale, then scale the whole rider + vehicle by `scale` (build = extra depth/width multipliers used in the renders, optional). Renders use the helmet-off pose `crew1` (tools/export/crew_pose.py); restyle in tools/export/crew.py CREW and re-run render + glb.",
+  "note": "Round 7 (hair is now combed locks; c3, c4 restyled). Helmet-off heads for the select screen and podium; ids only; names are in js/store.js. Head GLB: glTF Y up, X forward, origin at the NECK BASE (round 7: the geometry is pre-shifted 0.05 m / head_scale backwards, so that mounting at the helmet bbox centre minus neck_to_helmet_centre (0.215) in y seats it on the collar; no x offset needed in the game). Materials crew_head and crew_eye, both white x COLOR_0 (keep vertexColors on). To mount: hide the helmet, add the head at the neck base with scale = head_scale, then scale the whole rider + vehicle by `scale` (build = extra depth/width multipliers used in the renders, optional). Renders use the helmet-off pose `crew1` (tools/export/crew_pose.py); restyle in tools/export/crew.py CREW and re-run render + glb.",
   "lineup": "art/crew_lineup.webp",
   "neck_to_helmet_centre": 0.215,
   "characters": {
@@ -1676,7 +1676,7 @@
      "rim": "#f2f3f5"
     },
     "number": "10",
-    "hair": "#7c5733",
+    "hair": "#b08445",
     "skin": "#f0c5a3",
     "portrait": "art/crew_c3.webp",
     "full": "art/crew_c3_full.webp"

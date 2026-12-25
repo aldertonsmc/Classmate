@@ -1,4 +1,4 @@
-"""GLAD 2 WIN "the crew": four stylised helmet-off characters (ids c1..c4, never names) on the kit rider's body.
+"""GLAD 2 WIN "the crew": four stylised helmet-off characters (ids c1..c4) on the kit rider's body.
     python3 crew.py render c1 [draft] [face]   portrait + full-body hero -> ../../art/crew_c1.webp, crew_c1_full.webp  (draft: small and fast, to /tmp/crew;
                                                face: head only, no body)
     python3 crew.py lineup [draft]             all four with their bikes on red dirt -> ../../art/crew_lineup.webp
@@ -25,7 +25,7 @@ CREW = {
                hair=dict(style='short_textured', colour='#d3b67e', tips='#f6e8c0', brow='#b89a62'),
                kit=dict(main='#0a9aa2', accent='#f4f5f7', dark='#0d3a44', helmet='#f4f5f7', lens='#28d0c8', number='8', rim='#f4f5f7', jersey=dict(dark='#0a9aa2', main='#0d3a44'))),
     'c3': dict(scale=0.86, build=(1.0, 1.0), head=1.13, skin='#f0c5a3', freckles=0, eye='#8a5226', ears=1.0, mouth='smirk', face=1.0,
-               hair=dict(style='side_swept', colour='#7c5733', tips='#a9814f', brow='#6a4a2b'),
+               hair=dict(style='side_swept', colour='#b08445', tips='#ecd092', brow='#94703c'),
                kit=dict(main='#f2f3f5', accent='#f2f3f5', dark='#16234d', helmet='#16234d', lens='#3b6cff', number='10', rim='#f2f3f5', jersey=dict(main='#16234d'))),
     'c4': dict(scale=0.78, build=(1.0, 1.02), head=1.10, skin='#f0c6a6', freckles=0, eye='#70401a', ears=1.0, mouth='grin_big', face=1.07, cheek=1.0,
                hair=dict(style='soft_side', colour='#3f2a1b', tips='#6a4a30', brow='#3a2618'),
@@ -390,7 +390,7 @@ def glb():
                                         hair=ch['hair']['colour'], skin=ch['skin'], portrait=f'art/crew_{cid}.webp', full=f'art/crew_{cid}_full.webp')
         print('WROTE', dst, tot, 'tris', os.path.getsize(dst) // 1024, 'KB')
     mp = os.path.join(ROOT, 'models', 'manifest.json'); man = json.load(open(mp))
-    man['crew'] = dict(helmet_hide=dict(rule="The rider GLBs bake the helmet's liner, grille, goggle frame, lens, strap, bolts and shell graphics into the shared boot/accent/dark/main materials, so hiding the `helmet` material leaves goggle and helmet remnants. Hide by geometry instead: weld the rider mesh's vertices by position across its primitives (not rider_number), split into connected islands, and drop every island whose bounding-box centre is within `radius` of the helmet centre (bbox centre of the `helmet` material triangles). In all 39 full-detail rider GLBs that is exactly 18 islands (about 8.5k triangles; farthest centre 0.199, nearest body island 0.228). Reference implementation: tools/export/view.html `dropHelmet`.", radius=.21), note="Round 7 (hair is now combed locks; c3, c4 restyled). Helmet-off heads for the select screen and podium; ids only, names never ship (see BRIEF). Head GLB: glTF Y up, X forward, origin at the NECK BASE "
+    man['crew'] = dict(helmet_hide=dict(rule="The rider GLBs bake the helmet's liner, grille, goggle frame, lens, strap, bolts and shell graphics into the shared boot/accent/dark/main materials, so hiding the `helmet` material leaves goggle and helmet remnants. Hide by geometry instead: weld the rider mesh's vertices by position across its primitives (not rider_number), split into connected islands, and drop every island whose bounding-box centre is within `radius` of the helmet centre (bbox centre of the `helmet` material triangles). In all 39 full-detail rider GLBs that is exactly 18 islands (about 8.5k triangles; farthest centre 0.199, nearest body island 0.228). Reference implementation: tools/export/view.html `dropHelmet`.", radius=.21), note="Round 7 (hair is now combed locks; c3, c4 restyled). Helmet-off heads for the select screen and podium; ids only; names are in js/store.js. Head GLB: glTF Y up, X forward, origin at the NECK BASE "
                             "(round 7: the geometry is pre-shifted 0.05 m / head_scale backwards, so that mounting at the helmet bbox centre minus neck_to_helmet_centre (0.215) in y seats it on the collar; no x offset needed in the game). "
                             "Materials crew_head and crew_eye, both white x COLOR_0 (keep vertexColors on). To mount: hide the helmet, add the head at the neck base with scale = head_scale, "
                             "then scale the whole rider + vehicle by `scale` (build = extra depth/width multipliers used in the renders, optional). "

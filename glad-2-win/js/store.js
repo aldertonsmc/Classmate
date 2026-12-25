@@ -1,6 +1,6 @@
 // Glad 2 Win: saved data (profiles, progress, settings). Never throws when storage is blocked.
 const KEY = 'reddirtrush.v1';
-const blank = () => ({ v: 1, profiles: [], current: null, crew: { names: [], years: [], ages: [] }, settings: { mute: false, quality: 'auto', music: 0.5, sfx: 0.85, ghost: true } });
+const blank = () => ({ v: 1, profiles: [], current: null, crew: { v: 2, names: [], years: [], ages: [] }, settings: { mute: false, quality: 'auto', music: 0.5, sfx: 0.85, ghost: true } });
 let mem = null;
 let canPersist = true;
 
@@ -16,6 +16,7 @@ function load() {
         mem.settings = Object.assign(blank().settings, d.settings || {});
         mem.crew = fixCrew(d.crew);
         mem.profiles = mem.profiles.filter(p => p && p.id).map(fixProfile);
+        if (mem.crew.heal) { for (const p of mem.profiles) { const c = crewDef(p.crew); if (c && p.age === 5) { p.age = 0; if (p.year === 2) p.year = c.year; } } delete mem.crew.heal; }
       }
     }
   } catch (e) { canPersist = false; }
@@ -30,26 +31,28 @@ export const MAX_UPGRADE = 4;
 export const UPGRADE_STEP = 0.06;
 export const upgradeCost = level => 200 + level * 150;
 
-// ---- the crew: four built-in characters. Looks only; display names live on the device (never in this file).
+// ---- the crew: four built-in characters. First names only (agreed for the public game); a name typed on the device wins.
 // build: 1 sturdy .. 0 wiry; hair: [colour, style]; freckles 0..2. Scale by age: 0.78 (5), 0.8 (6), 0.83 (7), 0.86 (8), 0.9 (9), 0.93 (10), 1.0 (11+).
 // Kit colours and numbers match the painted portraits (models/manifest.json `crew`).
 export const CREW = [
-  { id: 'c1', age: 11, year: 6, number: '11', vehicle: 'mx', build: 1, hair: ['#b08a55', 'fringe'], skin: '#f3cfb3', freckles: 1, smile: 'warm', colours: { main: '#ff6a14', accent: '#f4f5f7', dark: '#14203f', helmet: '#ff6a14' } },
-  { id: 'c2', age: 8, year: 3, number: '8', vehicle: 'bmx', build: 0, hair: ['#e8cf8a', 'short'], skin: '#f6d6bd', freckles: 2, smile: 'grin', ears: 1, colours: { main: '#0a9aa2', accent: '#f4f5f7', dark: '#0d3a44', helmet: '#f4f5f7' } },
-  { id: 'c3', age: 8, year: 3, number: '10', vehicle: 'bmx', build: 0.4, hair: ['#8a6a48', 'fringe'], skin: '#eec7a6', freckles: 0, smile: 'warm', colours: { main: '#f2f3f5', accent: '#16234d', dark: '#16234d', helmet: '#f2f3f5' } },
-  { id: 'c4', age: 5, year: 2, number: '4', vehicle: 'scooter', build: 0.3, hair: ['#3a2a20', 'short'], skin: '#eec7a6', freckles: 0, smile: 'grin', colours: { main: '#9be11b', accent: '#111315', dark: '#111315', helmet: '#111315' } },
+  { id: 'c1', name: 'Jasper', age: 11, year: 6, number: '11', vehicle: 'mx', build: 1, hair: ['#b08a55', 'fringe'], skin: '#f3cfb3', freckles: 1, smile: 'warm', colours: { main: '#ff6a14', accent: '#f4f5f7', dark: '#14203f', helmet: '#ff6a14' } },
+  { id: 'c2', name: 'Grayson', age: 8, year: 3, number: '8', vehicle: 'bmx', build: 0, hair: ['#e8cf8a', 'short'], skin: '#f6d6bd', freckles: 2, smile: 'grin', ears: 1, colours: { main: '#0a9aa2', accent: '#f4f5f7', dark: '#0d3a44', helmet: '#f4f5f7' } },
+  { id: 'c3', name: 'Cooper', age: 8, year: 3, number: '10', vehicle: 'bmx', build: 0.4, hair: ['#d9b872', 'fringe'], skin: '#eec7a6', freckles: 0, smile: 'warm', colours: { main: '#f2f3f5', accent: '#16234d', dark: '#16234d', helmet: '#f2f3f5' } },
+  { id: 'c4', name: 'Lucas', age: 5, year: 2, number: '4', vehicle: 'scooter', build: 0.3, hair: ['#3a2a20', 'short'], skin: '#eec7a6', freckles: 0, smile: 'grin', colours: { main: '#9be11b', accent: '#111315', dark: '#111315', helmet: '#111315' } },
 ];
 export const crewDef = id => CREW.find(c => c.id === id) || null;
 export const scaleForAge = age => (age <= 5 ? 0.78 : age <= 6 ? 0.8 : age <= 7 ? 0.83 : age <= 8 ? 0.86 : age <= 9 ? 0.9 : age <= 10 ? 0.93 : 1);
 const cleanName = s => String(s ?? '').replace(/[^\p{L}\p{N} '\-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 12).trim();
 function fixCrew(c) {
   const o = { names: [], years: [], ages: [] }; if (!c || typeof c !== 'object') return o;
-  for (let i = 0; i < 4; i++) { o.names[i] = cleanName(c.names?.[i]); o.years[i] = clampInt(c.years?.[i], 2, 6, 0); o.ages[i] = clampInt(c.ages?.[i], 5, 16, 0); }
-  return o;
+  for (let i = 0; i < 4; i++) { o.names[i] = cleanName(c.names?.[i]); o.years[i] = +c.years?.[i] ? clampInt(c.years[i], 2, 6, 0) : 0; o.ages[i] = +c.ages?.[i] ? clampInt(c.ages[i], 5, 16, 0) : 0; }   // 0 = not set: the character sheet decides
+  // saves from the first release turned "not set" into the lowest value for all four (Year 2, age 5): put those back to "not set", once
+  if (!c.v) { if (o.ages.every(a => a === 5)) { o.ages = [0, 0, 0, 0]; o.years = o.years.map(y => (y === 2 ? 0 : y)); o.heal = true; } }
+  o.v = 2; return o;
 }
 function fixProfile(p) {
   const d = {
-    crew: crewDef(p.crew) ? p.crew : null, age: clampInt(p.age, 5, 99, 0),
+    crew: crewDef(p.crew) ? p.crew : null, age: +p.age ? clampInt(p.age, 5, 99, 0) : 0,
     quick: p.quick && typeof p.quick === 'object' ? p.quick : {},   // recent accuracy and speed per quick-question kind (see recordQuick)
     id: p.id, name: String(p.name || 'Rider').slice(0, 12), year: clampInt(p.year, 2, 6, 4),
     number: String(p.number ?? '7').slice(0, 2),
@@ -132,8 +135,8 @@ export const store = {
   removeProfile(id) { const d = load(); d.profiles = d.profiles.filter(p => p.id !== id); if (d.current === id) d.current = null; save(); },
   // ---- the crew
   crewInfo() { return load().crew; },
-  crewName(id) { const i = CREW.findIndex(c => c.id === id); return i < 0 ? 'Rider' : (load().crew.names[i] || 'Rider ' + (i + 1)); },
-  crewNamed() { return load().crew.names.some(Boolean); },
+  crewName(id) { const i = CREW.findIndex(c => c.id === id); return i < 0 ? 'Rider' : (load().crew.names[i] || CREW[i].name); },
+  crewNamed() { return true; },
   // names, school years and ages from the private link or the card: only what is given is changed
   setCrew({ names, years, ages } = {}) {
     const d = load(), c = d.crew;
@@ -150,7 +153,7 @@ export const store = {
   crewLook(id) {
     const def = crewDef(id), i = CREW.indexOf(def), c = load().crew, p = this.crewProfile(id);
     const age = (p && p.age) || c.ages[i] || def.age;
-    return { id, def, profile: p, name: p ? p.name : this.crewName(id), year: p ? p.year : (c.years[i] || def.year), age, scale: scaleForAge(age), number: p ? p.number : def.number,
+    return { id, def, profile: p, name: p && !/^Rider [1-4]$/.test(p.name) ? p.name : this.crewName(id), year: p ? p.year : (c.years[i] || def.year), age, scale: scaleForAge(age), number: p ? p.number : def.number,
       vehicle: p ? p.vehicle : def.vehicle, colours: p ? this.coloursFor(p) : { ...def.colours, rim: '#cfd6de', flame: '#ff7a3d' }, style: p ? p.style : {} };
   },
   // choose a crew member: their profile is made the first time (own progress, money and question level), then selected
