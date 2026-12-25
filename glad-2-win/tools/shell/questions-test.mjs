@@ -203,3 +203,72 @@ for (const y of YEARS) { const N = 6000, shown = [0, 0, 0, 0], rank = [0, 0, 0, 
     for (const m of t.matchAll(/\b(an?) (\d+)\b(?! tens| ones|\/)/gi)) if (aAn(+m[2]).split(' ')[0] !== m[1].toLowerCase()) { bad++; if (qbad++ < 25) console.log(`FAIL a/an year ${y}: "${m[0]}" in`, t); } } }
 console.log(bad ? `\n${bad} problem(s) in all` : 'round 8 checks: answer places even, decimals mixed, a / an right');
 if (bad) process.exitCode = 1;
+
+// ---------- round 9: exactly one right choice, and no two choices of the same value ----------
+// value(): what a choice is worth, however it is written: 0.5 = 0.50 = 1/2 = 2/4, 50c = $0.50, 1 h 30 min = 90 min.
+const num9 = s => +String(s).replace('−', '-');
+function value(c) { let m; c = String(c).trim();
+  if ((m = /^(\d+)\/(\d+)$/.exec(c))) return 'n|' + (m[1] / m[2]).toFixed(6);
+  if ((m = /^\$(\d+(?:\.\d+)?)$/.exec(c))) return '$|' + Math.round(m[1] * 100);
+  if ((m = /^(\d+)c$/.exec(c))) return '$|' + +m[1];
+  if ((m = /^(?:(\d+) h)? ?(?:(\d+) min)?$/.exec(c)) && c) return 'min|' + ((+m[1] || 0) * 60 + (+m[2] || 0));
+  if ((m = /^(\d+):(\d\d)$/.exec(c))) return 't|' + (+m[1] * 60 + +m[2]);
+  if ((m = /^(−?\d+(?:\.\d+)?)(\D*)$/.exec(c))) return 'n' + m[2].trim() + '|' + num9(m[1]).toFixed(6);
+  return 's|' + c.toLowerCase(); }
+const numOf = c => { const m = /^(\d+)\/(\d+)$/.exec(c); return m ? m[1] / m[2] : num9(parseFloat(String(c).replace('−', '-').replace(/^\$/, ''))); };
+const isPrime = n => { if (n < 2) return false; for (let i = 2; i * i <= n; i++) if (n % i === 0) return false; return true; };
+const near = (a, b) => Math.abs(a - b) < 1e-6;
+// rightness(): from the words of the question alone, a rule that says whether a choice is right. null when the kind is not recognised.
+function rightness(P, choices) { let m; const vals = choices.map(numOf);
+  if ((m = /^Which number is a factor of (\d+)\?$/.exec(P))) return c => +m[1] % +c === 0;
+  if ((m = /^Which number is a multiple of (\d+)\?$/.exec(P))) return c => +c % +m[1] === 0;
+  if (/^Which is a prime number\?$/.test(P)) return c => isPrime(+c);
+  if (/^Which (number |fraction )?is the largest\?$/.test(P)) return c => near(numOf(c), Math.max(...vals));
+  if (/^Which (number |fraction )?is the smallest\?$/.test(P)) return c => near(numOf(c), Math.min(...vals));
+  if ((m = /^Which fraction is equal to (\d+)\/(\d+)\?$/.exec(P))) return c => near(numOf(c), m[1] / m[2]);
+  if ((m = /^Which decimal is the same as (\d+)\/(\d+)\?$/.exec(P))) return c => near(+c, m[1] / m[2]);
+  if ((m = /^What is (\d+) tenths? as a decimal\?$/.exec(P))) return c => near(+c, m[1] / 10);
+  if ((m = /^(\d+)% is the same as which (fraction|decimal)\?$/.exec(P))) return c => near(numOf(c), m[1] / 100);
+  if ((m = /^Round (\d+) to the nearest (10|100|thousand)$/.exec(P))) { const k = m[2] === 'thousand' ? 1000 : +m[2], n = +m[1]; return c => +c % k === 0 && Math.abs(+c - n) * 2 <= k && Math.abs(+c - n) === Math.min(...[Math.floor(n / k) * k, Math.ceil(n / k) * k].map(x => Math.abs(x - n))); }
+  if ((m = /^Which digit is in the (thousands|hundreds|tens) place of (\d+)\?$/.exec(P))) { const p = { thousands: 1000, hundreds: 100, tens: 10 }[m[1]]; return c => /^\d$/.test(c) && +c === Math.floor(m[2] / p) % 10; }
+  if ((m = /^(\d+(?:\.\d+)?) ([+−×÷]) (\d+(?:\.\d+)?)$/.exec(P))) { const a = +m[1], b = +m[3], v = { '+': a + b, '−': a - b, '×': a * b, '÷': a / b }[m[2]]; return c => near(+c, v); }
+  if ((m = /^(\d+)\/(\d+) ([+−]) (\d+)\/(\d+)$/.exec(P))) { const v = m[1] / m[2] + (m[3] === '+' ? 1 : -1) * m[4] / m[5]; return c => near(numOf(c), v); }
+  if ((m = /^(\d+)\/(\d+) \+ \? = 1 whole$/.exec(P))) return c => near(numOf(c), 1 - m[1] / m[2]);
+  if ((m = /^(\d+) \+ \? = (\d+)$/.exec(P)) || (m = /^\? \+ (\d+) = (\d+)$/.exec(P))) return c => +c === m[2] - m[1];
+  if ((m = /^\? × (\d+) = (\d+)$/.exec(P))) return c => +c * m[1] === +m[2];
+  if ((m = /^(\d+) ÷ \? = (\d+)$/.exec(P))) return c => +c * m[2] === +m[1];
+  if ((m = /^\(\? \+ (\d+)\) × (\d+) = (\d+)$/.exec(P))) return c => (+c + +m[1]) * m[2] === +m[3];
+  if ((m = /^\? × (\d+) − (\d+) = (\d+)$/.exec(P))) return c => +c * m[1] - m[2] === +m[3];
+  if ((m = /^(\d+)% of (\d+)$/.exec(P))) return c => near(+c, m[1] * m[2] / 100);
+  if ((m = /^(\d+) ÷ (\d+): what is the remainder\?$/.exec(P))) return c => +c === m[1] % m[2];
+  if ((m = /^(Double|Half of) (\d+)$/.exec(P))) return c => near(+c, m[1] === 'Double' ? m[2] * 2 : m[2] / 2);
+  if ((m = /^One (half|third|quarter|fifth|tenth) of (\d+)$/.exec(P))) return c => near(+c, m[2] / { half: 2, third: 3, quarter: 4, fifth: 5, tenth: 10 }[m[1]]);
+  if ((m = /^(\d+) groups of (\d+)$/.exec(P))) return c => +c === m[1] * m[2];
+  if ((m = /^(\d+)² − (\d+)²$/.exec(P))) return c => +c === m[1] * m[1] - m[2] * m[2];
+  if ((m = /^(\d+) \+ (\d+) × (\d+) − (\d+)$/.exec(P))) return c => +c === +m[1] + m[2] * m[3] - m[4];
+  if ((m = /^\((\d+) \+ (\d+)\) × (\d+) − (\d+)$/.exec(P))) return c => +c === (+m[1] + +m[2]) * m[3] - m[4];
+  if ((m = /^(\d+) ÷ \((\d+) \+ (\d+)\) \+ (\d+)$/.exec(P))) return c => +c === m[1] / (+m[2] + +m[3]) + +m[4];
+  if ((m = /^What comes next\?  ([\d.]+), ([\d.]+), ([\d.]+), \?$/.exec(P))) return c => near(+c, +m[3] + (m[3] - m[2])) && near(m[3] - m[2], m[2] - m[1]);
+  if ((m = /^(\d+) (more|less) than (\d+)$/.exec(P))) return c => +c === +m[3] + (m[2] === 'more' ? 1 : -1) * m[1];
+  if ((m = /^What is (\d+):(\d\d) pm in 24-hour time\?$/.exec(P))) return c => c === `${+m[1] + 12}:${m[2]}`;
+  if ((m = /^(\d+)\/(\d+) of (\d+) litres/.exec(P))) return c => near(parseFloat(c), m[1] / m[2] * m[3]);
+  if ((m = /is (\d+) m (?:long and|by) (\d+) m(?: wide)?\. (What is its perimeter|What is its area|How much fence)/.exec(P))) return c => parseFloat(c) === (/area/.test(m[3]) ? m[1] * m[2] : 2 * (+m[1] + +m[2]));
+  return null; }
+{ const kinds = {}, seenKind = {}; let audited = 0, total = 0, ubad = 0;
+  const ufail = (y, q, why) => { bad++; if (ubad++ < 25) console.log(`FAIL uniqueness year ${y}: ${why}\n   `, JSON.stringify(q)); };
+  for (const y of YEARS) { const g = generatorsFor(y);
+    for (let i = 0; i < 12000; i++) { const q = i % 3 ? g[i % g.length]() : makeQuestion(y); total++;
+      const vs = q.choices.map(value); if (new Set(vs).size !== vs.length) { ufail(y, q, 'two choices have the same value'); continue; }
+      const st = q.prompt.replace(/\d+(\.\d+)?/g, '#'); seenKind[st] = (seenKind[st] || 0) + 1;
+      const rule = rightness(q.prompt, q.choices); if (!rule) continue; audited++; kinds[st] = (kinds[st] || 0) + 1;
+      const right = q.choices.map((c, k) => rule(c) ? k : -1).filter(k => k >= 0);
+      if (right.length !== 1) ufail(y, q, `${right.length} right choices (${right.map(k => q.choices[k]).join(', ')}), want exactly 1`);
+      else if (right[0] !== q.answerIndex) ufail(y, q, `the right choice is ${q.choices[right[0]]} but the game marks ${q.choices[q.answerIndex]}`);
+      if (/^Which digit/.test(q.prompt) && q.choices.some(c => !/^\d$/.test(c))) ufail(y, q, 'a choice that is not a single digit');
+      // a working never ends with (or holds) a step that does nothing: + 0, − 0, + $0, × 1
+      if (/[+−] \$?0c?(?![\d.])|[×÷] 1(?![\d.])/.test(q.working)) ufail(y, q, 'working has a step that does nothing: ' + q.working); } }
+  // the kinds that must be covered by the recomputation (the "which..." kinds and the like)
+  for (const st of Object.keys(seenKind)) if (/^Which|^Round/.test(st) && !kinds[st]) ufail(0, { prompt: st }, 'a "Which..." kind the audit cannot recompute');
+  for (const y of YEARS) for (let i = 0; i < 4000; i++) { const q = quickQuestion(y), vs = q.choices.map(value); if (new Set(vs).size !== vs.length) ufail(y, q, 'quick question: two choices with the same value'); if (/[+−] \$?0c?(?![\d.])|[×÷] 1(?![\d.])/.test(q.working)) ufail(y, q, 'quick working has a step that does nothing'); }
+  console.log(`uniqueness audit: ${total} questions, all choices distinct in value; ${audited} recomputed over ${Object.keys(kinds).length} kinds` + (ubad ? `, ${ubad} FAILURES` : ', exactly one right choice in each'));
+  if (bad) process.exitCode = 1; }

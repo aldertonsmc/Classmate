@@ -129,7 +129,7 @@ const bareSteps = (prompt, fallback) => { const m = /^(\d+) ([+−×]) (\d+)$/.e
 function num(prompt, ans, wrong, topic, o = {}) {
   const fmt = o.fmt || String, step = o.step || 1; ans = r2(ans);
   const seen = new Set([fmt(ans)]), out = [];
-  const ok = w => w >= 0 && Number.isFinite(w) && !(ans > 0 && w === 0) && !(o.max != null && w >= o.max) && w <= ans * 10 + 10 && !(ans >= 10 && w < ans / 10);
+  const ok = w => w >= 0 && Number.isFinite(w) && !(ans > 0 && w === 0) && !(o.max != null && w >= o.max) && w <= ans * 10 + 10 && !(ans >= 10 && w < ans / 10) && (!o.valid || o.valid(w));
   const add = w => { w = r2(w); const f = fmt(w); if (ok(w) && !seen.has(f)) { seen.add(f); out.push(w); } };
   wrong.forEach(add);
   // the answer is the smallest, second, third and largest of the four equally often (so "pick a middle one" never pays):
@@ -143,7 +143,7 @@ function num(prompt, ans, wrong, topic, o = {}) {
 }
 // text answers (fractions, times): no two choices with the same value
 function str(prompt, ans, wrong, topic, o = {}) {
-  const val = f => { const m = /^(\d+)\/(\d+)$/.exec(f); return m ? (m[1] / m[2]).toFixed(6) : f; };
+  const val = f => { const m = /^(\d+)\/(\d+)$/.exec(f); return m ? (m[1] / m[2]).toFixed(6) : /^\d+(\.\d+)?$/.test(f) ? (+f).toFixed(6) : f; };
   const w = [], vals = [val(ans)];
   for (const x of wrong) if (!vals.includes(val(x))) { vals.push(val(x)); w.push(x); }
   return pack(prompt, ans, w.slice(0, 3), topic, { ...o, working: o.working || `The answer is ${ans}` });
@@ -170,7 +170,7 @@ function change(notes, stepC, o = {}) {
     if (!note || !notes.includes(note) || note * 100 - cost < stepC) continue;
     const paid = note * 100, ans = paid - cost, cents = cost % 100, fmt = stepC >= 100 ? money : dollars;
     const up = Math.ceil(cost / 100) * 100;   // count up: to the next dollar, then to the note
-    const working = cents ? `${dollars(cost)} + ${money(up - cost)} = $${up / 100}, then + $${(paid - up) / 100} = $${note}` : changeUp(cost / 100, note);
+    const working = cents ? (paid > up ? `${dollars(cost)} + ${money(up - cost)} = $${up / 100}, then + $${(paid - up) / 100} = $${note}` : `Count up from ${dollars(cost)} to $${note}: ${dollars(cost)} + ${money(up - cost)} = $${note}`) : changeUp(cost / 100, note);
     return num(`${name} ${plural ? 'cost' : 'costs'} ${fmt(cost)}. You pay $${note}. How much change?`, ans,
       [ans + 100, ans - 100, cents ? paid - up + cents : ans + 200, ans + (stepC >= 100 ? 2 : 10) * (stepC >= 100 ? 100 : 1), ans - stepC], 'Money', { fmt, step: stepC, max: paid, working, ...o });
   }
@@ -274,7 +274,7 @@ const Y4 = [
   () => subFrom(200, 999, 12, 89),
   () => { const b = R(5, 10) * 10, a = R(12, b - 11); return num(`? + ${a} = ${b}`, b - a, [b - a + 10, b - a - 10, b - a + 1, b - a - 1], 'Addition', { working: countUp(a, b) }); },
   () => { const n = R(1, 9) * 1000 + R(0, 9) * 100 + R(0, 9) * 10 + R(0, 9); const p = pick([[1000, 'thousands'], [100, 'hundreds'], [10, 'tens']]); const d = Math.floor(n / p[0]) % 10; const ds = String(n).split('').map(Number);
-    return num(`Which digit is in the ${p[1]} place of ${n}?`, d, ds.filter(x => x !== d).concat([(d + 1) % 10, (d + 3) % 10, (d + 5) % 10]), 'Place value', { working: places(n).length < 2 ? `${n} is ${n / 1000} thousands, with no hundreds, tens or ones: the digit is ${d}` : `${n} = ${places(n).join(' + ')}: ${d ? `the ${p[1]} digit is ${d}` : `no ${p[1]}, so the digit is 0`}` }); },
+    return num(`Which digit is in the ${p[1]} place of ${n}?`, d, shuffle(ds.filter(x => x !== d)).concat([(d + 1) % 10, (d + 3) % 10, (d + 5) % 10]), 'Place value', { valid: w => Number.isInteger(w) && w >= 0 && w <= 9, working: places(n).length < 2 ? `${n} is ${n / 1000} thousands, with no hundreds, tens or ones: the digit is ${d}` : `${n} = ${places(n).join(' + ')}: ${d ? `the ${p[1]} digit is ${d}` : `no ${p[1]}, so the digit is 0`}` }); },
   () => { let n = R(12, 98) * 10 + R(1, 9); const k = pick([10, 100]); if (n % k === k / 2) n += 1; const ans = Math.round(n / k) * k, dn = Math.floor(n / k) * k; return num(`Round ${n} to the nearest ${k}`, ans, [ans === dn ? dn + k : dn, ans + k, ans - k, k === 10 ? Math.round(n / 100) * 100 : Math.round(n / 10) * 10], 'Rounding', { step: k, working: `${n} is between ${dn} and ${dn + k}, and closer to ${ans}` }); },
   () => { const [n, d] = pick([[1, 2], [1, 3], [1, 4], [2, 3], [3, 4], [1, 5], [2, 5]]), k = pick([2, 3, 4]); return str(`Which fraction is equal to ${frac(n, d)}?`, frac(n * k, d * k), [frac(n * k, d * k + k), frac(n + k, d + k), frac(n * k + 1, d * k), frac(n, d * k)], 'Fractions', { working: `Multiply top and bottom by ${k}: ${frac(n, d)} = ${frac(n * k, d * k)}` }); },
   () => { const d = pick([3, 4, 5, 6, 8, 10]), n = R(1, d - 1); return str(`${frac(n, d)} + ? = 1 whole`, frac(d - n, d), [frac(n, d), frac(d - n + 1, d), frac(1, d), frac(d - n, d + 1), frac(d - n - 1 || d + 1, d)].filter(x => x !== frac(d - n, d)), 'Fractions', { working: `${frac(n, d)} + ${frac(d - n, d)} = ${frac(d, d)}, which is 1 whole` }); },
@@ -312,8 +312,8 @@ const Y5 = [
   () => { const a = R(2, 9), b = R(2, 9); return num(`${a * 10} × ${b * 10}`, a * b * 100, [a * b * 10, a * b * 100 + 100, (a + 1) * b * 100, a * b * 1000], 'Multiplication', { step: 100, working: `${a} × ${b} = ${a * b}, then two zeros: ${a * b * 100}` }); },
   () => { const a = R(12, 29), b = R(2, 6), t = Math.floor(a / 10) * 10, o = a % 10; if (!o) return times([7, 8, 9], 10); return num(`${a} × ${b}`, a * b, [a * b + b, a * b - b, a * b + 10, t * b + o, a * b - 10], 'Multiplication', { slow: true, working: `${t} × ${b} = ${t * b} and ${o} × ${b} = ${o * b}, together ${a * b}` }); },
   () => { const b = R(3, 9), q = R(2, 9), r = R(1, b - 1), a = b * q + r; return num(`${a} ÷ ${b}: what is the remainder?`, r, [r + 1, r - 1, q, b - r, r + 2], 'Division', { working: `${b} × ${q} = ${b * q}, and ${a} − ${b * q} = ${r} left over` }); },
-  () => { const n = pick([12, 18, 20, 24, 30, 36, 40, 48]), fs = [], non = []; for (let i = 3; i <= n / 2; i++) (n % i ? non : fs).push(i); const f = pick(fs); return num(`Which number is a factor of ${n}?`, f, shuffle(non.filter(x => x < 20)).slice(0, 3), 'Factors and multiples', { working: `${n} ÷ ${f} = ${n / f} with nothing left over` }); },
-  () => { const m = pick([6, 7, 8, 9]), k = R(3, 9), a = m * k; return num(`Which number is a multiple of ${m}?`, a, [a + 1, a - 1, a + 2, a - 2], 'Factors and multiples', { working: `${a} is in the ${m} times table: ${m} × ${k} = ${a}` }); },
+  () => { const n = pick([12, 18, 20, 24, 30, 36, 40, 48]), fs = [], non = []; for (let i = 3; i <= n / 2; i++) (n % i ? non : fs).push(i); const f = pick(fs); return num(`Which number is a factor of ${n}?`, f, shuffle(non.filter(x => x < 20)), 'Factors and multiples', { valid: w => Number.isInteger(w) && w > 1 && n % w !== 0, working: `${n} ÷ ${f} = ${n / f} with nothing left over` }); },
+  () => { const m = pick([6, 7, 8, 9]), k = R(3, 9), a = m * k; return num(`Which number is a multiple of ${m}?`, a, [a + 1, a - 1, a + 2, a - 2], 'Factors and multiples', { valid: w => w % m !== 0, working: `${a} is in the ${m} times table: ${m} × ${k} = ${a}` }); },
   () => { const a = pick([6, 7, 8, 9]), b = R(3, 9); return Math.random() < 0.5 ? num(`? × ${a} = ${a * b}`, b, [b + 1, b - 1, b + 2, a], 'Unknowns', { working: `Undo the × with ÷: ${a * b} ÷ ${a} = ${b}` }) : num(`${a * b} ÷ ? = ${b}`, a, [a + 1, a - 1, a + 2, b].filter(x => x !== a), 'Unknowns', { working: `${a} × ${b} = ${a * b}, so ${a * b} ÷ ${a} = ${b}` }); },
   () => largestDecimal(),
   () => { const [p, d, w] = pick([[10, 10, 'one tenth'], [25, 4, 'one quarter'], [50, 2, 'one half']]), q = R(2, 12) * (d === 4 ? 1 : 2), n = q * d; return num(`${p}% of ${n}`, q, [n - p > 0 ? n - p : q + 3, q * 2, q + d, Math.round(q / 2) || q + 5, q + 1], 'Percentages', { working: `${p}% is ${w}, and ${n} ÷ ${d} = ${q}` }); },
@@ -344,7 +344,7 @@ const Y6 = [
   () => { const x = R(6, 20), c = R(3, 9), b = R(5, Math.min(30, x * c - 4)); return num(`? × ${c} − ${b} = ${x * c - b}`, x, [x + 1, x - 1, x + 2, x - 2], 'Unknowns', { slow: true, working: `${x * c - b} + ${b} = ${x * c}, then ${x * c} ÷ ${c} = ${x}` }); },
   // squares and primes (AC9M6N02)
   () => { const a = R(6, 12), b = R(2, 5); return num(`${a}² − ${b}²`, a * a - b * b, [(a - b) * (a - b), a * a - b, a * 2 - b * 2, a * a - b * b + 10], 'Square numbers', { slow: true, working: `${a} × ${a} = ${a * a} and ${b} × ${b} = ${b * b}, so ${a * a} − ${b * b} = ${a * a - b * b}` }); },
-  () => { const p = pick([23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73, 79, 83, 89, 97]); return num('Which is a prime number?', p, shuffle([21, 27, 33, 39, 49, 51, 57, 63, 69, 77, 81, 87, 91, 93]).slice(0, 3), 'Prime numbers', { working: `${p} has only two factors: 1 and ${p}` }); },
+  () => { const p = pick([23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73, 79, 83, 89, 97]); return num('Which is a prime number?', p, shuffle([21, 27, 33, 39, 49, 51, 57, 63, 69, 77, 81, 87, 91, 93]), 'Prime numbers', { valid: w => { for (let i = 2; i * i <= w; i++) if (w % i === 0) return true; return false; }, working: `${p} has only two factors: 1 and ${p}` }); },
   // integers (AC9M6N01)
   () => { const t = R(1, 9), d = R(t + 2, t + 14); return str(`It is ${t}°C. The temperature drops ${d} degrees. What is it now?`, deg(t - d), [deg(d - t), deg(-(d + t)), deg(t - d - 1), deg(d + t)], 'Integers', { working: `${t} down to 0, then ${d - t} more below zero: ${deg(t - d)}` }); },
   () => { const a = -R(3, 12), r = R(Math.abs(a) + 2, Math.abs(a) + 12); return str(`A diver is at ${deg(a).replace('°C', ' m')}. She rises ${r} m. Where is she now?`, (a + r) + ' m', ['−' + (a + r) + ' m', '−' + (r - a) + ' m', (r - a) + ' m', (a + r + 1) + ' m'], 'Integers', { working: `${Math.abs(a)} m up to 0, then ${a + r} m more: ${a + r} m` }); },

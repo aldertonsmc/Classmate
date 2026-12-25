@@ -242,10 +242,15 @@ export const RIVAL_STYLES = {
   hunter:  { warp: -0.04, nitro: 0.7, mistakes: 0.8, flair: 0.4,  lag: 1.6, hunt: 1, blurb: 'Sits on your back wheel' },
   wild:    { warp: 0.06,  nitro: 1.0, mistakes: 1.8, flair: 0.6,  lag: 1.3, blurb: 'Flat out, and sometimes off' },
 };
-export function makeRivalAI({ style = 'steady', targetS = 60, total = 1000, seed = 1, cap = 1.5 } = {}) {
+// pace (seconds, 0 = off): the front runner on the two welcome tracks rides this far ahead of where the player would be WITHOUT their
+// right answers (see creditAnswer), instead of to a fixed time. So riding alone never drops it, and each right answer (a holeshot start,
+// a nitro gate burst) is ground it does not chase: answer nothing right and it wins by `pace` seconds, answer right and you pass it.
+export const ANSWER_S = 1;                  // seconds of ground one right answer is credited with (a gate burst is worth 0.7 to 1 s)
+export function creditAnswer(ai, seconds = ANSWER_S) { if (ai && ai.pace) ai.credit += seconds * ai.total / ai.targetS; }
+export function makeRivalAI({ style = 'steady', targetS = 60, total = 1000, seed = 1, cap = 1.5, pace = 0 } = {}) {
   const st = RIVAL_STYLES[style] || RIVAL_STYLES.steady;
   let r = (seed * 9301 + 49297) % 233280; const rnd = () => (r = (r * 9301 + 49297) % 233280) / 233280;
-  return { style, st, targetS, total, cap, rnd, t: 0, debt: 0, nextMistake: (9 + rnd() * 16) / st.mistakes, mistakeT: 0, mistakes: 0, tank: 0.3 + 0.3 * rnd(), nitroT: 0, k: 1, seed, events: [] };
+  return { style, st, targetS, total, cap, rnd, t: 0, debt: 0, nextMistake: (9 + rnd() * 16) / st.mistakes, mistakeT: 0, mistakes: 0, tank: 0.3 + 0.3 * rnd(), nitroT: 0, k: 1, seed, events: [], pace, credit: 0, creditNow: 0, free: false };
 }
 export function aiControl(b, ai, playerProgress, progress, out, dt = DT) {
   out.gas = 1; out.brake = 0; out.lean = 0; out.nitro = false;
@@ -257,7 +262,9 @@ export function aiControl(b, ai, playerProgress, progress, out, dt = DT) {
   let cu = Math.max(-cap, Math.min(cap, gp * (st.hunt ? 0.45 : 0.3)));
   if (ai.t < 3.5) cu = 0;                                                 // the start is the player's to win or lose
   if (ai.debt > 0) ai.debt = Math.max(0, ai.debt - v * dt * 0.07);        // claws a mistake back over about ten seconds
-  const err = want + cu - ai.debt - progress;                             // + = behind plan
+  let err = want + cu - ai.debt - progress;                               // + = behind plan
+  if (ai.pace && !ai.free) { ai.creditNow += (ai.credit - ai.creditNow) * Math.min(1, dt * 0.8);
+    if (ai.t >= 3.5) { const lead = ai.pace * v * Math.min(1, 0.25 + u * 3); err = Math.max(want - 12 * v, Math.min(want + 12 * v, playerProgress - ai.creditNow + lead)) - ai.debt * 0.4 - progress; } }
   let kT = Math.max(0.7, Math.min(1.2, 1 + err * 0.03)); if (ai.t < 3.5) kT = Math.max(kT, 1 - 0.03 * st.lag);     // everyone launches hard; the plan takes over after the first straight
   // never roll off into a jump face: coming up short is how riders get hurt. Pace is made up or given back on open ground.
   if (!ai.lips) ai.lips = b.track.marks.filter(m => m.type === 'lip').map(m => m.x);

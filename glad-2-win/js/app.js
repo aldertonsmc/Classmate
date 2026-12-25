@@ -134,6 +134,10 @@ const actions = {
 };
 
 // "hold for 2 seconds" door to the grown-ups page
+// hub on a short screen (a phone on its side): the door sits just above the rider card, right-aligned, so it can never cover the plate
+function placeHold() { const b = $('.hubfoot .hold, .hold.above'), card = $('.panel.card'); if (!b || !card) return; const short = innerHeight <= 500; b.classList.toggle('above', short);
+  if (short) { const r = card.getBoundingClientRect(); b.style.right = Math.max(6, innerWidth - r.right) + 'px'; b.style.bottom = (innerHeight - r.top + 6) + 'px'; } else { b.style.right = b.style.bottom = ''; } }
+addEventListener('resize', () => { if ($('.hubfoot')) placeHold(); });
 const holdBtn = () => `<button class="hold" id="hold" aria-label="Grown-ups: hold for 2 seconds"><i></i><span>Grown-ups: hold 2 s</span></button>`;
 function wireHold() {
   const b = $('#hold'); if (!b) return; let tm = 0; const ms = Q.has('fast') ? 300 : 2000;
@@ -299,7 +303,7 @@ screens.hub = () => {
       <div class="row">${plate(p, 'sm')}<div><div class="nm">${esc(p.name)}</div><div class="lab">${esc(v.name)}</div></div><span style="flex:1"></span>
       <div class="medals"><i class="dot m3"></i>${m[3]} <i class="dot m2"></i>${m[2]} <i class="dot m1"></i>${m[1]}</div></div>
       ${p.bonus ? `<div class="tune">Workshop tune ready: +${Math.round(p.bonus.amount * 100)}% ${STAT_LABEL[p.bonus.stat]}</div>` : ''}</div></div><div class="hubfoot"><div class="rsw" role="group" aria-label="Switch rider">${sw.map(x => `<button class="rs ${x.on ? 'on' : ''}" data-act="${x.on ? 'nav' : 'swRider'}" ${x.on ? 'data-to="profiles"' : ''} data-quiet="1" data-id="${x.id}" style="--m:${x.m}" aria-label="${x.on ? 'Riding now: ' : 'Switch to '}${esc(x.name)}">${x.art}<span>${esc(x.name)}</span></button>`).join('')}<button class="rs more" data-act="nav" data-to="profiles" aria-label="All riders">${IC.back}</button></div>${holdBtn()}</div>`;
-  wireHold();
+  wireHold(); placeHold(); $('.panel.card')?.addEventListener('animationend', placeHold, { once: true }); setTimeout(placeHold, 900);   // (the card slides up as it arrives: measure again when it has landed)
 };
 actions.mode = t => { state.mode = t.dataset.v; state.trackId = null; go('tracks'); };
 
@@ -583,6 +587,7 @@ function medalFor(mode, track, e) {
   const byPos = mode === 'race' ? Math.max(0, 4 - e.position) : 0;
   return Math.max(byTime, byPos);
 }
+const ANSWER_PRIZE = 40;
 async function onFinish(e) {
   if (!raceCtx) return;
   const { track, mode, startBoost, vs, gateLog } = raceCtx; clearTimeout(raceCtx.gate?.tm); raceCtx = null; hud.gateOff(); coach = null; hud.coachOff?.();
@@ -595,14 +600,14 @@ async function onFinish(e) {
   if (vs) return vsFinish(vs, e, track, medal);
   const placePrize = mode === 'race' ? ([0, 400, 250, 150, 80][e.position] || 50) : 60 + medal * 60;
   const trickPrize = Math.min(300, Math.round((e.trickPoints || 0) / 50) * 5), perfectPrize = (e.perfectLandings || 0) * 10;
-  const gatePrize = (gateLog || []).filter(Boolean).length * 30;
-  const prize = placePrize + trickPrize + perfectPrize + gatePrize;
+  const answerPrize = rightN * ANSWER_PRIZE;   // every right answer pays: the start gate and each nitro gate (shown as its own line on the results)
+  const prize = placePrize + trickPrize + perfectPrize + answerPrize;
   const rec = store.recordResult(track.id, mode, { timeMs: e.timeMs, medal, trickPoints: e.trickPoints, prize });
   hud.freeze(); hud.banner(mode === 'race' ? (e.position === 1 ? 'Winner' : 'Finished ' + e.position + ORD(e.position)) : 'Run complete', 'final', 1500);
   audio.setEngine({ rpm0to1: 0.1, load0to1: 0, speed0to1: 0.2 }); audio.music(null);
   await wait(1500);
   audio.stopEngine(); hud.hide();
-  go('results', { goldRule, e, track, mode, medal, prize, rec, startBoost, fam, myOld, gateLog: gateLog || [], parts: [[mode === 'race' ? 'Finish place' : 'Run', placePrize], ['Tricks', trickPrize], ['Perfect landings', perfectPrize], ['Nitro gates', gatePrize]] });
+  go('results', { goldRule, e, track, mode, medal, prize, rec, startBoost, fam, myOld, gateLog: gateLog || [], parts: [[mode === 'race' ? 'Finish place' : 'Run', placePrize], ['Tricks', trickPrize], ['Perfect landings', perfectPrize], ['Right answers', answerPrize]], asked, rightN, answerPrize });
 }
 const RIBBON = m => `<div class="gong m${m}"><i class="rb"></i><div class="medal big m${m}">${m ? MEDAL[m][0] : ''}</div></div>`;
 // rivals have no saved colours: give each name its own from the palette, never the player's
@@ -618,7 +623,7 @@ function confetti(n = 70) {
 const secs = ms => (Math.abs(ms) / 1000).toFixed(Math.abs(ms) < 10000 ? 2 : 1) + ' s';
 screens.results = r => {
   const p = store.current();
-  if (!r) { const tr = G.TRACKS[0], o = store.profiles().find(x => x.id !== p.id); r = { e: { position: 1, timeMs: 61230, bestLapMs: 29880, trickPoints: 4350, bestCombo: 4, perfectLandings: 5, results: [{ name: p.name, timeMs: 61230, isPlayer: true }, ...CREW.filter(c => c.id !== p.crew).slice(0, 3).map((c, k) => ({ name: store.crewName(c.id), character: c.id, timeMs: [62900, 64100, 66000][k] }))] }, track: tr, mode: 'race', medal: 3, prize: 885, rec: { newBest: true, prevBest: 62810 }, startBoost: 0.92, gateLog: [true, true, false], fam: o ? [{ name: o.name, ms: 61900, p: o }] : [], myOld: 62810, parts: [['Finish place', 400], ['Tricks', 435], ['Perfect landings', 50]] }; }   // demo data for ?screen=results
+  if (!r) { const tr = G.TRACKS[0], o = store.profiles().find(x => x.id !== p.id); r = { e: { position: 1, timeMs: 61230, bestLapMs: 29880, trickPoints: 4350, bestCombo: 4, perfectLandings: 5, results: [{ name: p.name, timeMs: 61230, isPlayer: true }, ...CREW.filter(c => c.id !== p.crew).slice(0, 3).map((c, k) => ({ name: store.crewName(c.id), character: c.id, timeMs: [62900, 64100, 66000][k] }))] }, track: tr, mode: 'race', medal: 3, prize: 885, rec: { newBest: true, prevBest: 62810 }, startBoost: 0.92, gateLog: [true, true, false], asked: 4, rightN: 3, answerPrize: 120, fam: o ? [{ name: o.name, ms: 61900, p: o }] : [], myOld: 62810, parts: [['Finish place', 400], ['Tricks', 300], ['Perfect landings', 50], ['Right answers', 120]] }; r.prize = 870; }   // demo data for ?screen=results
   setBg('livedim', 'play');
   const { e, track, mode, medal, prize, rec } = r, fam = r.fam || [];
   const delta = rec.prevBest != null ? e.timeMs - rec.prevBest : null, beat = rec.newBest && rec.prevBest != null;
@@ -652,6 +657,7 @@ screens.results = r => {
       <div class="rrow"><span>Tricks</span><b><i id="tp-n">0</i><em>${[(e.bestCombo || 0) > 1 ? 'best combo x' + e.bestCombo : '', e.perfectLandings ? e.perfectLandings + ' perfect' : ''].filter(Boolean).join(' · ')}</em></b></div>
       <div class="rrow"><span>Gate start</span>${r.startBoost > 0 ? `<b>${r.startBoost > 0.85 ? 'Holeshot' : 'Boost'} ${Math.round(r.startBoost * 100)}%</b>` : '<b class="soft">Missed<em>nail the question for a boost</em></b>'}</div>
       ${(r.gateLog || []).length ? `<div class="rrow"><span>Nitro gates</span><b>${r.gateLog.filter(Boolean).length} of ${r.gateLog.length}<em class="gl">${r.gateLog.map(x => `<i class="${x ? 'ok' : 'no'}"></i>`).join('')}</em></b></div>` : ''}
+      ${r.asked ? `<div class="rrow ans"><span>Right answers</span><b class="${r.rightN ? '' : 'soft'}">${r.rightN} of ${r.asked}<em class="${r.rightN ? 'ok' : ''}">${r.rightN ? `+$${r.answerPrize} bonus ($${ANSWER_PRIZE} each)` : `$${ANSWER_PRIZE} for each right answer`}</em></b></div>` : ''}
       <div class="rrow tot"><span>Prize money<small id="pz-n"></small></span><b id="prize">$0</b></div>
       <div class="goal"><i></i><span>${goal}</span></div>
     </div></div>

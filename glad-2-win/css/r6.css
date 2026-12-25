@@ -145,3 +145,13 @@ img.cart{-webkit-mask-image:linear-gradient(#000 80%,#0000 99%);mask-image:linea
 @media (max-height:500px){.hubfoot .hold{padding:0 .6rem;letter-spacing:.1em;font-size:.72rem}.hubfoot{max-width:calc(100% - 21rem)}}
 .wz-rack{box-sizing:border-box;grid-template-columns:repeat(6,minmax(0,1fr));padding:0 .5rem}
 @media (max-width:900px){.wz-rack{gap:.35rem}.wz.showhow .wz-rack{gap:.2rem;padding:0 .3rem}.wz.showhow .spr b{font-size:1.15rem}}
+/* round 9 (R4-07): the rider select footer always fits its row. The main button shrinks by putting an ellipsis on the typed name; the button itself is never cut */
+.cs-foot{min-width:0;max-width:100%;box-sizing:border-box}
+.cs-foot>*{flex:none}.cs-foot>span[style]{flex:1 1 0!important;min-width:0}
+.cs-foot .btn.big{display:flex;align-items:center;justify-content:center;flex:0 1 auto;min-width:0;padding-left:1.3rem;padding-right:1.3rem;font-size:1.7rem;white-space:nowrap}
+.cs-foot .btn.big em{display:block;flex:0 1 auto;min-width:1.5em;max-width:9rem;margin-left:.4rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding-right:.12em}
+.cs-foot .hold{padding:0 .7rem;letter-spacing:.1em}
+@media (max-width:1100px){.cs-foot{gap:.55rem}.cs-foot .hold{font-size:.7rem;padding:0 .5rem}.cs-f .field{width:9rem}}
+/* round 9 (R4-11): on a short screen the grown-ups door leaves the footer and sits above the rider card (placed by app.js), clear of the plate */
+.hold.above{position:fixed;z-index:3;padding:0 .6rem;letter-spacing:.1em;font-size:.72rem}
+.rrow.ans b.soft em{color:var(--dim)}

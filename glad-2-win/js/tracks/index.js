@@ -97,5 +97,5 @@ export function rivalPlan(def, { vehicle = 'mx', diff = 0.3, n = 3, laps = def.l
   // is worth 0.8 to 1 s), so no right answers is 3rd, one is 2nd and two or three can win. The third rival is slower than a beginner.
   const k = diff - 0.3, near = [gas - 1.2 - 3 * k, gas - 0.2 - 1.5 * k, gas + 1.5];
   return pick.map((c, i) => { const rank = order[i], targetS = welcome && rank < 3 ? near[rank] : skilled + lead + step * rank; return { name: c.name, colours: c.c, style: c.style, rank, f: (gas - targetS) / span,
-    targetS, vehicle: VEH[(VEH.indexOf(vehicle) + i + 1) % 3], cap: 1.5 }; });
+    targetS, vehicle: VEH[(VEH.indexOf(vehicle) + i + 1) % 3], cap: 1.5, pace: welcome && rank === 0 ? 0.8 : 0 }; });
 }

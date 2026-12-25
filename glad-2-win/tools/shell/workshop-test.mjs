@@ -28,6 +28,11 @@ for (const [k, make] of Object.entries(KINDS)) for (let y = 2; y <= 6; y++) for 
   if (k === 'tyres') { if (/altogether|to share|for both|in total|compressor has/i.test(z.story)) fail(k, y, 'tyre pressures do not add', z);
     const t = z.test, mx = +/max="(\d+)"/.exec(z.html)[1]; if (!(t.target > t.start && t.target <= mx && Number.isInteger(t.target))) fail(k, y, `target ${t.target} is off the pump (${t.start} to ${mx})`, z);
     if (y === 6 && !/\d\/\d of the rear/.test(z.story)) fail(k, y, 'Year 6 tyre job is a fraction of the rear pressure', z); }
+  // round 9: anything the rider chooses between is distinct in value (2.5 and 2.50 are the same), and no working step does nothing
+  { const labs = [...z.html.matchAll(/<button class="(?:spr|bolt)"[^>]*>(?:[\s\S]*?)<b>([^<]+)<\/b><\/button>/g)].map(m => m[1]); const vs = labs.map(v => isNaN(+v) ? v : (+v).toFixed(6));
+    if (new Set(vs).size !== vs.length) fail(k, y, 'two choices with the same value: ' + labs.join(', '), z);
+    if ((k === 'sprocket' || k === 'bolts') && labs.length < 5) fail(k, y, 'choices not found in the job', z); }
+  if (/[+−] \$?0c?(?![\d.])|[×÷] 1(?![\d.])/.test(r.working)) fail(k, y, 'working has a step that does nothing: ' + r.working, z);
   if (k === 'tyres') { const m = /(\d+) psi/.exec(z.story); if (y === 2 && +m[1] > 20) fail(k, y, 'Year 2 tyre sum above 20', z); }
 }
 console.log(bad ? `${bad} problems in ${n} jobs` : `all ${n} workshop jobs fine`); process.exit(bad ? 1 : 0);

@@ -3,7 +3,7 @@ import * as THREE from '../vendor/three.module.min.js';
 import { buildTrack } from './track.js';
 import { TRACK_DEFS, REGIONS, rivalPlan, TIERS, tierOf } from './tracks/index.js';
 export { REGIONS, TIERS };
-import { DT, makeParams, createBike, stepBike, aiControl, makeRivalAI, playerParams, launchBike, RIVAL_STATS, RIVAL_STYLES } from './physics.js';
+import { DT, makeParams, createBike, stepBike, aiControl, makeRivalAI, playerParams, launchBike, RIVAL_STATS, RIVAL_STYLES, creditAnswer, ANSWER_S } from './physics.js';
 export { KEYMAP, KEY_HELP } from './input.js';
 export { RIVAL_STYLES };
 import { createWorld, LANE_Z } from './world.js';
@@ -113,7 +113,7 @@ export async function createGame(canvas, opts = {}) {
       r.blob.userData.k = 0.55 + 0.45 * r.sc; riders.push(r); return r;
     };
     const player = mk(0, true, pl.name || 'You', pv, lookOf(pl), playerParams(pv, stats, diff, hc), null, pl.character || null);
-    plan.forEach((c, i) => { const r = mk(i + 1, false, c.name, c.vehicle, c.colours, makeParams(c.vehicle, RIVAL_STATS, { assist: 1, landTol: 2.2 }), makeRivalAI({ style: c.style, targetS: c.targetS, total, seed: def.seed + i * 7 + (o.seed || 0), cap: c.cap }), c.character || null, c.number || null);
+    plan.forEach((c, i) => { const r = mk(i + 1, false, c.name, c.vehicle, c.colours, makeParams(c.vehicle, RIVAL_STATS, { assist: 1, landTol: 2.2 }), makeRivalAI({ style: c.style, targetS: c.targetS, total, seed: def.seed + i * 7 + (o.seed || 0), cap: c.cap, pace: c.pace }), c.character || null, c.number || null);
       r.style = c.style; r.react = 0.05 + 0.1 * RIVAL_STYLES[c.style].lag * (0.6 + ((def.seed * (i + 3)) % 5) * 0.1); });
     race = { track, def, mode, laps, riders, player, time: 0, started: false, finished: false, nitro: 0.35, boostT: 0, startBoost: typeof o.startBoost === 'number' ? o.startBoost : null, hudT: 0, handicap: hc, tier: tierOf(diff),
       trick: null, air: [], recover: 0, trickTarget: def.trickTarget || (2000 + 1500 * def.difficulty) * (o.laps || def.laps), targetHit: false, crashKind: null, flame: pl.colours && pl.colours.flame || null, trickPoints: 0, bestCombo: 0, perfect: 0, crashes: 0, chain: 0, chainT: 0, recent: [], lapStart: 0, bestLap: 0, finishX: track.startX + total, results: [], diff, trickHeld: null,
@@ -154,6 +154,7 @@ export async function createGame(canvas, opts = {}) {
     // Holeshot: a quick right answer launches on the back wheel with a burst and a clear lead; a miss bogs in the gate. The handicap
     // head start (start delay) holds this rider on the line while the clock runs.
     const kind = R.mode === 'freeride' && sb !== null && sb < 0.15 ? 'normal' : launchBike(pb, sb);
+    if (sb > 0) for (const r of R.riders) creditAnswer(r.ai, ANSWER_S * sb);      // a right answer at the start gate: ground the pace-setter does not chase
     if (kind === 'holeshot' || kind === 'boost') { R.boostT = 0.3 + sb * 0.5; R.player.wheelie = 1; fx('boost', pb.x, pb.y, 0, sb, R.flame); cam.shake = 0.2 + 0.25 * sb; cam.fov += 4 * sb; }
     if (R.handicap && R.handicap.startDelayMs > 0) pb.holdT = R.handicap.startDelayMs / 1000;
     R.startKind = kind; emit('start', { kind, boost: sb || 0, holdMs: R.handicap ? R.handicap.startDelayMs : 0 });
@@ -228,7 +229,7 @@ export async function createGame(canvas, opts = {}) {
         }
       } else {
         if (r.finished) { r.inp.gas = b.speed < 9 ? 0.4 : 0; r.inp.brake = b.speed > 11 ? 0.5 : 0; r.inp.lean = 0; r.inp.nitro = false; r.inp.top = 1; }
-        else { aiControl(b, r.ai, pb.x - R.track.startX, b.x - R.track.startX, r.inp, h); if (R.time < r.react) r.inp.gas = 0;
+        else { if (P.finished) r.ai.free = true; aiControl(b, r.ai, pb.x - R.track.startX, b.x - R.track.startX, r.inp, h); if (R.time < r.react) r.inp.gas = 0;
           for (const ev of r.ai.events) { if (ev === 'mistake') { world.emit('dust', b.x, b.y - 0.5, r.z, b.vx * 0.2, 1.2, 10, 1.4); r.impact = 6; emit('rival', { name: r.name, type: 'mistake' }); } else if (ev === 'nitro') { fx('nitro', b.x, b.y, r.z, 0.5); emit('rival', { name: r.name, type: 'nitro' }); } } r.ai.events.length = 0; }
         if (r.pose && r.pose !== 'cheer') { r.poseT -= h; if (r.poseT <= 0 || !b.airborne || b.landIn < 0.3) r.pose = null; }
       }
@@ -273,6 +274,9 @@ export async function createGame(canvas, opts = {}) {
     if (pb.airborne !== R.wasAir) { R.wasAir = pb.airborne; emit('air', { airborne: pb.airborne }); }
     { const st = R.straights[R.straightN]; if (st && !P.finished && pb.x >= st.x0 - Math.max(12, pb.speed * 2)) { R.straightN++; emit('straight', { lengthM: Math.round(st.len), etaMs: Math.round(1000 * Math.max(0, st.x0 - pb.x) / Math.max(4, pb.speed)), index: R.straightN, of: R.straights.length }); } }
     if (R.gate) stepGate(R, h);
+    // the rest of a right gate's burst, when the straight it stood on was too short for all of it (Kangaroo Hop): paid on the next clear run
+    if (R.gateBank > 0.25 && R.boostT <= 0 && !P.finished && !pb.airborne && !pb.crashed && pb.groundTime > 0.3 && !(R.gate && R.gate.state !== 'armed')) { const room = onStraight(R, pb.x, 16);
+      if (room) { const bt = Math.min(R.gateBank, clamp((room - 6) / Math.max(8, pb.speed) * 1.3, 0, 2.4)); if (bt > 0.25) { R.gateBank -= bt; R.boostT = Math.max(R.boostT, bt); pb.boostT = Math.max(pb.boostT, bt * 0.85); fx('boost', pb.x, pb.y, 0, 0.7, R.flame); cam.fov += 2.5; } } }
     // ghost recording at 10 Hz
     if (R.rec && !P.finished && R.rec.x.length < 4000 && --R.recN <= 0) { R.recN = 12; R.rec.x.push(Math.round(pb.x * 20)); R.rec.y.push(Math.round(pb.y * 50)); R.rec.a.push(Math.round(pb.a * 100)); }
     // engine note: five gears, revs flare in the air and on wheelspin
@@ -316,6 +320,7 @@ export async function createGame(canvas, opts = {}) {
   }
   // ---- nitro gates: three lit rings with answers float ahead on a straight while time runs slow; pick one (tap it, keys 1 2 3, or
   // pickGate), it drops onto the track and the rider goes through it: right = big nitro refill and a burst, wrong = a puff of dust ----
+  const GATE_FULL = 1.5;                      // seconds of burst a right gate is owed: what a short straight cannot hold is paid on the next clear run
   const GATE_TS = 0.75;                       // time scale while a gate choice is open
   const GATE_COL = { idle: ['#ff7a3d', '#ffd9c2'], picked: ['#ffd24a', '#fff2c0'], right: ['#3dff8a', '#d6ffe6'], wrong: ['#ff4a4a', '#ffd0d0'], dim: ['#7c8794', '#c9d0d8'] };
   function paintGate(bd, mode) { if (bd.mode === mode) return; bd.mode = mode; const g = bd.cv.getContext('2d'), S = 256, [ring, ink] = GATE_COL[mode]; g.clearRect(0, 0, S, S);
@@ -351,7 +356,7 @@ export async function createGame(canvas, opts = {}) {
       const good = G.picked === G.correct && !pb.crashed, bd = G.boards[G.picked];
       // the burst is sized to the run that is left, so the reward never fires the rider into the next jump faster than they can land it
       const bt = clamp((onStraight(R, pb.x, 0) - 6) / Math.max(8, pb.speed) * 1.3, 0.12, 2.4);      // round 8: a long burst, worth about a place (see sim-test)
-      if (good) { R.nitro = Math.min(1, R.nitro + 0.6); R.boostT = Math.max(R.boostT, bt); pb.boostT = Math.max(pb.boostT, bt * 0.85); cam.shake = Math.max(cam.shake, 0.32); cam.fov += 4; fx('boost', pb.x, pb.y, 0, 1, R.flame); fx('perfect', pb.x, R.track.heightAt(pb.x), 0, 1); paintGate(bd, 'right'); }
+      if (good) { for (const r of R.riders) creditAnswer(r.ai); if (bt < GATE_FULL) R.gateBank = (R.gateBank || 0) + GATE_FULL - bt; R.nitro = Math.min(1, R.nitro + 0.6); R.boostT = Math.max(R.boostT, bt); pb.boostT = Math.max(pb.boostT, bt * 0.85); cam.shake = Math.max(cam.shake, 0.32); cam.fov += 4; fx('boost', pb.x, pb.y, 0, 1, R.flame); fx('perfect', pb.x, R.track.heightAt(pb.x), 0, 1); paintGate(bd, 'right'); }
       else { world.emit('dust', pb.x, R.track.heightAt(pb.x) + 0.2, 0, pb.vx * 0.2, 1.1, 12, 1.4); paintGate(bd, 'wrong'); paintGate(G.boards[G.correct], 'right'); }
       gateDone(R, good);
     }
